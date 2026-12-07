@@ -5,6 +5,7 @@ import Display
 import TelegramCore
 import SwiftSignalKit
 import PassKit
+import BuildConfig
 import TelegramPresentationData
 import ItemListUI
 import PresentationDataUtils
@@ -449,7 +450,8 @@ private func botCheckoutControllerEntries(presentationData: PresentationData, st
     return entries
 }
 
-private let hasApplePaySupport: Bool = PKPaymentAuthorizationViewController.canMakePayments(usingNetworks: [.visa, .masterCard, .amex])
+// OldGram: a bundle without Telegram's Apple Pay merchant IDs cannot pay with Apple Pay, so it is not offered there.
+private let hasApplePaySupport: Bool = BuildConfig.isApplePayEnabled && PKPaymentAuthorizationViewController.canMakePayments(usingNetworks: [.visa, .masterCard, .amex])
 
 private func formSupportApplePay(_ paymentForm: BotPaymentForm) -> Bool {
     if !hasApplePaySupport {

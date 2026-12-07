@@ -10,7 +10,13 @@ load(
     "telegram_app_specific_url_scheme",
     "telegram_enable_icloud",
     "telegram_enable_siri",
+    "telegram_bundle_id",
+    "telegram_enable_app_store_purchases",
 )
+
+# OldGram: Apple Pay needs the merchant IDs that only the official bundle is entitled to (`apple_pay_merchants` in
+# Telegram/BUILD), so any other bundle id builds without it.
+telegram_is_apple_pay_enabled = telegram_bundle_id == "ph.telegra.Telegraph"
 
 objc_library(
     name = "BuildConfig",
@@ -29,6 +35,8 @@ objc_library(
         "-DAPP_SPECIFIC_URL_SCHEME=\\\"{}\\\"".format(telegram_app_specific_url_scheme),
         "-DAPP_CONFIG_IS_ICLOUD_ENABLED={}".format("true" if telegram_enable_icloud else "false"),
         "-DAPP_CONFIG_IS_SIRI_ENABLED={}".format("true" if telegram_enable_siri else "false"),
+        "-DAPP_CONFIG_ARE_APP_STORE_PURCHASES_ENABLED={}".format("true" if telegram_enable_app_store_purchases else "false"),
+        "-DAPP_CONFIG_IS_APPLE_PAY_ENABLED={}".format("true" if telegram_is_apple_pay_enabled else "false"),
     ],
     hdrs = glob([
         "PublicHeaders/**/*.h",

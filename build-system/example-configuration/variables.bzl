@@ -13,3 +13,6 @@ telegram_enable_siri = True
 telegram_enable_icloud = True
 telegram_enable_watch = True
 telegram_has_widget_runtime_extension = False
+# OldGram: the app name and App Store purchases (BuildConfiguration.py).
+telegram_app_name = "Telegram"
+telegram_enable_app_store_purchases = True

@@ -16,6 +16,8 @@ swift_library(
         "//submodules/TelegramPresentationData:TelegramPresentationData",
         "//submodules/LocalAuth:LocalAuth",
         "//submodules/AccountContext:AccountContext",
+        # OldGram: whether Apple Pay is available to this bundle.
+        "//submodules/BuildConfig:BuildConfig",
         "//submodules/Components/ViewControllerComponent:ViewControllerComponent",
         "//submodules/Components/ResizableSheetComponent",
         "//submodules/Components/MultilineTextComponent",
