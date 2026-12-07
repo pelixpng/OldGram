@@ -490,10 +490,6 @@ official_bundle_ids = [
     "org.telegram.Telegram-iOS",
 ]
 
-store_bundle_ids = [
-    "ph.telegra.Telegraph",
-]
-
 apple_pay_merchants = official_apple_pay_merchants if telegram_bundle_id == "ph.telegra.Telegraph" else []
 
 apple_pay_merchants_fragment = "" if apple_pay_merchants == [] else """
@@ -510,12 +506,6 @@ official_unrestricted_voip_fragment = """
 <true/>
 """
 unrestricted_voip_fragment = official_unrestricted_voip_fragment if telegram_bundle_id in official_bundle_ids else ""
-
-official_carplay_fragment = """
-<key>com.apple.developer.carplay-messaging</key>
-<true/>
-"""
-carplay_fragment = official_carplay_fragment if telegram_bundle_id in official_bundle_ids else ""
 
 icloud_fragment = "" if not telegram_enable_icloud else """
 <key>com.apple.developer.icloud-services</key>
@@ -536,17 +526,6 @@ icloud_fragment = "" if not telegram_enable_icloud else """
     telegram_bundle_id=telegram_bundle_id,
     telegram_icloud_environment="Production" if telegram_aps_environment == "production" else "Development"
 )
-
-associated_domains_fragment = "" if telegram_bundle_id not in official_bundle_ids else """
-<key>com.apple.developer.associated-domains</key>
-<array>
-    <string>applinks:telegram.me</string>
-    <string>applinks:t.me</string>
-    <string>applinks:*.t.me</string>
-    <string>webcredentials:t.me</string>
-    <string>webcredentials:telegram.org</string>
-</array>
-"""
 
 siri_fragment = "" if not telegram_enable_siri else """
 <key>com.apple.developer.siri</key>
@@ -576,26 +555,14 @@ official_communication_notifications_fragment = """
 """
 communication_notifications_fragment = official_communication_notifications_fragment if telegram_bundle_id in official_bundle_ids else ""
 
-official_notification_filtering_fragment = """
-<key>com.apple.developer.usernotifications.filtering</key>
-<true/>
-"""
-notification_filtering_fragment = official_notification_filtering_fragment if telegram_bundle_id == "ph.telegra.Telegraph" else ""
-
-store_signin_fragment = """
-<key>com.apple.developer.applesignin</key>
-<array>
-    <string>Default</string>
-</array>
-"""
-signin_fragment = store_signin_fragment if telegram_bundle_id in store_bundle_ids else ""
-
 official_background_gpu_fragment = """
 <key>com.apple.developer.background-tasks.continued-processing.gpu</key>
 <true/>
 """
 background_gpu_fragment = official_background_gpu_fragment if telegram_bundle_id == "ph.telegra.Telegraph" else ""
 
+# OldGram: removed t.me universal links (t.me opens only Telegram's app), Sign in with Apple (Telegram's server
+# accepts it from its own app only), CarPlay messaging and notification filtering.
 plist_fragment(
     name = "TelegramEntitlements",
     extension = "entitlements",
@@ -603,14 +570,10 @@ plist_fragment(
         aps_fragment,
         app_groups_fragment,
         siri_fragment,
-        associated_domains_fragment,
         icloud_fragment,
         apple_pay_merchants_fragment,
         unrestricted_voip_fragment,
-        carplay_fragment,
         communication_notifications_fragment,
-        notification_filtering_fragment,
-        signin_fragment,
         background_gpu_fragment,
     ])
 )

@@ -6,7 +6,6 @@ import TelegramCore
 import SwiftSignalKit
 import TelegramPresentationData
 import TextFormat
-import AuthenticationServices
 import CodeInputView
 import PhoneNumberFormat
 import AnimatedStickerNode
@@ -36,8 +35,6 @@ final class AuthorizationSequenceCodeEntryControllerNode: ASDisplayNode, UITextF
     private let resetTextNode: ImmediateTextNode
     private let resetNode: HighlightableButtonNode
     
-    private let dividerNode: AuthorizationDividerNode
-    private var signInWithAppleButton: UIControl?
     private let proceedNode: SolidRoundedButtonNode
     
     private let textField: TextFieldNode
@@ -57,8 +54,6 @@ final class AuthorizationSequenceCodeEntryControllerNode: ASDisplayNode, UITextF
     private var currentTimeoutTime: Int32?
     
     private var layoutArguments: (ContainerViewLayout, CGFloat)?
-    
-    private var appleSignInAllowed = false
     
     private var previousCodeType: SentAuthorizationCodeType?
     private var isPrevious = false
@@ -85,7 +80,6 @@ final class AuthorizationSequenceCodeEntryControllerNode: ASDisplayNode, UITextF
     }
     
     var loginWithCode: ((String) -> Void)?
-    var signInWithApple: (() -> Void)?
     var openFragment: ((String) -> Void)?
     var present: (ViewController, Any?) -> Void = { _, _ in }
     
@@ -244,13 +238,6 @@ final class AuthorizationSequenceCodeEntryControllerNode: ASDisplayNode, UITextF
         self.resetTextNode.displaysAsynchronously = false
         self.resetTextNode.isHidden = true
         
-        self.dividerNode = AuthorizationDividerNode(theme: self.theme, strings: self.strings)
-        
-        if #available(iOS 13.0, *) {
-            self.signInWithAppleButton = ASAuthorizationAppleIDButton(authorizationButtonType: .signIn, authorizationButtonStyle: theme.overallDarkAppearance ? .white : .black)
-            self.signInWithAppleButton?.isHidden = true
-            (self.signInWithAppleButton as? ASAuthorizationAppleIDButton)?.cornerRadius = 11
-        }
         self.proceedNode = SolidRoundedButtonNode(title: self.strings.Login_Continue, theme: SolidRoundedButtonTheme(theme: self.theme), glass: true, height: 50.0, cornerRadius: 50.0 * 0.5)
         self.proceedNode.progressType = .embedded
         self.proceedNode.isHidden = true
@@ -283,7 +270,6 @@ final class AuthorizationSequenceCodeEntryControllerNode: ASDisplayNode, UITextF
         self.addSubnode(self.animationNode)
         self.addSubnode(self.resetNode)
         self.addSubnode(self.resetTextNode)
-        self.addSubnode(self.dividerNode)
         self.addSubnode(self.errorTextNode)
         self.addSubnode(self.hintButtonNode)
         self.hintButtonNode.addSubnode(self.hintTextNode)
@@ -331,7 +317,6 @@ final class AuthorizationSequenceCodeEntryControllerNode: ASDisplayNode, UITextF
         self.proceedNode.pressed = { [weak self] in
             self?.proceedPressed()
         }
-        self.signInWithAppleButton?.addTarget(self, action: #selector(self.signInWithApplePressed), for: .touchUpInside)
         self.resetNode.addTarget(self, action: #selector(self.resetPressed), forControlEvents: .touchUpInside)
         
         self.pasteButton.setTitle(strings.Login_Paste, with: Font.medium(13.0), with: theme.list.itemAccentColor, for: .normal)
@@ -349,14 +334,6 @@ final class AuthorizationSequenceCodeEntryControllerNode: ASDisplayNode, UITextF
     
     deinit {
         self.countdownDisposable.dispose()
-    }
-    
-    override func didLoad() {
-        super.didLoad()
-        
-        if let signInWithAppleButton = self.signInWithAppleButton {
-            self.view.addSubview(signInWithAppleButton)
-        }
     }
     
     @objc private func pastePressed() {
@@ -407,19 +384,12 @@ final class AuthorizationSequenceCodeEntryControllerNode: ASDisplayNode, UITextF
         self.codeInputView.text = ""
     }
     
-    func updateData(number: String, email: String?, codeType: SentAuthorizationCodeType, nextType: AuthorizationCodeNextType?, timeout: Int32?, appleSignInAllowed: Bool, previousCodeType: SentAuthorizationCodeType?, isPrevious: Bool) {
+    func updateData(number: String, email: String?, codeType: SentAuthorizationCodeType, nextType: AuthorizationCodeNextType?, timeout: Int32?, previousCodeType: SentAuthorizationCodeType?, isPrevious: Bool) {
         self.codeType = codeType
         self.phoneNumber = number.replacingOccurrences(of: " ", with: "\u{00A0}").replacingOccurrences(of: "-", with: "\u{2011}")
         self.email = email
         self.previousCodeType = previousCodeType
         self.isPrevious = isPrevious
-        
-        var appleSignInAllowed = appleSignInAllowed
-        if #available(iOS 13.0, *) {
-        } else {
-            appleSignInAllowed = false
-        }
-        self.appleSignInAllowed = appleSignInAllowed
         
         self.currentOptionNode.attributedText = authorizationCurrentOptionText(codeType, phoneNumber: self.phoneNumber, email: self.email, strings: self.strings, primaryColor: self.theme.list.itemPrimaryTextColor, accentColor: self.theme.list.itemAccentColor)
         self.currentOptionActivateAreaNode.accessibilityLabel = self.currentOptionNode.attributedText?.string ?? ""
@@ -522,7 +492,9 @@ final class AuthorizationSequenceCodeEntryControllerNode: ASDisplayNode, UITextF
         let maximumWidth: CGFloat = min(430.0, bandWidth)
         let inset: CGFloat = 24.0
         
-        // iPhone Duo: the bottom buttons (and the divider above Sign in with Apple) keep to the content's axis
+        // OldGram: no Sign in with Apple button, nor the "or" divider above it (Telegram's server accepts Sign in
+        // with Apple from its own app only).
+        // iPhone Duo: the bottom buttons keep to the content's axis
         // (authorizationBottomBand): unfolded they span the side strip, clear only of a corner block at the bottom;
         // folded they keep to the content band.
         let (bottomBandMinX, bottomBandWidth) = authorizationBottomBand(layout: layout)
@@ -760,22 +732,7 @@ final class AuthorizationSequenceCodeEntryControllerNode: ASDisplayNode, UITextF
                     self.proceedNode.isHidden = false
                     let buttonFrame = CGRect(origin: CGPoint(x: bottomBandMinX + floorToScreenPixels((bottomBandWidth - proceedSize.width) / 2.0), y: layout.size.height - insets.bottom - proceedSize.height - inset), size: proceedSize)
                     transition.updateFrame(node: self.proceedNode, frame: buttonFrame)
-                } else if self.appleSignInAllowed, let signInWithAppleButton = self.signInWithAppleButton {
-                    additionalBottomInset = 80.0
-                    
-                    self.nextOptionButtonNode.isHidden = true
-                    signInWithAppleButton.isHidden = false
-                    self.proceedNode.isHidden = true
-
-                    let buttonSize = CGSize(width: bottomBandWidth - inset * 2.0, height: 50.0)
-                    transition.updateFrame(view: signInWithAppleButton, frame: CGRect(origin: CGPoint(x: bottomBandMinX + floorToScreenPixels((bottomBandWidth - buttonSize.width) / 2.0), y: layout.size.height - insets.bottom - buttonSize.height - inset), size: buttonSize))
-                    
-                    let dividerSize = self.dividerNode.updateLayout(width: bottomBandWidth)
-                    transition.updateFrame(node: self.dividerNode, frame: CGRect(origin: CGPoint(x: bottomBandMinX + floorToScreenPixels((bottomBandWidth - dividerSize.width) / 2.0), y: layout.size.height - insets.bottom - buttonSize.height - inset - dividerSize.height), size: dividerSize))
                 } else {
-                    self.signInWithAppleButton?.isHidden = true
-                    self.dividerNode.isHidden = true
-                    
                     switch codeType {
                     case .word, .phrase:
                         additionalBottomInset = 100.0
@@ -1118,10 +1075,6 @@ final class AuthorizationSequenceCodeEntryControllerNode: ASDisplayNode, UITextF
         default:
             break
         }
-    }
-    
-    @objc func signInWithApplePressed() {
-        self.signInWithApple?()
     }
     
     @objc func resetPressed() {

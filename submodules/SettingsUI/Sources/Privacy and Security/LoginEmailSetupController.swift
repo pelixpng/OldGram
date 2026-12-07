@@ -7,38 +7,13 @@ import AccountContext
 import TelegramPresentationData
 import PresentationDataUtils
 import AuthorizationUI
-import AuthenticationServices
 import UndoUI
 
-final class LoginEmailSetupDelegate: NSObject, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
-    var authorizationCompletion: ((Any) -> Void)?
-    
-    private var context: AccountContext
-    init(context: AccountContext) {
-        self.context = context
-    }
-    @available(iOS 13.0, *)
-    func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
-        self.authorizationCompletion?(authorization.credential)
-    }
-    
-    @available(iOS 13.0, *)
-    func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
-        Logger.shared.log("AppleSignIn", "Failed with error: \(error.localizedDescription)")
-    }
-    
-    @available(iOS 13.0, *)
-    func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
-        return self.context.sharedContext.mainWindow!.viewController!.view.window!
-    }
-}
-
+// OldGram: no Sign in with Apple (Telegram's server accepts it from its own app only).
 public func loginEmailSetupController(context: AccountContext, blocking: Bool, emailPattern: String?, canAutoDismissIfNeeded: Bool = false, navigationController: NavigationController?, completion: @escaping () -> Void, dismiss: @escaping () -> Void) -> ViewController {
     let presentationData = context.sharedContext.currentPresentationData.with { $0 }
     var dismissEmailControllerImpl: (() -> Void)?
     var presentControllerImpl: ((ViewController) -> Void)?
-    
-    let delegate = LoginEmailSetupDelegate(context: context)
     
     let emailChangeCompletion: (AuthorizationSequenceCodeEntryController?) -> Void = { codeController in
         let presentationData = context.sharedContext.currentPresentationData.with { $0 }
@@ -154,60 +129,6 @@ public func loginEmailSetupController(context: AccountContext, blocking: Bool, e
             emailController?.inProgress = false
         })
     }
-    emailController.signInWithApple = { [weak emailController] in
-        if #available(iOS 13.0, *) {
-            let appleIdProvider = ASAuthorizationAppleIDProvider()
-            let request = appleIdProvider.createRequest()
-            request.requestedScopes = [.email]
-
-            let authorizationController = ASAuthorizationController(authorizationRequests: [request])
-            authorizationController.delegate = delegate
-            authorizationController.presentationContextProvider = delegate
-            authorizationController.performRequests()
-            emailController?.authorization = authorizationController
-            emailController?.authorizationDelegate = delegate
-            
-            delegate.authorizationCompletion = { [weak emailController] credential in
-                guard let credential = credential as? ASAuthorizationCredential else {
-                    return
-                }
-                switch credential {
-                    case let appleIdCredential as ASAuthorizationAppleIDCredential:
-                        guard let tokenData = appleIdCredential.identityToken, let token = String(data: tokenData, encoding: .utf8) else {
-                            emailController?.present(textAlertController(context: context, title: nil, text: presentationData.strings.Login_UnknownError, actions: [TextAlertAction(type: .defaultAction, title: presentationData.strings.Common_OK, action: {})]), in: .window(.root))
-                            return
-                        }
-                        let _ = (verifyLoginEmailChange(account: context.account, code: .appleToken(token))
-                        |> deliverOnMainQueue).start(error: { error in
-                            let text: String
-                            switch error {
-                                case .limitExceeded:
-                                    text = presentationData.strings.Login_CodeFloodError
-                                case .generic, .codeExpired:
-                                    text = presentationData.strings.Login_UnknownError
-                                case .invalidCode:
-                                    text = presentationData.strings.Login_InvalidCodeError
-                                case .timeout:
-                                    text = presentationData.strings.Login_NetworkError
-                                case .invalidEmailToken:
-                                    text = presentationData.strings.Login_InvalidEmailTokenError
-                                case .emailNotAllowed:
-                                    text = presentationData.strings.Login_EmailNotAllowedError
-                            }
-                            emailController?.present(textAlertController(context: context, title: nil, text: text, actions: [TextAlertAction(type: .defaultAction, title: presentationData.strings.Common_OK, action: {})]), in: .window(.root))
-                        }, completed: { [weak emailController] in
-                            emailController?.authorization = nil
-                            emailController?.authorizationDelegate = nil
-                            
-                            emailChangeCompletion(nil)
-                        })
-                    default:
-                        break
-                }
-            }
-        }
-    }
-    emailController.updateData(appleSignInAllowed: true)
     presentControllerImpl = { [weak emailController] c in
         emailController?.present(c, in: .window(.root), with: nil)
     }

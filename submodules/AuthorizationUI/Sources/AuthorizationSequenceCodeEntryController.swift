@@ -21,7 +21,6 @@ public final class AuthorizationSequenceCodeEntryController: ViewController {
     private let theme: PresentationTheme
     
     public var loginWithCode: ((String) -> Void)?
-    public var signInWithApple: (() -> Void)?
     public var openFragment: ((String) -> Void)?
     
     var reset: (() -> Void)?
@@ -34,8 +33,6 @@ public final class AuthorizationSequenceCodeEntryController: ViewController {
     var termsOfService: (UnauthorizedAccountTermsOfService, Bool)?
     
     private let hapticFeedback = HapticFeedback()
-    
-    private var appleSignInAllowed = false
     
     public var inProgress: Bool = false {
         didSet {
@@ -103,10 +100,6 @@ public final class AuthorizationSequenceCodeEntryController: ViewController {
             self?.continueWithCode(code)
         }
         
-        self.controllerNode.signInWithApple = { [weak self] in
-            self?.signInWithApple?()
-        }
-        
         self.controllerNode.openFragment = { [weak self] url in
             self?.openFragment?(url)
         }
@@ -140,11 +133,7 @@ public final class AuthorizationSequenceCodeEntryController: ViewController {
         }
         
         if let (number, email, codeType, nextType, timeout, previousCodeType, isPrevious) = self.data {
-            var appleSignInAllowed = false
-            if case let .email(_, _, _, _, appleSignInAllowedValue, _) = codeType {
-                appleSignInAllowed = appleSignInAllowedValue
-            }
-            self.controllerNode.updateData(number: number, email: email, codeType: codeType, nextType: nextType, timeout: timeout, appleSignInAllowed: appleSignInAllowed, previousCodeType: previousCodeType, isPrevious: isPrevious)
+            self.controllerNode.updateData(number: number, email: email, codeType: codeType, nextType: nextType, timeout: timeout, previousCodeType: previousCodeType, isPrevious: isPrevious)
         }
     }
     
@@ -196,14 +185,10 @@ public final class AuthorizationSequenceCodeEntryController: ViewController {
         self.termsOfService = termsOfService
         if self.data?.0 != number || self.data?.1 != email || self.data?.2 != codeType || self.data?.3 != nextType || self.data?.4 != timeout || self.data?.5 != previousCodeType || self.data?.6 != isPrevious {
             self.data = (number, email, codeType, nextType, timeout, previousCodeType, isPrevious)
-                        
-            var appleSignInAllowed = false
-            if case let .email(_, _, _, _, appleSignInAllowedValue, _) = codeType {
-                appleSignInAllowed = appleSignInAllowedValue
-            }
             
+            // OldGram: no Sign in with Apple (Telegram's server accepts it from its own app only).
             if self.isNodeLoaded {
-                self.controllerNode.updateData(number: number, email: email, codeType: codeType, nextType: nextType, timeout: timeout, appleSignInAllowed: appleSignInAllowed, previousCodeType: previousCodeType, isPrevious: isPrevious)
+                self.controllerNode.updateData(number: number, email: email, codeType: codeType, nextType: nextType, timeout: timeout, previousCodeType: previousCodeType, isPrevious: isPrevious)
                 self.requestLayout(transition: .immediate)
             }
         }
