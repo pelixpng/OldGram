@@ -20,6 +20,11 @@
 @property (nonatomic, readonly) bool isICloudEnabled;
 @property (nonatomic, readonly) bool isSiriEnabled;
 
+// OldGram: false when the build configuration turns App Store purchases off (`enable_app_store_purchases`).
+@property (class, nonatomic, readonly) bool areAppStorePurchasesEnabled;
+// OldGram: false for any bundle id other than the official one, which alone has Telegram's Apple Pay merchant IDs.
+@property (class, nonatomic, readonly) bool isApplePayEnabled;
+
 + (NSString * _Nullable)keychainAccessGroupForBaseAppBundleId:(NSString * _Nonnull)baseAppBundleId NS_SWIFT_NAME(keychainAccessGroup(baseAppBundleId:));
 
 + (DeviceSpecificEncryptionParameters * _Nonnull)deviceSpecificEncryptionParameters:(NSString * _Nonnull)rootPath baseAppBundleId:(NSString * _Nonnull)baseAppBundleId;

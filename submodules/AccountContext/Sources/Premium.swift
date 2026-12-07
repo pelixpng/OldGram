@@ -1,5 +1,6 @@
 import Foundation
 import TelegramCore
+import BuildConfig
 
 public enum PremiumIntroSource {
     case settings
@@ -157,7 +158,8 @@ public enum StarsPurchasePurpose: Equatable {
 public struct PremiumConfiguration {
     public static var defaultValue: PremiumConfiguration {
         return PremiumConfiguration(
-            isPremiumDisabled: false,
+            // OldGram: no Premium purchase in a build without App Store purchases (see `with(appConfiguration:)`).
+            isPremiumDisabled: !BuildConfig.areAppStorePurchasesEnabled,
             areStarsDisabled: true,
             subscriptionManagementUrl: "",
             showPremiumGiftInAttachMenu: false,
@@ -279,14 +281,18 @@ public struct PremiumConfiguration {
             func get(_ value: Any?) -> Int32? {
                 return (value as? Double).flatMap(Int32.init)
             }
+            // OldGram: a build without App Store purchases (`enable_app_store_purchases`: the fork cannot sell
+            // Telegram's products) runs in the mode the server sets where purchases are blocked: Premium and Stars
+            // are not offered, while an account that already has Premium or a Stars balance keeps them.
+            let purchasesEnabled = BuildConfig.areAppStorePurchasesEnabled
             return PremiumConfiguration(
-                isPremiumDisabled: data["premium_purchase_blocked"] as? Bool ?? defaultValue.isPremiumDisabled,
-                areStarsDisabled: data["stars_purchase_blocked"] as? Bool ?? defaultValue.areStarsDisabled,
+                isPremiumDisabled: !purchasesEnabled || (data["premium_purchase_blocked"] as? Bool ?? defaultValue.isPremiumDisabled),
+                areStarsDisabled: !purchasesEnabled || (data["stars_purchase_blocked"] as? Bool ?? defaultValue.areStarsDisabled),
                 subscriptionManagementUrl: data["premium_manage_subscription_url"] as? String ?? "",
-                showPremiumGiftInAttachMenu: data["premium_gift_attach_menu_icon"] as? Bool ?? defaultValue.showPremiumGiftInAttachMenu,
-                showPremiumGiftInTextField: data["premium_gift_text_field_icon"] as? Bool ?? defaultValue.showPremiumGiftInTextField,
-                giveawayGiftsPurchaseAvailable: data["giveaway_gifts_purchase_available"] as? Bool ?? defaultValue.giveawayGiftsPurchaseAvailable,
-                starsGiftsPurchaseAvailable: data["stars_gifts_enabled"] as? Bool ?? defaultValue.starsGiftsPurchaseAvailable,
+                showPremiumGiftInAttachMenu: purchasesEnabled && (data["premium_gift_attach_menu_icon"] as? Bool ?? defaultValue.showPremiumGiftInAttachMenu),
+                showPremiumGiftInTextField: purchasesEnabled && (data["premium_gift_text_field_icon"] as? Bool ?? defaultValue.showPremiumGiftInTextField),
+                giveawayGiftsPurchaseAvailable: purchasesEnabled && (data["giveaway_gifts_purchase_available"] as? Bool ?? defaultValue.giveawayGiftsPurchaseAvailable),
+                starsGiftsPurchaseAvailable: purchasesEnabled && (data["stars_gifts_enabled"] as? Bool ?? defaultValue.starsGiftsPurchaseAvailable),
                 starGiftsPurchaseBlocked: data["stargifts_blocked"] as? Bool ?? defaultValue.starGiftsPurchaseBlocked,
                 boostsPerGiftCount: get(data["boosts_per_sent_gift"]) ?? defaultValue.boostsPerGiftCount,
                 audioTransciptionTrialMaxDuration: get(data["transcribe_audio_trial_duration_max"]) ?? defaultValue.audioTransciptionTrialMaxDuration,

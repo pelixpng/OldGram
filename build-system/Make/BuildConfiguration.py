@@ -20,7 +20,9 @@ class BuildConfiguration:
         app_specific_url_scheme,
         premium_iap_product_id,
         enable_siri,
-        enable_icloud
+        enable_icloud,
+        app_name='Telegram',
+        enable_app_store_purchases=True
     ):
         self.bundle_id = bundle_id
         self.api_id = api_id
@@ -33,6 +35,9 @@ class BuildConfiguration:
         self.premium_iap_product_id = premium_iap_product_id
         self.enable_siri = enable_siri
         self.enable_icloud = enable_icloud
+        # OldGram: the app's visible name and whether App Store purchases (Premium, Stars) are offered.
+        self.app_name = app_name
+        self.enable_app_store_purchases = enable_app_store_purchases
 
     def write_to_variables_file(self, bazel_path, use_xcode_managed_codesigning, aps_environment, path, has_widget_runtime_profile=False):
         string = ''
@@ -51,6 +56,8 @@ class BuildConfiguration:
         string += 'telegram_enable_siri = {}\n'.format(self.enable_siri)
         string += 'telegram_enable_icloud = {}\n'.format(self.enable_icloud)
         string += 'telegram_enable_watch = True\n'
+        string += 'telegram_app_name = "{}"\n'.format(self.app_name)
+        string += 'telegram_enable_app_store_purchases = {}\n'.format('True' if self.enable_app_store_purchases else 'False')
         # The message widget runtime extension is embedded only when its profile was found (Telegram/BUILD).
         string += 'telegram_has_widget_runtime_extension = {}\n'.format('True' if has_widget_runtime_profile else 'False')
 
@@ -58,6 +65,13 @@ class BuildConfiguration:
             os.remove(path)
         with open(path, 'w+') as file:
             file.write(string)
+
+
+def _configuration_bool(value):
+    # OldGram: accept both JSON booleans and "true"/"false" strings, as the configuration's other flags use both.
+    if isinstance(value, str):
+        return value.strip().lower() == 'true'
+    return bool(value)
 
 
 def build_configuration_from_json(path):
@@ -93,7 +107,10 @@ def build_configuration_from_json(path):
             app_specific_url_scheme=configuration_dict['app_specific_url_scheme'],
             premium_iap_product_id=configuration_dict['premium_iap_product_id'],
             enable_siri=configuration_dict['enable_siri'],
-            enable_icloud=configuration_dict['enable_icloud']
+            enable_icloud=configuration_dict['enable_icloud'],
+            # OldGram: optional keys, so configurations without them build as before.
+            app_name=configuration_dict.get('app_name', 'Telegram'),
+            enable_app_store_purchases=_configuration_bool(configuration_dict.get('enable_app_store_purchases', True))
         )
 
 

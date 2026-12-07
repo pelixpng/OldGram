@@ -59,6 +59,9 @@ load(
     "telegram_enable_icloud",
     "telegram_enable_siri",
     "telegram_has_widget_runtime_extension",
+    # OldGram: the name the app and its extensions show (app_name), and the app's own URL scheme.
+    "telegram_app_name",
+    "telegram_app_specific_url_scheme",
 )
 load("//submodules/TelegramUI/Components/MessageWidget/WidgetRuntimeExtension:extension.bzl", "widget_runtime_extension")
 
@@ -418,6 +421,11 @@ plist_fragment(
     defaults = {"buildNumber": "1"},
 )
 
+# OldGram: the app opens itself (the home screen widget's links) by its app specific scheme, which is "tg" in the
+# official app and is registered as one of the schemes below. Any other scheme must be registered too.
+app_specific_url_scheme_fragment = "" if telegram_app_specific_url_scheme in ["telegram", "tg", "tonsite", "ton", "tc"] else """
+                <string>{}</string>""".format(telegram_app_specific_url_scheme)
+
 plist_fragment(
     name = "UrlTypesInfoPlist",
     extension = "plist",
@@ -432,7 +440,7 @@ plist_fragment(
             <string>{telegram_bundle_id}</string>
             <key>CFBundleURLSchemes</key>
             <array>
-                <string>telegram</string>
+                <string>telegram</string>{app_specific_url_scheme_fragment}
             </array>
         </dict>
         <dict>
@@ -451,6 +459,7 @@ plist_fragment(
     </array>
     """.format(
         telegram_bundle_id = telegram_bundle_id,
+        app_specific_url_scheme_fragment = app_specific_url_scheme_fragment,
     )
 )
 
@@ -643,8 +652,10 @@ plist_fragment(
     template =
     """
     <key>CFBundleDisplayName</key>
-    <string>Telegram</string>
-    """
+    <string>{telegram_app_name}</string>
+    """.format(
+        telegram_app_name = telegram_app_name,
+    )
 )
 
 plist_fragment(
@@ -1110,7 +1121,7 @@ plist_fragment(
     <key>CFBundleIdentifier</key>
     <string>{telegram_bundle_id}.Share</string>
     <key>CFBundleName</key>
-    <string>Telegram</string>
+    <string>{telegram_app_name}</string>
     <key>CFBundlePackageType</key>
     <string>XPC!</string>
     <key>NSExtension</key>
@@ -1146,6 +1157,7 @@ plist_fragment(
         <string>ShareRootController</string>
     </dict>
     """.format(
+        telegram_app_name = telegram_app_name,
         telegram_bundle_id = telegram_bundle_id,
     )
 )
@@ -1215,7 +1227,7 @@ plist_fragment(
     <key>CFBundleIdentifier</key>
     <string>{telegram_bundle_id}.NotificationContent</string>
     <key>CFBundleName</key>
-    <string>Telegram</string>
+    <string>{telegram_app_name}</string>
     <key>CFBundlePackageType</key>
     <string>XPC!</string>
     <key>NSExtension</key>
@@ -1236,6 +1248,7 @@ plist_fragment(
         <string>NotificationViewController</string>
     </dict>
     """.format(
+        telegram_app_name = telegram_app_name,
         telegram_bundle_id = telegram_bundle_id,
     )
 )
@@ -1323,7 +1336,7 @@ plist_fragment(
     <key>CFBundleIdentifier</key>
     <string>{telegram_bundle_id}.Widget</string>
     <key>CFBundleName</key>
-    <string>Telegram</string>
+    <string>{telegram_app_name}</string>
     <key>CFBundlePackageType</key>
     <string>XPC!</string>
     <key>NSExtension</key>
@@ -1336,6 +1349,7 @@ plist_fragment(
         <string>arm64</string>
     </array>
     """.format(
+        telegram_app_name = telegram_app_name,
         telegram_bundle_id = telegram_bundle_id,
     )
 )
@@ -1474,7 +1488,7 @@ plist_fragment(
     <key>CFBundleIdentifier</key>
     <string>{telegram_bundle_id}.SiriIntents</string>
     <key>CFBundleName</key>
-    <string>Telegram</string>
+    <string>{telegram_app_name}</string>
     <key>CFBundlePackageType</key>
     <string>XPC!</string>
     <key>NSExtension</key>
@@ -1502,6 +1516,7 @@ plist_fragment(
         <string>IntentHandler</string>
     </dict>
     """.format(
+        telegram_app_name = telegram_app_name,
         telegram_bundle_id = telegram_bundle_id,
     )
 )
@@ -1640,7 +1655,7 @@ plist_fragment(
     <key>CFBundleIdentifier</key>
     <string>{telegram_bundle_id}.BroadcastUpload</string>
     <key>CFBundleName</key>
-    <string>Telegram</string>
+    <string>{telegram_app_name}</string>
     <key>CFBundlePackageType</key>
     <string>XPC!</string>
     <key>NSExtension</key>
@@ -1653,6 +1668,7 @@ plist_fragment(
         <string>RPBroadcastProcessModeSampleBuffer</string>
     </dict>
     """.format(
+        telegram_app_name = telegram_app_name,
         telegram_bundle_id = telegram_bundle_id,
     )
 )
@@ -1734,7 +1750,7 @@ plist_fragment(
     <key>CFBundleIdentifier</key>
     <string>{telegram_bundle_id}.NotificationService</string>
     <key>CFBundleName</key>
-    <string>Telegram</string>
+    <string>{telegram_app_name}</string>
     <key>CFBundlePackageType</key>
     <string>XPC!</string>
     <key>NSExtension</key>
@@ -1752,6 +1768,7 @@ plist_fragment(
         </dict>
     </dict>
     """.format(
+        telegram_app_name = telegram_app_name,
         telegram_bundle_id = telegram_bundle_id
     )
 )
@@ -1803,11 +1820,11 @@ plist_fragment(
     <key>CFBundleDevelopmentRegion</key>
     <string>en</string>
     <key>CFBundleDisplayName</key>
-    <string>Telegram</string>
+    <string>{telegram_app_name}</string>
     <key>CFBundleIdentifier</key>
     <string>{telegram_bundle_id}</string>
     <key>CFBundleName</key>
-    <string>Telegram</string>
+    <string>{telegram_app_name}</string>
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleSignature</key>
@@ -1983,6 +2000,7 @@ plist_fragment(
     <key>UIApplicationSupportsIndirectInputEvents</key>
     <true/>
     """.format(
+        telegram_app_name = telegram_app_name,
         telegram_bundle_id = telegram_bundle_id,
     )
 )
@@ -2019,7 +2037,7 @@ widget_runtime_extension(
     name = "WidgetRuntimeExtension",
     host_bundle_id = telegram_bundle_id,
     host_executable = "Telegram",
-    display_name = "Telegram",
+    display_name = telegram_app_name,
     version_infoplists = [":VersionInfoPlist", ":BuildNumberInfoPlist"],
     # The runtime comes from its framework, as the app's does: only the entry point is the extension's own.
     frameworks = [":WidgetRuntimeFramework"],

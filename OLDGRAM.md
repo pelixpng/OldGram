@@ -1,0 +1,105 @@
+# OldGram
+
+OldGram — неофициальный клиент Telegram для iOS. Он основан на открытом исходном коде
+[Telegram-iOS](https://github.com/TelegramMessenger/Telegram-iOS) и распространяется на тех же условиях
+(GNU GPL, см. `LICENSE`). OldGram не связан с Telegram и не одобрен им.
+
+## Сборка
+
+Нужен Mac с Xcode. Собирается так же, как Telegram (см. `README.md`), но со своей конфигурацией.
+
+1. Склонируйте репозиторий вместе с подмодулями:
+   ```sh
+   git clone --recursive -j8 https://github.com/pelixpng/OldGram.git
+   ```
+2. Получите `api_id` и `api_hash` на https://my.telegram.org/apps.
+3. Скопируйте шаблон конфигурации в `build-input/`. Эта папка не попадает в git, так что ключи не утекут
+   в публичный репозиторий:
+   ```sh
+   mkdir -p build-input
+   cp build-system/oldgram-configuration-template.json build-input/oldgram-configuration.json
+   ```
+   Затем впишите в `build-input/oldgram-configuration.json` свои `api_id` и `api_hash`.
+4. Создайте проект Xcode с автоматической подписью:
+   ```sh
+   python3 build-system/Make/Make.py \
+       --cacheDir="$HOME/telegram-bazel-cache" \
+       generateProject \
+       --configurationPath=build-input/oldgram-configuration.json \
+       --xcodeManagedCodesigning
+   ```
+   Чтобы собрать `.ipa` для App Store, используйте команду `build` с профилями для распространения
+   (раздел «Advanced Compilation Guide» в `README.md`).
+
+### Параметры конфигурации
+
+К параметрам Telegram (`build-system/appstore-configuration.json`) OldGram добавляет два необязательных.
+Без них сборка ведёт себя как у Telegram.
+
+| Параметр | Что делает | По умолчанию |
+| --- | --- | --- |
+| `app_name` | Название приложения на экране «Домой», а также у расширений и виджета | `"Telegram"` |
+| `enable_app_store_purchases` | Покупки в App Store: Premium, звёзды, подарки и розыгрыши за деньги | `true` |
+
+Кроме того, OldGram регистрирует свою URL-схему (`app_specific_url_scheme`, у нас `oldgram`). По ней виджет
+открывает именно OldGram, а не официальный Telegram, если на телефоне стоят оба.
+
+Для отладки можно поставить `"is_internal_build": "true"` и `"is_appstore_build": "false"`: так включаются
+отладочные функции Telegram. Для App Store значения должны быть как в шаблоне.
+
+## Что работает иначе, чем в Telegram
+
+Часть возможностей Telegram привязана к его аккаунту разработчика Apple. В форке они работать не могут,
+поэтому сборка отключает их автоматически.
+
+- **Покупки в App Store** (Premium, звёзды, подарки, розыгрыши). Товары принадлежат аккаунту Telegram
+  в App Store. При `enable_app_store_purchases: false` приложение работает в режиме «покупки недоступны»:
+  тот же режим сервер Telegram включает там, где покупки заблокированы. Кнопки покупки скрыты, а Premium
+  и звёзды, купленные в другом месте, остаются у пользователя.
+- **Apple Pay при оплате через ботов.** Merchant ID принадлежат Telegram, поэтому вариант Apple Pay
+  не показывается. Оплата картой остаётся.
+- **Ссылки t.me из Safari и других приложений** (universal links). Чтобы такие ссылки открывались в приложении,
+  домен должен разрешить это конкретному приложению, а t.me разрешает только Telegram. Ссылки внутри
+  чатов OldGram открывает сам.
+- **Вход через Apple, CarPlay, «коммуникационные» уведомления с аватарками, фильтрация уведомлений,
+  неограниченные VoIP-пуши.** Эти entitlements выдаются только официальному Bundle ID, поэтому сборка
+  их не запрашивает (см. `Telegram/BUILD`).
+- **Siri и iCloud** в шаблоне выключены. Их можно включить (`enable_siri`, `enable_icloud`), если завести
+  для Bundle ID соответствующие возможности в Apple Developer.
+
+Проверить на устройстве: push-уведомления и входящие звонки.
+
+## Что сделать до публикации в App Store
+
+- Заменить иконку приложения (`Telegram/Telegram-iOS/DefaultAppIcon.xcassets`, `AppIcons.xcassets`)
+  и альтернативные иконки (`*.alticon` там же, список в `submodules/TelegramUI/Sources/AppDelegate.swift`):
+  Telegram просит не использовать его логотип.
+- Создать приложение в App Store Connect и вписать его номер в `appstore_id`.
+- Подготовить политику конфиденциальности и заполнить данные о приватности в App Store Connect.
+
+## Изменения относительно Telegram-iOS
+
+GPL требует отмечать изменённые файлы. Каждое изменение OldGram помечено в коде комментарием `OldGram:`,
+полный список даёт `git grep -n "OldGram:"`, а историю показывает `git log`.
+
+2026-12-07:
+- `build-system/Make/BuildConfiguration.py`, `build-system/example-configuration/variables.bzl`: параметры
+  `app_name` и `enable_app_store_purchases`.
+- `build-system/oldgram-configuration-template.json`, `OLDGRAM.md`: новые файлы.
+- `Telegram/BUILD`: название приложения и расширений берётся из `app_name`, своя URL-схема регистрируется
+  в `Info.plist`.
+- `Telegram/Telegram-iOS/{ko,ar}.lproj/InfoPlist.strings`: удалено локализованное название «Telegram».
+- `submodules/BuildConfig`: флаги `areAppStorePurchasesEnabled` и `isApplePayEnabled`.
+- `submodules/AccountContext` (`Premium.swift`): без покупок в App Store включается режим «покупки недоступны».
+- `submodules/BotPaymentsUI`: Apple Pay не предлагается без merchant ID.
+
+## Обновление из Telegram-iOS
+
+```sh
+git remote add upstream https://github.com/TelegramMessenger/Telegram-iOS.git   # один раз
+git fetch upstream
+git merge upstream/master
+```
+
+Можно и кнопкой **Sync fork** на GitHub, если нет конфликтов. Изменения OldGram сделаны точечно, чтобы
+обновления сливались без конфликтов: функции выключаются флагами, а код Telegram не удаляется.

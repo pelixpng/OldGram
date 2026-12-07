@@ -197,6 +197,15 @@ API_AVAILABLE(ios(10))
     return APP_CONFIG_IS_SIRI_ENABLED;
 }
 
+// OldGram: build configuration flags of the fork (BuildConfig.h).
++ (bool)areAppStorePurchasesEnabled {
+    return APP_CONFIG_ARE_APP_STORE_PURCHASES_ENABLED;
+}
+
++ (bool)isApplePayEnabled {
+    return APP_CONFIG_IS_APPLE_PAY_ENABLED;
+}
+
 + (NSString * _Nullable)bundleSeedId {
     NSDictionary *query = [NSDictionary dictionaryWithObjectsAndKeys:
        (__bridge NSString *)kSecClassGenericPassword, (__bridge NSString *)kSecClass,
