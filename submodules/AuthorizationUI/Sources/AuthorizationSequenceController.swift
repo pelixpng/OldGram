@@ -17,7 +17,6 @@ import LegacyComponents
 import LegacyMediaPickerUI
 import PasswordSetupUI
 import TelegramNotices
-import AuthenticationServices
 import Markdown
 import AlertUI
 import ComponentFlow
@@ -33,7 +32,8 @@ private enum InnerState: Equatable {
     case authorized
 }
 
-public final class AuthorizationSequenceController: NavigationController, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
+// OldGram: no Sign in with Apple (Telegram's server accepts it from its own app only).
+public final class AuthorizationSequenceController: NavigationController {
     static func navigationBarTheme(_ theme: PresentationTheme) -> NavigationBarTheme {
         return NavigationBarTheme(overallDarkAppearance: theme.overallDarkAppearance, buttonColor: theme.chat.inputPanel.panelControlColor, disabledButtonColor: theme.intro.disabledTextColor, primaryTextColor: theme.intro.primaryTextColor, badgeBackgroundColor: theme.rootController.navigationBar.badgeBackgroundColor, badgeTextColor: theme.rootController.navigationBar.badgeTextColor, edgeEffectColor: .clear, accentButtonColor: theme.list.itemCheckColors.fillColor, accentDisabledButtonColor: theme.chat.inputPanel.panelControlDisabledColor, accentForegroundColor: theme.list.itemCheckColors.foregroundColor)
     }
@@ -732,25 +732,6 @@ public final class AuthorizationSequenceController: NavigationController, ASAuth
             }
             let _ = self.engine.auth.setState(state: UnauthorizedAccountState(isTestingEnvironment: self.account.testingEnvironment, masterDatacenterId: self.account.masterDatacenterId, contents: .empty)).startStandalone()
         }
-        controller.signInWithApple = { [weak self] in
-            guard let strongSelf = self else {
-                return
-            }
-            
-            strongSelf.signInWithAppleSetup = false
-            
-            if #available(iOS 13.0, *) {
-                let appleIdProvider = ASAuthorizationAppleIDProvider()
-                let request = appleIdProvider.createRequest()
-                request.requestedScopes = [.email]
-                request.user = number
-                 
-                let authorizationController = ASAuthorizationController(authorizationRequests: [request])
-                authorizationController.delegate = strongSelf
-                authorizationController.presentationContextProvider = strongSelf
-                authorizationController.performRequests()
-            }
-        }
         controller.openFragment = { [weak self] url in
             if let strongSelf = self {
                 strongSelf.sharedContext.applicationBindings.openUrl(url)
@@ -760,11 +741,9 @@ public final class AuthorizationSequenceController: NavigationController, ASAuth
         return controller
     }
     
-    private var signInWithAppleSetup = false
-    private var appleSignInAllowed = false
     private var currentEmail: String?
     
-    private func emailSetupController(number: String, appleSignInAllowed: Bool) -> AuthorizationSequenceEmailEntryController {
+    private func emailSetupController() -> AuthorizationSequenceEmailEntryController {
         var currentController: AuthorizationSequenceEmailEntryController?
         for c in self.viewControllers {
             if let c = c as? AuthorizationSequenceEmailEntryController {
@@ -819,26 +798,6 @@ public final class AuthorizationSequenceController: NavigationController, ASAuth
                 controller?.inProgress = false
             }))
         }
-        controller.signInWithApple = { [weak self] in
-            guard let strongSelf = self else {
-                return
-            }
-            
-            strongSelf.signInWithAppleSetup = true
-            
-            if #available(iOS 13.0, *) {
-                let appleIdProvider = ASAuthorizationAppleIDProvider()
-                let request = appleIdProvider.createRequest()
-                request.requestedScopes = [.email]
-                request.user = number
-                 
-                let authorizationController = ASAuthorizationController(authorizationRequests: [request])
-                authorizationController.delegate = strongSelf
-                authorizationController.presentationContextProvider = strongSelf
-                authorizationController.performRequests()
-            }
-        }
-        controller.updateData(appleSignInAllowed: appleSignInAllowed)
         return controller
     }
     
@@ -851,101 +810,6 @@ public final class AuthorizationSequenceController: NavigationController, ASAuth
             let _ = self.engine.auth.setState(state: UnauthorizedAccountState(isTestingEnvironment: self.account.testingEnvironment, masterDatacenterId: self.account.masterDatacenterId, contents: .phoneEntry(countryCode: countryCode, number: ""))).startStandalone()
         })
         return controller
-    }
-    
-    @available(iOS 13.0, *)
-    public func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
-        let lastController = self.viewControllers.last as? ViewController
-        
-        switch authorization.credential {
-            case let appleIdCredential as ASAuthorizationAppleIDCredential:
-                guard let tokenData = appleIdCredential.identityToken, let token = String(data: tokenData, encoding: .utf8) else {
-                    lastController?.present(textAlertController(sharedContext: self.sharedContext, title: nil, text: self.presentationData.strings.Login_UnknownError, actions: [TextAlertAction(type: .defaultAction, title: self.presentationData.strings.Common_OK, action: {})]), in: .window(.root))
-                    return
-                }
-            
-            if self.signInWithAppleSetup {
-                self.actionDisposable.set((verifyLoginEmailSetup(account: self.account, code: .appleToken(token))
-                |> deliverOnMainQueue).startStrict(error: { [weak self, weak lastController] error in
-                    if let strongSelf = self, let lastController = lastController {
-                        let text: String
-                        switch error {
-                            case .limitExceeded:
-                                text = strongSelf.presentationData.strings.Login_CodeFloodError
-                            case .generic, .codeExpired:
-                                text = strongSelf.presentationData.strings.Login_UnknownError
-                            case .invalidCode:
-                                text = strongSelf.presentationData.strings.Login_InvalidCodeError
-                            case .timeout:
-                                text = strongSelf.presentationData.strings.Login_NetworkError
-                            case .invalidEmailToken:
-                                text = strongSelf.presentationData.strings.Login_InvalidEmailTokenError
-                            case .emailNotAllowed:
-                                text = strongSelf.presentationData.strings.Login_EmailNotAllowedError
-                        }
-                        lastController.present(textAlertController(sharedContext: strongSelf.sharedContext, title: nil, text: text, actions: [TextAlertAction(type: .genericAction, title: strongSelf.presentationData.strings.Common_OK, action: {})]), in: .window(.root))
-                    }
-                }))
-            } else {
-                self.actionDisposable.set(
-                    authorizeWithCode(accountManager: self.sharedContext.accountManager, account: self.account, code: .emailVerification(.appleToken(token)), termsOfService: nil, forcedPasswordSetupNotice: { value in
-                        guard let entry = EngineCodableEntry(ApplicationSpecificCounterNotice(value: value)) else {
-                            return nil
-                        }
-                        return (ApplicationSpecificNotice.forcedPasswordSetupKey(), entry)
-                    }).startStrict(next: { [weak self] result in
-                        guard let strongSelf = self else {
-                            return
-                        }
-                        switch result {
-                            case let .signUp(data):
-                                let _ = beginSignUp(account: strongSelf.account, data: data).startStandalone()
-                            case .loggedIn:
-                                break
-                        }
-                    }, error: { [weak self, weak lastController] error in
-                        Queue.mainQueue().async {
-                            if let strongSelf = self, let lastController = lastController {
-                                let text: String
-                                switch error {
-                                    case .limitExceeded:
-                                        text = strongSelf.presentationData.strings.Login_CodeFloodError
-                                    case .invalidCode:
-                                        text = strongSelf.presentationData.strings.Login_InvalidCodeError
-                                    case .generic:
-                                        text = strongSelf.presentationData.strings.Login_UnknownError
-                                    case .codeExpired:
-                                        text = strongSelf.presentationData.strings.Login_CodeExpired
-                                        let account = strongSelf.account
-                                        let _ = strongSelf.engine.auth.setState(state: UnauthorizedAccountState(isTestingEnvironment: account.testingEnvironment, masterDatacenterId: account.masterDatacenterId, contents: .empty)).startStandalone()
-                                    case .invalidEmailToken:
-                                        text = strongSelf.presentationData.strings.Login_InvalidEmailTokenError
-                                    case .invalidEmailAddress:
-                                        text = strongSelf.presentationData.strings.Login_InvalidEmailAddressError
-                                }
-                                
-                                lastController.present(textAlertController(sharedContext: strongSelf.sharedContext, title: nil, text: text, actions: [TextAlertAction(type: .defaultAction, title: strongSelf.presentationData.strings.Common_OK, action: {})]), in: .window(.root))
-                            }
-                        }
-                    })
-                )
-            }
-            default:
-                break
-        }
-    }
-    
-    @available(iOS 13.0, *)
-    public func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
-        guard let lastController = self.viewControllers.last as? ViewController else {
-            return
-        }
-        lastController.present(textAlertController(sharedContext: self.sharedContext, title: nil, text: error.localizedDescription, actions: [TextAlertAction(type: .defaultAction, title: self.presentationData.strings.Common_OK, action: {})]), in: .window(.root))
-    }
-    
-    @available(iOS 13.0, *)
-    public func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
-        return self.view.window!
     }
     
     private func passwordEntryController(hint: String, suggestReset: Bool, syncContacts: Bool) -> AuthorizationSequencePasswordEntryController {
@@ -1319,12 +1183,11 @@ public final class AuthorizationSequenceController: NavigationController, ASAuth
                     controllers.append(self.phoneEntryController(countryCode: AuthorizationSequenceCountrySelectionController.defaultCountryCode(), number: "", splashController: nil))
                 
                     var isGoingBack = false
-                    if case let .emailSetupRequired(appleSignInAllowed) = type {
-                        self.appleSignInAllowed = appleSignInAllowed
-                        controllers.append(self.emailSetupController(number: number, appleSignInAllowed: appleSignInAllowed))
+                    if case .emailSetupRequired = type {
+                        controllers.append(self.emailSetupController())
                     } else {
                         if let _ = self.currentEmail {
-                            controllers.append(self.emailSetupController(number: number, appleSignInAllowed: self.appleSignInAllowed))
+                            controllers.append(self.emailSetupController())
                         }
                         
                         if let previousCodeEntry, case let .confirmationCodeEntry(number, previousType, phoneCodeHash, timeout, nextType, _, _, _) = previousCodeEntry, usePrevious {

@@ -4,48 +4,9 @@ import AsyncDisplayKit
 import Display
 import TelegramPresentationData
 import AuthorizationUtils
-import AuthenticationServices
 import AnimatedStickerNode
 import TelegramAnimatedStickerNode
 import SolidRoundedButtonNode
-
-final class AuthorizationDividerNode: ASDisplayNode {
-    private let titleNode: ImmediateTextNode
-    private let leftLineNode: ASDisplayNode
-    private let rightLineNode: ASDisplayNode
-    
-    init(theme: PresentationTheme, strings: PresentationStrings) {
-        self.titleNode = ImmediateTextNode()
-        self.titleNode.maximumNumberOfLines = 1
-        self.titleNode.attributedText = NSAttributedString(string: strings.Login_Or, font: Font.regular(17.0), textColor: theme.list.itemSecondaryTextColor)
-
-        self.leftLineNode = ASDisplayNode()
-        self.leftLineNode.backgroundColor = theme.list.itemSecondaryTextColor
-        
-        self.rightLineNode = ASDisplayNode()
-        self.rightLineNode.backgroundColor = theme.list.itemSecondaryTextColor
-        
-        super.init()
-        
-        self.addSubnode(self.titleNode)
-        self.addSubnode(self.leftLineNode)
-        self.addSubnode(self.rightLineNode)
-    }
-    
-    func updateLayout(width: CGFloat) -> CGSize {
-        let lineSize = CGSize(width: 33.0, height: UIScreenPixel)
-        let spacing: CGFloat = 7.0
-        
-        let titleSize = self.titleNode.updateLayout(CGSize(width: width - (lineSize.width + spacing) * 2.0, height: .greatestFiniteMagnitude))
-       
-        let height: CGFloat = 40.0
-        let titleFrame = CGRect(origin: CGPoint(x: floorToScreenPixels((width - lineSize.width) / 2.0), y: floor((height - titleSize.height) / 2.0)), size: titleSize)
-        self.titleNode.frame = titleFrame
-        self.leftLineNode.frame = CGRect(origin: CGPoint(x: titleFrame.minX - spacing - lineSize.width, y: floorToScreenPixels(height / 2.0)), size: lineSize)
-        self.rightLineNode.frame = CGRect(origin: CGPoint(x: titleFrame.maxX + spacing, y: floorToScreenPixels(height / 2.0)), size: lineSize)
-        return CGSize(width: width, height: height)
-    }
-}
 
 final class AuthorizationSequenceEmailEntryControllerNode: ASDisplayNode, UITextFieldDelegate {
     private let strings: PresentationStrings
@@ -56,8 +17,6 @@ final class AuthorizationSequenceEmailEntryControllerNode: ASDisplayNode, UIText
     private let titleNode: ASTextNode
     private let noticeNode: ASTextNode
     
-    private let dividerNode: AuthorizationDividerNode
-    private var signInWithAppleButton: UIControl?
     private let proceedNode: SolidRoundedButtonNode
     
     private let codeField: TextFieldNode
@@ -70,9 +29,6 @@ final class AuthorizationSequenceEmailEntryControllerNode: ASDisplayNode, UIText
     }
     
     var proceedWithEmail: ((String) -> Void)?
-    var signInWithApple: (() -> Void)?
-    
-    private var appleSignInAllowed = false
         
     var inProgress: Bool = false {
         didSet {
@@ -108,11 +64,6 @@ final class AuthorizationSequenceEmailEntryControllerNode: ASDisplayNode, UIText
         self.noticeNode.lineSpacing = 0.1
         self.noticeNode.attributedText = NSAttributedString(string: self.strings.LoginEmail_Description, font: Font.regular(16.0), textColor: self.theme.list.itemPrimaryTextColor, paragraphAlignment: .center)
         
-        if #available(iOS 13.0, *) {
-            self.signInWithAppleButton = ASAuthorizationAppleIDButton(authorizationButtonType: .signIn, authorizationButtonStyle: theme.overallDarkAppearance ? .white : .black)
-            (self.signInWithAppleButton as? ASAuthorizationAppleIDButton)?.cornerRadius = 11
-        }
-        
         self.proceedNode = SolidRoundedButtonNode(title: self.strings.Login_Continue, theme: SolidRoundedButtonTheme(theme: self.theme), glass: false, height: 50.0, cornerRadius: 50.0 * 0.5)
         self.proceedNode.progressType = .embedded
         
@@ -135,8 +86,6 @@ final class AuthorizationSequenceEmailEntryControllerNode: ASDisplayNode, UIText
         self.codeField.textField.disableAutomaticKeyboardHandling = [.forward, .backward]
         self.codeField.textField.tintColor = self.theme.list.itemAccentColor
         self.codeField.textField.placeholder = self.strings.Login_AddEmailPlaceholder
-                
-        self.dividerNode = AuthorizationDividerNode(theme: self.theme, strings: self.strings)
         
         super.init()
         
@@ -154,48 +103,9 @@ final class AuthorizationSequenceEmailEntryControllerNode: ASDisplayNode, UIText
         self.addSubnode(self.proceedNode)
         self.addSubnode(self.noticeNode)
         self.addSubnode(self.animationNode)
-        self.addSubnode(self.dividerNode)
         
-        self.codeField.textField.addTarget(self, action: #selector(self.textDidChange), for: .editingChanged)
         self.proceedNode.pressed = { [weak self] in
             self?.proceedPressed()
-        }
-        self.signInWithAppleButton?.addTarget(self, action: #selector(self.signInWithApplePressed), for: .touchUpInside)
-    }
-    
-    override func didLoad() {
-        super.didLoad()
-        
-        if let signInWithAppleButton = self.signInWithAppleButton {
-            self.view.addSubview(signInWithAppleButton)
-        }
-    }
-    
-    @objc private func textDidChange() {
-        self.updateButtonsVisibility(transition: .animated(duration: 0.2, curve: .easeInOut))
-    }
-    
-    private func updateButtonsVisibility(transition: ContainedViewLayoutTransition) {
-        if self.currentEmail.isEmpty && self.appleSignInAllowed {
-            transition.updateAlpha(node: self.proceedNode, alpha: 0.0)
-            transition.updateAlpha(node: self.dividerNode, alpha: 1.0)
-            if let signInWithAppleButton = self.signInWithAppleButton {
-                transition.updateAlpha(layer: signInWithAppleButton.layer, alpha: 1.0)
-            }
-        } else {
-            transition.updateAlpha(node: self.proceedNode, alpha: 1.0)
-            transition.updateAlpha(node: self.dividerNode, alpha: 0.0)
-            if let signInWithAppleButton = self.signInWithAppleButton {
-                transition.updateAlpha(layer: signInWithAppleButton.layer, alpha: 0.0)
-            }
-        }
-    }
-    
-    func updateData(appleSignInAllowed: Bool) {
-        self.appleSignInAllowed = appleSignInAllowed
-        if let (layout, navigationHeight) = self.layoutArguments {
-            self.updateButtonsVisibility(transition: .immediate)
-            self.containerLayoutUpdated(layout, navigationBarHeight: navigationHeight, transition: .immediate)
         }
     }
     
@@ -229,9 +139,11 @@ final class AuthorizationSequenceEmailEntryControllerNode: ASDisplayNode, UIText
         let inset: CGFloat = 24.0
         let maximumWidth: CGFloat = min(430.0, bandWidth)
         
-        // iPhone Duo: the bottom button and the divider above it keep to the content's axis (authorizationBottomBand):
-        // unfolded they span the side strip, clear only of a corner block at the bottom; folded they keep to the
+        // iPhone Duo: the bottom button keeps to the content's axis (authorizationBottomBand):
+        // unfolded it spans the side strip, clear only of a corner block at the bottom; folded it keeps to the
         // content band.
+        // OldGram: no Sign in with Apple button, nor the "or" divider above it (Telegram's server accepts Sign in
+        // with Apple from its own app only).
         let (bottomBandMinX, bottomBandWidth) = authorizationBottomBand(layout: layout)
         let bottomMaximumWidth: CGFloat = min(430.0, bottomBandWidth)
         
@@ -272,23 +184,7 @@ final class AuthorizationSequenceEmailEntryControllerNode: ASDisplayNode, UIText
         let buttonFrame = CGRect(origin: CGPoint(x: bottomBandMinX + floorToScreenPixels((bottomBandWidth - proceedSize.width) / 2.0), y: layout.size.height - insets.bottom - proceedSize.height - inset), size: proceedSize)
         transition.updateFrame(node: self.proceedNode, frame: buttonFrame)
         
-        let dividerSize = self.dividerNode.updateLayout(width: bottomMaximumWidth)
-        transition.updateFrame(node: self.dividerNode, frame: CGRect(origin: CGPoint(x: bottomBandMinX + floorToScreenPixels((bottomBandWidth - dividerSize.width) / 2.0), y: buttonFrame.minY - dividerSize.height), size: dividerSize))
-        
-        if let _ = self.signInWithAppleButton, self.appleSignInAllowed {
-            self.dividerNode.isHidden = false
-        } else {
-            self.dividerNode.isHidden = true
-        }
-        
         let _ = layoutAuthorizationItems(bounds: CGRect(origin: CGPoint(x: bandMinX, y: insets.top), size: CGSize(width: bandWidth, height: layout.size.height - insets.top - insets.bottom - 120.0)), items: items, transition: transition, failIfDoesNotFit: false)
-        
-        if let signInWithAppleButton = self.signInWithAppleButton, self.appleSignInAllowed {
-            signInWithAppleButton.isHidden = false
-            transition.updateFrame(view: signInWithAppleButton, frame: self.proceedNode.frame)
-        } else {
-            self.signInWithAppleButton?.isHidden = true
-        }
     }
     
     func activateInput() {
@@ -306,9 +202,5 @@ final class AuthorizationSequenceEmailEntryControllerNode: ASDisplayNode, UIText
     
     @objc func proceedPressed() {
         self.proceedWithEmail?(self.currentEmail)
-    }
-    
-    @objc func signInWithApplePressed() {
-        self.signInWithApple?()
     }
 }

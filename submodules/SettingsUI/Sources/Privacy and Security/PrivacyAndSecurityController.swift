@@ -17,7 +17,6 @@ import PasswordSetupUI
 import UndoUI
 import PremiumUI
 import AuthorizationUI
-import AuthenticationServices
 import ChatTimerScreen
 import PasskeysScreen
 import ContextUI
@@ -827,23 +826,8 @@ private func privacyAndSecurityControllerEntries(
     return entries
 }
 
-class PrivacyAndSecurityControllerImpl: ItemListController, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
-    var authorizationCompletion: ((Any) -> Void)?
-    
-    @available(iOS 13.0, *)
-    public func authorizationController(controller: ASAuthorizationController, didCompleteWithAuthorization authorization: ASAuthorization) {
-        self.authorizationCompletion?(authorization.credential)
-    }
-    
-    @available(iOS 13.0, *)
-    public func authorizationController(controller: ASAuthorizationController, didCompleteWithError error: Error) {
-        Logger.shared.log("AppleSignIn", "Failed with error: \(error.localizedDescription)")
-    }
-    
-    @available(iOS 13.0, *)
-    public func presentationAnchor(for controller: ASAuthorizationController) -> ASPresentationAnchor {
-        return self.view.window!
-    }
+// OldGram: no Sign in with Apple, so no authorization delegate (Telegram's server accepts it from its own app only).
+class PrivacyAndSecurityControllerImpl: ItemListController {
 }
 
 public func privacyAndSecurityController(

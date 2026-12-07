@@ -25,11 +25,8 @@ public final class AuthorizationSequenceEmailEntryController: ViewController {
     private let presentationData: PresentationData
     
     public var proceedWithEmail: ((String) -> Void)?
-    public var signInWithApple: (() -> Void)?
         
     private let hapticFeedback = HapticFeedback()
-    
-    private var appleSignInAllowed = false
     
     public var inProgress: Bool = false {
         didSet {
@@ -37,9 +34,6 @@ public final class AuthorizationSequenceEmailEntryController: ViewController {
             self.controllerNode.inProgress = self.inProgress
         }
     }
-    
-    public var authorization: Any?
-    public var authorizationDelegate: Any?
     
     private var inBackground = false
     private var inBackgroundDisposable: Disposable?
@@ -109,12 +103,6 @@ public final class AuthorizationSequenceEmailEntryController: ViewController {
         self.controllerNode.proceedWithEmail = { [weak self] _ in
             self?.nextPressed()
         }
-        
-        self.controllerNode.signInWithApple = { [weak self] in
-            self?.signInWithApple?()
-        }
-        
-        self.controllerNode.updateData(appleSignInAllowed: self.appleSignInAllowed)
     }
     
     override public  func viewDidAppear(_ animated: Bool) {
@@ -136,20 +124,6 @@ public final class AuthorizationSequenceEmailEntryController: ViewController {
         }
     }
     
-    public func updateData(appleSignInAllowed: Bool) {
-        var appleSignInAllowed = appleSignInAllowed
-        if #available(iOS 13.0, *) {
-        } else {
-            appleSignInAllowed = false
-        }
-        if self.appleSignInAllowed != appleSignInAllowed {
-            self.appleSignInAllowed = appleSignInAllowed
-            if self.isNodeLoaded {
-                self.controllerNode.updateData(appleSignInAllowed: appleSignInAllowed)
-            }
-        }
-    }
-    
     override public func containerLayoutUpdated(_ layout: ContainerViewLayout, transition: ContainedViewLayoutTransition) {
         super.containerLayoutUpdated(layout, transition: transition)
         
@@ -164,13 +138,10 @@ public final class AuthorizationSequenceEmailEntryController: ViewController {
     }
     
     @objc private func nextPressed() {
+        // OldGram: no Sign in with Apple (Telegram's server accepts it from its own app only), so an email is required.
         if self.controllerNode.currentEmail.isEmpty {
-            if self.appleSignInAllowed {
-                self.signInWithApple?()
-            } else {
-                self.hapticFeedback.error()
-                self.controllerNode.animateError()
-            }
+            self.hapticFeedback.error()
+            self.controllerNode.animateError()
         } else {
             self.proceedWithEmail?(self.controllerNode.currentEmail)
         }
