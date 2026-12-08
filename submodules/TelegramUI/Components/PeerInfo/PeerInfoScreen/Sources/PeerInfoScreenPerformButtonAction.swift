@@ -480,16 +480,9 @@ extension PeerInfoScreenNode {
                 }
                 
                 if case let .user(user) = peer {
-                    if user.botInfo == nil && strongSelf.data?.encryptionKeyFingerprint == nil && !user.isDeleted {
-                        items.append(.action(ContextMenuActionItem(text: presentationData.strings.UserInfo_ChangeWallpaper, icon: { theme in
-                            generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/ApplyTheme"), color: theme.contextMenu.primaryColor)
-                        }, action: { _, f in
-                            f(.dismissWithoutContent)
-                            
-                            self?.openChatForThemeChange()
-                        })))
-                    }
-                                        
+                    // OldGram: no "Change Wallpaper" (UserInfo_ChangeWallpaper, which opened the chat's theme and
+                    // wallpaper sheet through openChatForThemeChange): a chat's look cannot be chosen.
+
                     if let _ = user.botInfo {
                         if user.addressName != nil {
                             items.append(.action(ContextMenuActionItem(text: presentationData.strings.UserInfo_ShareBot, icon: { theme in

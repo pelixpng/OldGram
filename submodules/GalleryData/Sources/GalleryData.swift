@@ -287,9 +287,9 @@ public func chatMessageGalleryControllerData(
             if let file = galleryMedia as? TelegramMediaFile {
                 if let fileName = file.fileName {
                     let ext = (fileName as NSString).pathExtension.lowercased()
-                    if ext == "tgios-theme" {
-                        return .theme(file)
-                    } else if ext == "wav" || ext == "opus" {
+                    // OldGram: a theme file (.tgios-theme) opens as an ordinary document, not in the theme preview
+                    // (.theme, now never made): themes cannot be chosen.
+                    if ext == "wav" || ext == "opus" {
                         return .audio(file)
                     }
                     /*if ext == "mkv" {

@@ -727,12 +727,8 @@ private final class SheetContent: CombinedComponent {
                 if level >= requiredBoostSubjectLevel(subject: .emojiStatus, group: isGroup, context: component.context, configuration: premiumConfiguration) {
                     perks.append(.emojiStatus)
                 }
-                if level >= requiredBoostSubjectLevel(subject: .wallpaper, group: isGroup, context: component.context, configuration: premiumConfiguration) {
-                    perks.append(.wallpaper(8))
-                }
-                if level >= requiredBoostSubjectLevel(subject: .customWallpaper, group: isGroup, context: component.context, configuration: premiumConfiguration) {
-                    perks.append(.customWallpaper)
-                }
+                // OldGram: no "Channel/Group Backgrounds" or "Custom Background" perks here: OldGram draws every chat
+                // with the global look and offers no channel or group wallpaper. The Perk cases stay for the switches.
                 if !isGroup && level >= requiredBoostSubjectLevel(subject: .noAds, group: isGroup, context: component.context, configuration: premiumConfiguration) {
                     perks.append(.noAds)
                 }

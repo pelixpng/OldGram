@@ -88,6 +88,25 @@ func openResolvedUrlImpl(
         updatedPresentationData = nil
     }
     let presentationData = updatedPresentationData?.initial ?? context.sharedContext.currentPresentationData.with { $0 }
+    // OldGram: background and theme links (t.me/bg, t.me/addtheme, tg://bg, tg://addtheme, from wherever they are
+    // opened) preview and apply nothing: the app's look cannot be chosen. A theme link gets the alert upstream shows for
+    // a theme this app cannot use; no existing text fits a background link, so it does nothing. Their cases in the
+    // switch below stay as unreachable code.
+    if case .wallpaper = resolvedUrl {
+        dismissInput()
+        return
+    }
+    // OldGram: chat folder links (t.me/addlist, tg://addlist) open nothing: chat folders are removed. Their case in the
+    // switch below stays as unreachable code.
+    if case .chatFolder = resolvedUrl {
+        dismissInput()
+        return
+    }
+    if case .theme = resolvedUrl {
+        dismissInput()
+        present(textAlertController(context: context, updatedPresentationData: updatedPresentationData, title: nil, text: presentationData.strings.Theme_Unsupported, actions: [TextAlertAction(type: .defaultAction, title: presentationData.strings.Common_OK, action: {})]), nil)
+        return
+    }
     switch resolvedUrl {
         case let .externalUrl(url):
             context.sharedContext.openExternalUrl(context: context, urlContext: urlContext, url: url, forceExternal: forceExternal, presentationData: context.sharedContext.currentPresentationData.with { $0 }, navigationController: navigationController, dismissInput: dismissInput)

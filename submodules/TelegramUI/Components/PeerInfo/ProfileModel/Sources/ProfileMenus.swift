@@ -365,9 +365,8 @@ private func profileBotMenuEntries(_ bot: ProfileBotMenuFacts) -> [ProfileMenuEn
 public func profileUserMoreMenu(_ input: ProfileMoreMenuInput) -> [ProfileMenuEntry] {
     let isBot = input.bot != nil
     var leading: [ProfileMenuEntry] = []
-    if !isBot && !input.hasEncryptionKey && !input.isDeleted {
-        leading.append(entry(.changeWallpaper, .changeWallpaper))
-    }
+    // OldGram: no Change Wallpaper (.changeWallpaper, which opened the chat's theme and wallpaper sheet): a chat's look
+    // cannot be chosen. The item kind and the action stay, for the switches over them.
     if let bot = input.bot {
         leading.append(contentsOf: profileBotMenuEntries(bot))
     }

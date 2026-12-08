@@ -217,6 +217,10 @@ final class ProfileScreenInitialData {
                         return nil
                     }
                 }
+                // OldGram: a peer's chat theme never re-themes its profile; every screen keeps the app's look.
+                |> map { _ -> ChatTheme? in
+                    return nil
+                }
                 |> distinctUntilChanged
 
                 presentationDataSignal = combineLatest(

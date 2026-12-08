@@ -41,18 +41,29 @@ final class ChatLookTests: XCTestCase {
         return TelegramTheme(id: 1, accessHash: 0, slug: "home", emoticon: "🏠", title: "Home", file: nil, settings: [TelegramThemeSettings(baseTheme: .classic, accentColor: 0xff0000, outgoingAccentColor: nil, messageColors: [0x00ff00], animateMessageColors: false, wallpaper: .color(0x0000ff))], isCreator: false, isDefault: false, installCount: nil)
     }
 
-    func testTheChatsWallpaperReplacesTheAppsWallpaper() {
+    // OldGram: a chat's own wallpaper and chat theme are ignored, so every chat keeps the app's look. Upstream they
+    // replaced it.
+    func testTheChatsWallpaperIsIgnored() {
         let resolution = resolveChatLook(self.inputs(chatWallpaper: .color(0x123456)), resources: ChatLookThemeResources(mediaBox: self.mediaBox), cache: ChatLookCache())
-        XCTAssertEqual(resolution.look.wallpaper, .color(0x123456))
+        XCTAssertEqual(resolution.look.wallpaper, .color(0xffffff))
         XCTAssertTrue(resolution.look.theme === self.baseTheme)
         XCTAssertNil(resolution.chatTheme)
     }
 
-    func testAnEmojiChatThemeBringsItsThemeAndWallpaper() {
+    // OldGram: was testAnEmojiChatThemeBringsItsThemeAndWallpaper.
+    func testAnEmojiChatThemeIsIgnored() {
         let resolution = resolveChatLook(self.inputs(chatThemes: [self.homeTheme], chatTheme: .emoticon("🏠")), resources: ChatLookThemeResources(mediaBox: self.mediaBox), cache: ChatLookCache())
-        XCTAssertEqual(resolution.chatTheme, .emoticon("🏠"))
-        XCTAssertFalse(resolution.look.theme === self.baseTheme)
-        XCTAssertEqual(resolution.look.wallpaper, resolution.look.theme.chat.defaultWallpaper)
+        XCTAssertNil(resolution.chatTheme)
+        XCTAssertTrue(resolution.look.theme === self.baseTheme)
+        XCTAssertEqual(resolution.look.wallpaper, .color(0xffffff))
+    }
+
+    // OldGram: new: an emoji wallpaper (a chat theme set as the chat's wallpaper) brings neither its theme nor its
+    // wallpaper.
+    func testAnEmojiWallpaperIsIgnored() {
+        let resolution = resolveChatLook(self.inputs(chatThemes: [self.homeTheme], chatWallpaper: .emoticon("🏠")), resources: ChatLookThemeResources(mediaBox: self.mediaBox), cache: ChatLookCache())
+        XCTAssertTrue(resolution.look.theme === self.baseTheme)
+        XCTAssertEqual(resolution.look.wallpaper, .color(0xffffff))
     }
 
     func testTheAccountPeerHasNoChatTheme() {

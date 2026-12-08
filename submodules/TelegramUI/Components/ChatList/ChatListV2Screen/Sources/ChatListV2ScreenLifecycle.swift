@@ -24,7 +24,8 @@ final class ChatListV2LifecycleState {
     var didSuggestAutoarchive = false
     var didSuggestLoginEmailSetup = false
     var didSuggestLoginPasskeySetup = false
-    var processedFeaturedFilters = false
+    // OldGram: chat folders are removed, so no suggested-folders tooltip: start as already processed.
+    var processedFeaturedFilters = true
     let featuredFiltersDisposable = MetaDisposable()
     /// Downloads exist (the search shows its Downloads tab), from `chatListDownloadsState`.
     var hasDownloads = false

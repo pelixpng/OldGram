@@ -99,16 +99,19 @@ final class ChannelAppearanceScreenComponent: Component {
                 ),
                 context.engine.themes.themes(accountManager: context.sharedContext.accountManager)
             )
-            |> map { peerData, cloudThemes -> ContentsData in
-                let (peer, subscriberCount, emojiPack, canSetStickerPack, stickerPack, wallpaper) = peerData
+            |> map { peerData, _ -> ContentsData in
+                // OldGram: every chat is drawn with the global look, so the screen gets no channel or group wallpaper
+                // and no chat themes. This hides the wallpaper section, keeps the preview in the global look, and drops
+                // the wallpaper boost requirement, so Apply never sets a wallpaper. The server's value is left as it is.
+                let (peer, subscriberCount, emojiPack, canSetStickerPack, stickerPack, _) = peerData
                 return ContentsData(
                     peer: peer,
-                    peerWallpaper: wallpaper,
+                    peerWallpaper: nil,
                     peerEmojiPack: emojiPack,
                     canSetStickerPack: canSetStickerPack,
                     peerStickerPack: stickerPack,
                     subscriberCount: subscriberCount,
-                    availableThemes: cloudThemes
+                    availableThemes: []
                 )
             }
         }

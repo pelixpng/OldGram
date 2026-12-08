@@ -811,20 +811,36 @@ public extension TelegramEngine {
             let _ = _internal_updateChatListFiltersDisplayTagsInteractively(postbox: self.account.postbox, displayTags: isEnabled).startStandalone()
         }
 
+        // OldGram: chat folders are removed. The three readers below (every UI reader of the folder list) see only
+        // All Chats, as an account without folders does: no folder tabs, tags, badges or "Add to Folder". Not an empty
+        // list: with none the old chat list scrolls to the top on every unread update. The account's folders stay
+        // stored and synced, and updateChatListFiltersInteractively still gets the stored list, so no write drops them.
         public func updatedChatListFilters() -> Signal<[ChatListFilter], NoError> {
             return _internal_updatedChatListFilters(postbox: self.account.postbox, hiddenIds: self.account.viewTracker.hiddenChatListFilterIds)
+            |> map { _ -> [ChatListFilter] in
+                return [.allChats]
+            }
+            |> distinctUntilChanged
         }
-        
+
         public func chatListFiltersAreSynced() -> Signal<Bool, NoError> {
             return _internal_chatListFiltersAreSynced(postbox: self.account.postbox)
         }
 
         public func updatedChatListFiltersInfo() -> Signal<(filters: [ChatListFilter], synchronized: Bool), NoError> {
+            // OldGram: only All Chats (see updatedChatListFilters).
             return _internal_updatedChatListFiltersInfo(postbox: self.account.postbox)
+            |> map { info -> (filters: [ChatListFilter], synchronized: Bool) in
+                return (filters: [.allChats], synchronized: info.synchronized)
+            }
         }
 
         public func currentChatListFilters() -> Signal<[ChatListFilter], NoError> {
+            // OldGram: only All Chats (see updatedChatListFilters).
             return _internal_currentChatListFilters(postbox: self.account.postbox)
+            |> map { _ -> [ChatListFilter] in
+                return [.allChats]
+            }
         }
 
         public func markChatListFeaturedFiltersAsSeen() -> Signal<Never, NoError> {

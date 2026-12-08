@@ -239,7 +239,10 @@ public final class ThemePreviewController: ViewController {
             }
         }, apply: { [weak self] in
             if let strongSelf = self {
-                strongSelf.apply()
+                // OldGram: Apply only closes the preview, whatever opened it (t.me/addtheme links, theme files,
+                // Settings): themes cannot be chosen. apply(), which installed the theme on the account and made it
+                // the app's theme (or ran customApply), stays as unreachable code.
+                strongSelf.dismiss()
             }
         }, isPreview: isPreview, forceReady: forceReady, ready: self._ready)
         self.displayNodeDidLoad()

@@ -434,8 +434,8 @@ private func themeSettingsControllerEntries(
     var entries: [ThemeSettingsControllerEntry] = []
     
     let strings = presentationData.strings
-    let title = presentationData.autoNightModeTriggered ? strings.Appearance_ColorThemeNight.uppercased() : strings.Appearance_ColorTheme.uppercased()
-    entries.append(.themeListHeader(presentationData.theme, title))
+    // OldGram: no "Color Theme" header (nor the theme carousel it heads): themes cannot be chosen, the app follows iOS
+    // between Classic and Night.
     
     let nameColor: PeerColor
     let profileColor: PeerNameColor?
@@ -454,12 +454,9 @@ private func themeSettingsControllerEntries(
     entries.append(.chatPreview(presentationData.theme, presentationData.chatWallpaper, presentationData.chatFontSize, presentationData.chatBubbleCorners, presentationData.strings, presentationData.dateTimeFormat, presentationData.nameDisplayOrder, [ChatPreviewMessageItem(outgoing: false, reply: (authorName, presentationData.strings.Appearance_PreviewReplyText), text: presentationData.strings.Appearance_PreviewIncomingText, nameColor: nameColor, backgroundEmojiId: accountPeer?.backgroundEmojiId), ChatPreviewMessageItem(outgoing: true, reply: nil, text: presentationData.strings.Appearance_PreviewOutgoingText, nameColor: .preset(.blue), backgroundEmojiId: nil)]))
     
     let bubbleMode = presentationThemeSettings.chatBubbleSettings.bubbleMode
-    entries.append(.themes(presentationData.theme, presentationData.strings, chatThemes, themeReference, presentationThemeSettings.automaticThemeSwitchSetting.force || presentationData.autoNightModeTriggered, bubbleMode, animatedEmojiStickers, presentationThemeSettings.themeSpecificAccentColors, presentationThemeSettings.themeSpecificChatWallpapers))
-    // Without bubbles chats have no wallpaper, so the chat theme and background pickers have nothing to set.
-    if bubbleMode {
-        entries.append(.chatTheme(presentationData.theme, strings.Settings_ChatThemes))
-        entries.append(.wallpaper(presentationData.theme, strings.Settings_ChatBackground))
-    }
+    // OldGram: no theme carousel (with its Edit, Change Colors, Share and Remove menus) and no Chat Themes or Chat
+    // Background rows: themes, accent colours and wallpapers cannot be chosen. The screens they opened stay as
+    // unreachable code.
     
     let colors: PeerNameColors.Colors
     switch nameColor {
@@ -474,23 +471,8 @@ private func themeSettingsControllerEntries(
     if showsBubbleModeSwitch {
         entries.append(.bubbleMode(presentationData.theme, strings.Appearance_BubbleMode, bubbleMode))
     }
-    entries.append(.autoNight(presentationData.theme, strings.Appearance_NightTheme, presentationThemeSettings.automaticThemeSwitchSetting.force, !presentationData.autoNightModeTriggered || presentationThemeSettings.automaticThemeSwitchSetting.force))
-    let autoNightMode: String
-    switch presentationThemeSettings.automaticThemeSwitchSetting.trigger {
-        case .system:
-            if #available(iOSApplicationExtension 13.0, iOS 13.0, *) {
-                autoNightMode = strings.AutoNightTheme_System
-            } else {
-                autoNightMode = strings.AutoNightTheme_Disabled
-            }
-        case .explicitNone:
-            autoNightMode = strings.AutoNightTheme_Disabled
-        case .timeBased:
-            autoNightMode = strings.AutoNightTheme_Scheduled
-        case .brightness:
-            autoNightMode = strings.AutoNightTheme_Automatic
-    }
-    entries.append(.autoNightTheme(presentationData.theme, strings.Appearance_AutoNightTheme, autoNightMode))
+    // OldGram: no Night Mode switch and no Auto-Night Mode row: night mode follows iOS (the .system trigger) and
+    // cannot be forced, scheduled or turned off.
     
     let textSizeValue: String
     if presentationThemeSettings.useSystemFont {
@@ -1185,7 +1167,9 @@ public func themeSettingsController(context: AccountContext, focusOnItemTag: The
         }
         // The hidden rows slide only on the update where the mode flipped.
         let bubbleModeChanged = previousBubbleMode.swap(bubbleMode).flatMap { $0 != bubbleMode } ?? false
-        let showsBubbleModeSwitch = showsBubbleFreeModeSetting(isBubbleFreeModeAvailable: isBubbleFreeModeAvailable(appConfiguration: context.currentAppConfiguration.with { $0 }), isInUse: !bubbleMode)
+        // OldGram: bubbles are always on, so there is no Bubble Mode switch for any account. Upstream asked
+        // showsBubbleFreeModeSetting(...) here; that function (pinned by its tests) stays as it is.
+        let showsBubbleModeSwitch = false
         
         let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(presentationData.strings.Appearance_Title), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
         let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: themeSettingsControllerEntries(presentationData: presentationData, presentationThemeSettings: settings, chatSettings: chatSettings, mediaSettings: mediaSettings, themeReference: themeReference, availableThemes: availableThemes, availableAppIcons: availableAppIcons, currentAppIconName: currentAppIconName, isPremium: isPremium, chatThemes: chatThemes, animatedEmojiStickers: animatedEmojiStickers, accountPeer: accountPeer, nameColors: context.peerNameColors, showsBubbleModeSwitch: showsBubbleModeSwitch), style: .blocks, ensureVisibleItemTag: focusOnItemTag, animateChanges: bubbleModeChanged)

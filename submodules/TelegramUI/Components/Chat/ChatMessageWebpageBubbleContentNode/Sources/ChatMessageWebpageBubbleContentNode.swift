@@ -468,16 +468,17 @@ public final class ChatMessageWebpageBubbleContentNode: ChatMessageBubbleContent
                             title = item.presentationData.strings.Conversation_ChatBackground
                             subtitle = nil
                             text = nil
-                            actionTitle = item.presentationData.strings.Conversation_ViewBackground
+                            // OldGram: no View Background button: OldGram applies no wallpapers.
                         case "telegram_theme":
                             title = item.presentationData.strings.Conversation_Theme
                             text = nil
-                            actionTitle = item.presentationData.strings.Conversation_ViewTheme
+                            // OldGram: no View Theme button: OldGram applies no themes.
                         case "telegram_botapp":
                             title = item.presentationData.strings.Conversation_BotApp
                             actionTitle = item.presentationData.strings.Conversation_OpenBotApp
                         case "telegram_chatlist":
-                            actionTitle = item.presentationData.strings.Conversation_OpenChatFolder
+                            // OldGram: no Open Chat Folder button: chat folders are removed.
+                            break
                         case "telegram_story":
                             if let story = webpage.story, let peer = item.message.peers[story.storyId.peerId] {
                                 title = EnginePeer(peer).displayTitle(strings: item.presentationData.strings, displayOrder: item.presentationData.nameDisplayOrder)

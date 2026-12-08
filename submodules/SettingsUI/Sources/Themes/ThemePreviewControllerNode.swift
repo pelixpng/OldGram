@@ -185,7 +185,8 @@ final class ThemePreviewControllerNode: ASDisplayNode, ASScrollViewDelegate {
             self.chatListBackgroundNode.addSubnode(self.maskNode)
             self.addSubnode(self.pageControlBackgroundNode)
             self.pageControlBackgroundNode.contentView.addSubnode(self.pageControlNode)
-            self.addSubnode(self.toolbarNode)
+            // OldGram: no Apply toolbar: themes cannot be chosen, so the preview only shows the theme (the navigation
+            // bar's close button dismisses it). ThemePreviewController's apply also only closes, as a backstop.
         }
         
         self.scrollNode.addSubnode(self.chatListBackgroundNode)

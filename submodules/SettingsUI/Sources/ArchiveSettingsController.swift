@@ -128,11 +128,8 @@ private func archiveSettingsControllerEntries(
     entries.append(.unmutedValue(settings.keepArchivedUnmuted))
     entries.append(.unmutedFooter)
     
-    if !settings.keepArchivedUnmuted {
-        entries.append(.foldersHeader)
-        entries.append(.foldersValue(settings.keepArchivedFolders))
-        entries.append(.foldersFooter)
-    }
+    // OldGram: no Chats from Folders section (keep archived chats from folders): chat folders are removed. The
+    // account's server setting is left as it is.
     
     if isPremium || isPremiumEnabled {
         entries.append(.unknownHeader)
