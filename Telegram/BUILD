@@ -421,7 +421,7 @@ plist_fragment(
     defaults = {"buildNumber": "1"},
 )
 
-# OldGram: the app opens itself (the home screen widget's links) by its app specific scheme, which is "tg" in the
+# OldGram: the app opens itself (from the share extension, for example) by its app specific scheme, which is "tg" in the
 # official app and is registered as one of the schemes below. Any other scheme must be registered too.
 app_specific_url_scheme_fragment = "" if telegram_app_specific_url_scheme in ["telegram", "tg", "tonsite", "ton", "tc"] else """
                 <string>{}</string>""".format(telegram_app_specific_url_scheme)
@@ -1443,6 +1443,8 @@ ios_extension(
     ]
 )
 
+# OldGram: without SelectFriendsIntent and SelectAvatarFriendsIntent, which only choose the chats shown in the home
+# screen widgets: OldGram has none.
 plist_fragment(
     name = "IntentsInfoPlist",
     extension = "plist",
@@ -1471,8 +1473,6 @@ plist_fragment(
                 <string>INSearchForMessagesIntent</string>
                 <string>INSetMessageAttributeIntent</string>
                 <string>INSearchCallHistoryIntent</string>
-                <string>SelectFriendsIntent</string>
-                <string>SelectAvatarFriendsIntent</string>
             </array>
         </dict>
         <key>NSExtensionPointIdentifier</key>
@@ -2058,7 +2058,7 @@ ios_application(
             ":NotificationContentExtension",
             ":NotificationServiceExtension" + notificationServiceExtensionVersion,
             ":IntentsExtension",
-            ":WidgetExtension",
+            # OldGram: no home screen widgets, so no WidgetExtension.
             ":BroadcastUploadExtension",
         ] + ([":WidgetRuntimeExtension"] if telegram_has_widget_runtime_extension else []),
     }),

@@ -29,12 +29,13 @@ OldGram — неофициальный клиент Telegram для iOS. Он о
        --xcodeManagedCodesigning
    ```
    Такой проект подходит для быстрой отладки, но это упрощённая сборка Telegram: в ней нет расширений
-   (уведомления, «Поделиться», виджет) и нет разрешения на push (`aps-environment`). Push-уведомления,
+   (уведомления, «Поделиться») и нет разрешения на push (`aps-environment`). Push-уведомления,
    звонки и аватарки в уведомлениях в ней не работают.
 5. Для проверки push и звонков, а также для `.ipa` в App Store собирайте с профилями подписи
    (раздел «Advanced Compilation Guide» в `README.md`): скопируйте `build-system/fake-codesigning`,
    создайте в Apple Developer профили для `com.pelixpng.OldGram` и каждого расширения
-   (`com.pelixpng.OldGram.Share`, `.NotificationService` и т. д., список даёт папка `profiles`)
+   (`com.pelixpng.OldGram.Share`, `.NotificationService` и т. д., список даёт папка `profiles`; профиль
+   `Widget` не нужен: виджетов в OldGram нет)
    и передайте папку через `--codesigningInformationPath`. В профиле приложения должен быть Push
    Notifications: `aps-environment` берётся оттуда.
 
@@ -45,11 +46,11 @@ OldGram — неофициальный клиент Telegram для iOS. Он о
 
 | Параметр | Что делает | По умолчанию |
 | --- | --- | --- |
-| `app_name` | Название приложения на экране «Домой», а также у расширений и виджета | `"Telegram"` |
+| `app_name` | Название приложения на экране «Домой», а также у расширений | `"Telegram"` |
 | `enable_app_store_purchases` | Покупки в App Store: Premium, звёзды, подарки и розыгрыши за деньги | `true` |
 
-Кроме того, OldGram регистрирует свою URL-схему (`app_specific_url_scheme`, у нас `oldgram`). По ней виджет
-открывает именно OldGram, а не официальный Telegram, если на телефоне стоят оба.
+Кроме того, OldGram регистрирует свою URL-схему (`app_specific_url_scheme`, у нас `oldgram`). По ней расширение
+«Поделиться» открывает именно OldGram, а не официальный Telegram, если на телефоне стоят оба.
 
 Для отладки можно поставить `"is_internal_build": "true"` и `"is_appstore_build": "false"`: так включаются
 отладочные функции Telegram. Для App Store значения должны быть как в шаблоне.
@@ -73,6 +74,8 @@ OldGram — неофициальный клиент Telegram для iOS. Он о
     Ссылки внутри чатов OldGram открывает сам;
   - вход через Apple: сервер Telegram принимает его только от своего приложения;
   - CarPlay;
+  - виджеты на экране «Домой» (чаты и аватарки): расширение виджетов не встраивается в приложение, а приложение
+    не готовит для них данные. Тексты для уведомлений, которые записывались вместе с данными виджетов, остались;
   - фильтрация уведомлений (entitlement, который Apple выдаёт по заявке);
   - пункты настроек «Telegram Premium», «Мои звёзды», «Telegram для бизнеса» и «Отправить подарок», их пункты
     в поиске по настройкам и ссылки `tg://settings/…` на них. Пункт с балансом TON остаётся.
@@ -183,6 +186,12 @@ GPL требует отмечать изменённые файлы. Каждо�
     `ArchiveSettingsController.swift`: нет пункта «Папки с чатами» и раздела папок в настройках архива;
   - `OpenResolvedUrl.swift`, `ChatMessageWebpageBubbleContentNode`: ссылки на папки не открываются;
   - `PremiumIntroScreen.swift`, `LimitsPageComponent.swift`: папки не рекламируются в Premium.
+- Виджеты на экране «Домой»:
+  - `Telegram/BUILD`: `WidgetExtension` не встраивается в приложение (сама цель и её код остались, их собирает
+    `Tests/TelegramCoreBuildTest`);
+    расширение Siri не принимает `SelectFriendsIntent` и `SelectAvatarFriendsIntent` (выбор чатов для виджетов);
+  - `submodules/TelegramUI` (`SharedAccountContext.swift`, `OldGramNotificationsPresentationDataContext.swift`):
+    вместо `WidgetDataContext` записываются только тексты для расширения уведомлений.
 - Дизайн-системы:
   - `submodules/OldGram` (новое): модули `OldGramDesignSystemCore`, `OldGramDesignSystemPicker`,
     `DesignSystem2k17` и `DesignSystem2k14`;
