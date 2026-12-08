@@ -58,6 +58,9 @@ import LiquidGlassShapes
 import MTProtoRustEngine
 import ChatControllerInteraction
 import ChatMediaSend
+// OldGram: the design system picker and the chosen system.
+import OldGramDesignSystemCore
+import OldGramDesignSystemPicker
 
 #if DEBUG
 import AlertComponent
@@ -255,6 +258,10 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
     private var contextValue: AuthorizedApplicationContext?
     private let context = Promise<AuthorizedApplicationContext?>()
     private let contextDisposable = MetaDisposable()
+    
+    // OldGram: the design system picker while it is up, and what puts it up and takes it down.
+    private weak var oldGramDesignSystemPicker: ViewController?
+    private let oldGramDesignSystemPickerDisposable = MetaDisposable()
     
     private var authContextValue: UnauthorizedApplicationContext?
     private let authContext = Promise<UnauthorizedApplicationContext?>()
@@ -1495,6 +1502,8 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
             let firstTime = self.contextValue == nil
             if let contextValue = self.contextValue {
                 contextValue.passcodeController?.dismiss()
+                // OldGram: a picker put up for the previous account goes with it.
+                self.oldGramDismissDesignSystemPicker(finally: true)
                 contextValue.context.account.shouldExplicitelyKeepWorkerConnections.set(.single(false))
                 contextValue.context.account.shouldKeepBackgroundDownloadConnections.set(.single(false))
             }
@@ -1514,7 +1523,8 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
                     print("Launch to ready took \((CFAbsoluteTimeGetCurrent() - launchStartTime) * 1000.0) ms")
 
                     self.mainWindow.debugAction = nil
-                    self.mainWindow.viewController = context.rootController
+                    // OldGram: the main interface of the chosen design system; until one is chosen, the picker.
+                    self.oldGramShowMainInterface(context: context, animated: firstTime)
                     
                     #if DEBUG
                     if firstTime {
@@ -1523,15 +1533,6 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
                     }
                     #endif
                     
-                    if firstTime {
-                        let layer = context.rootController.view.layer
-                        layer.allowsGroupOpacity = true
-                        layer.animateAlpha(from: 0.0, to: 1.0, duration: 0.16, completion: { [weak layer] _ in
-                            if let layer = layer {
-                                layer.allowsGroupOpacity = false
-                            }
-                        })
-                    }
                     self.mainWindow.topLevelOverlayControllers = [context.sharedApplicationContext.overlayMediaController, context.notificationController]
                     (context.context.sharedContext as? SharedAccountContextImpl)?.notificationController = context.notificationController
                     var authorizeNotifications = true
@@ -3575,6 +3576,125 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
             
             self.window?.rootViewController?.present(activityController, animated: true, completion: nil)
         })
+    }
+    
+    // OldGram: puts up the main interface of the chosen design system. Until the user has chosen one (after
+    // the first sign-in on this device), the design system picker is put up over Telegram's interface.
+    private func oldGramShowMainInterface(context: AuthorizedApplicationContext, animated: Bool) {
+        let storage = OldGramDesignSystemStorage(appGroupName: "group.\(Bundle.main.bundleIdentifier!)")
+        if let designSystem = storage.selected {
+            self.oldGramInstallRootController(context: context, designSystem: designSystem, animated: animated)
+            return
+        }
+        
+        // Telegram's root goes up as usual even so: calls, alerts and the terms of service are presented
+        // through it, so it has to be in the window. The picker covers it until the user has chosen.
+        self.mainWindow.viewController = context.rootController
+        if animated {
+            oldGramFadeIn(layer: context.rootController.view.layer)
+        }
+        
+        // Whatever Telegram opens on its root goes under the picker: a call, a chat opened from a notification,
+        // a link or a quick action, a server prompt such as the login email. So the picker is up only while the
+        // root shows its main screen and there is no call. It steps aside for anything else, without a choice,
+        // and comes back when the user is on the main screen again.
+        let hasCall: Signal<Bool, NoError>
+        if let callManager = context.context.sharedContext.callManager {
+            hasCall = combineLatest(callManager.currentCallSignal, callManager.currentGroupCallSignal)
+            |> map { call, groupCall -> Bool in
+                return call != nil || groupCall != nil
+            }
+        } else {
+            hasCall = .single(false)
+        }
+        var isFirstUpdate = true
+        self.oldGramDismissDesignSystemPicker(finally: true)
+        self.oldGramDesignSystemPickerDisposable.set((combineLatest(hasCall, context.rootController.viewControllersSignal)
+        |> map { hasCall, controllers -> Bool in
+            return !hasCall && controllers.count <= 1
+        }
+        |> distinctUntilChanged
+        |> mapToSignal { canShowPicker -> Signal<(Bool, Bool), NoError> in
+            let isFirst = isFirstUpdate
+            isFirstUpdate = false
+            if isFirst {
+                // The first time it goes up together with the root, with no fade of its own: under the root's
+                // fade, or under the authorization screens that are about to slide away.
+                return .single((canShowPicker, false))
+            } else if canShowPicker {
+                // Telegram often goes back to its main screen and opens another one at once (quick actions,
+                // links): the picker comes back only if the main screen is still all there is a moment later.
+                return .single((true, true))
+                |> delay(0.0, queue: Queue.mainQueue())
+            } else {
+                return .single((false, false))
+            }
+        }
+        |> deliverOnMainQueue).start(next: { [weak self, weak context] canShowPicker, animated in
+            guard let self, let context, self.contextValue === context else {
+                return
+            }
+            if canShowPicker {
+                self.oldGramPresentDesignSystemPicker(context: context, storage: storage, animated: animated)
+            } else {
+                self.oldGramDismissDesignSystemPicker(finally: false)
+            }
+        }))
+    }
+    
+    private func oldGramPresentDesignSystemPicker(context: AuthorizedApplicationContext, storage: OldGramDesignSystemStorage, animated: Bool) {
+        if self.oldGramDesignSystemPicker != nil {
+            return
+        }
+        let presentationData = context.context.sharedContext.currentPresentationData.with { $0 }
+        let pickerController = DesignSystemPickerScreen(presentationData: presentationData, completion: { [weak self, weak context] designSystem in
+            guard let self, let context, self.contextValue === context else {
+                return
+            }
+            storage.selected = designSystem
+            self.oldGramDismissDesignSystemPicker(finally: true)
+            if let designSystemRootController = oldGramDesignSystemEntry(designSystem).makeRootController(context: context.context) {
+                self.mainWindow.viewController = designSystemRootController
+            }
+        })
+        self.oldGramDesignSystemPicker = pickerController
+        // On Telegram's root itself, not through mainWindow.present: right after sign-in the authorization
+        // screens are still in the window, and mainWindow.present would put the picker inside them, to be
+        // removed with them. On the root, it is revealed when they slide away, as the root is. Alerts and
+        // calls presented later still go above it.
+        context.rootController.presentOverlay(controller: pickerController, inGlobal: false)
+        if animated {
+            oldGramFadeIn(layer: pickerController.view.layer)
+        }
+    }
+    
+    // OldGram: takes the picker down. `finally`: also stops putting it back up (a choice was made, or the
+    // account it was put up for is gone).
+    private func oldGramDismissDesignSystemPicker(finally: Bool) {
+        if finally {
+            self.oldGramDesignSystemPickerDisposable.set(nil)
+        }
+        guard let pickerController = self.oldGramDesignSystemPicker else {
+            return
+        }
+        self.oldGramDesignSystemPicker = nil
+        pickerController.view.layer.animateAlpha(from: 1.0, to: 0.0, duration: 0.2, removeOnCompletion: false, completion: { _ in
+            pickerController.dismiss()
+        })
+    }
+    
+    // OldGram: the chosen system's root screen, or Telegram's while the system has none of its own.
+    private func oldGramInstallRootController(context: AuthorizedApplicationContext, designSystem: OldGramDesignSystem, animated: Bool) {
+        let rootController: ContainableController
+        if let designSystemRootController = oldGramDesignSystemEntry(designSystem).makeRootController(context: context.context) {
+            rootController = designSystemRootController
+        } else {
+            rootController = context.rootController
+        }
+        self.mainWindow.viewController = rootController
+        if animated {
+            oldGramFadeIn(layer: rootController.view.layer)
+        }
     }
     
     private func resetIntentsIfNeeded(context: AccountContextImpl) {

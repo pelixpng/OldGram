@@ -87,6 +87,10 @@ OldGram — неофициальный клиент Telegram для iOS. Он о
   в папку», пункта «Папки с чатами» в настройках и поиске, меню по долгому нажатию на «Чаты», подсказок
   создать папку. Ссылки `t.me/addlist` ничего не открывают. Папки, созданные в официальном приложении,
   остаются на сервере нетронутыми, OldGram их просто не показывает.
+- **Две дизайн-системы, 2к17 и 2к14.** После первого входа на устройстве OldGram спрашивает, какую из них
+  использовать; выбор запоминается для всех аккаунтов. У систем нет общих компонентов, у каждой свой модуль.
+  Пока обе показывают обычный интерфейс Telegram. Как устроены их модули и какие у них правила —
+  в `submodules/OldGram/README.md`.
 - **Уведомления с аватарками** (communication notifications) включены. Это стандартная возможность Apple
   (Communication Notifications). При `--xcodeManagedCodesigning` Xcode добавит её к App ID сам, а в своих
   профилях подписи её нужно отметить для `com.pelixpng.OldGram` в Apple Developer, иначе подпись не пройдёт.
@@ -179,6 +183,11 @@ GPL требует отмечать изменённые файлы. Каждо�
     `ArchiveSettingsController.swift`: нет пункта «Папки с чатами» и раздела папок в настройках архива;
   - `OpenResolvedUrl.swift`, `ChatMessageWebpageBubbleContentNode`: ссылки на папки не открываются;
   - `PremiumIntroScreen.swift`, `LimitsPageComponent.swift`: папки не рекламируются в Premium.
+- Дизайн-системы:
+  - `submodules/OldGram` (новое): модули `OldGramDesignSystemCore`, `OldGramDesignSystemPicker`,
+    `DesignSystem2k17` и `DesignSystem2k14`;
+  - `submodules/TelegramUI` (`BUILD`, `AppDelegate.swift`, `OldGramDesignSystems.swift`): пока система
+    не выбрана, после входа поверх интерфейса открывается экран выбора; выбранная система получает главный экран.
 
 ## Обновление из Telegram-iOS
 
