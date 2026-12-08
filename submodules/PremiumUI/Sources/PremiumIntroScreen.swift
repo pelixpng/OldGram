@@ -37,6 +37,8 @@ import ScrollComponent
 import PremiumStarComponent
 import PremiumCoinComponent
 import EdgeEffect
+// OldGram: `BuildConfig.areAppStorePurchasesEnabled`, to offer no Premium purchase in a build without App Store purchases.
+import BuildConfig
 
 public enum PremiumIntroEntryTag {
     case doNotHideAds
@@ -1927,7 +1929,8 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
                 if case .business = context.component.mode {
                     textString = strings.Business_SubscribedDescription
                 } else {
-                    if !context.component.justBought, let products = state.products, let current = products.first(where: { $0.isCurrent }), current.months == 1 {
+                    // OldGram: no "can be upgraded" text in a build without App Store purchases: it cannot sell an upgrade.
+                    if BuildConfig.areAppStorePurchasesEnabled, !context.component.justBought, let products = state.products, let current = products.first(where: { $0.isCurrent }), current.months == 1 {
                         textString = strings.Premium_UpgradeDescription
                     } else {
                         textString = strings.Premium_SubscribedDescription
@@ -2024,7 +2027,8 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
             let updateIsFocused = context.component.updateIsFocused
             
             let layoutOptions = {
-                if let products = state.products, products.count > 1, state.isPremium == false || (!context.component.justBought && state.canUpgrade) {
+                // OldGram: no plans and prices to choose from in a build without App Store purchases: nothing is sold here.
+                if BuildConfig.areAppStorePurchasesEnabled, let products = state.products, products.count > 1, state.isPremium == false || (!context.component.justBought && state.canUpgrade) {
                     var optionsItems: [SectionGroupComponent.Item] = []
                     
                     let shortestProductPrice: (Int64, NSDecimalNumber)
@@ -2264,8 +2268,10 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
                             }
 
                             let isPremium = state?.isPremium == true
+                            // OldGram: Premium cannot be bought in a build without App Store purchases, so the sheet gets the
+                            // OK button that Premium users see (no price, no shimmer), and the button only closes the sheet.
                             let buttonText: String
-                            if isPremium {
+                            if isPremium || !BuildConfig.areAppStorePurchasesEnabled {
                                 buttonText = strings.Common_OK
                             } else {
                                 if state?.isAnnual == true {
@@ -2278,10 +2284,10 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
                             }
                             
                             var dismissImpl: (() -> Void)?
-                            let controller = PremiumLimitsListScreen(context: accountContext, subject: demoSubject, source: .intro(state?.price), order: state?.configuration.perks, buttonText: buttonText, isPremium: isPremium, forceDark: forceDark)
+                            let controller = PremiumLimitsListScreen(context: accountContext, subject: demoSubject, source: .intro(state?.price), order: state?.configuration.perks, buttonText: buttonText, isPremium: isPremium || !BuildConfig.areAppStorePurchasesEnabled, forceDark: forceDark)
                             controller.action = { [weak state] in
                                 dismissImpl?()
-                                if state?.isPremium == false {
+                                if state?.isPremium == false && BuildConfig.areAppStorePurchasesEnabled {
                                     buy()
                                 }
                             }
@@ -2501,8 +2507,10 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
                                 }
                                 
                                 
+                                // OldGram: Premium cannot be bought in a build without App Store purchases, so the sheet gets
+                                // the OK button that Premium users see (no price, no shimmer), and it only closes the sheet.
                                 let buttonText: String
-                                if isPremium {
+                                if isPremium || !BuildConfig.areAppStorePurchasesEnabled {
                                     buttonText = strings.Common_OK
                                 } else {
                                     if state?.isAnnual == true {
@@ -2515,10 +2523,10 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
                                 }
                                 
                                 var dismissImpl: (() -> Void)?
-                                let controller = PremiumLimitsListScreen(context: accountContext, subject: demoSubject, source: .intro(state?.price), order: state?.configuration.businessPerks, buttonText: buttonText, isPremium: isPremium, forceDark: forceDark)
+                                let controller = PremiumLimitsListScreen(context: accountContext, subject: demoSubject, source: .intro(state?.price), order: state?.configuration.businessPerks, buttonText: buttonText, isPremium: isPremium || !BuildConfig.areAppStorePurchasesEnabled, forceDark: forceDark)
                                 controller.action = { [weak state] in
                                     dismissImpl?()
-                                    if state?.isPremium == false {
+                                    if state?.isPremium == false && BuildConfig.areAppStorePurchasesEnabled {
                                         buy()
                                     }
                                 }
@@ -3087,6 +3095,10 @@ private final class PremiumIntroScreenComponent: CombinedComponent {
         }
         
         var canUpgrade: Bool {
+            // OldGram: no upgrade in a build without App Store purchases either (see `buy()`), so no Upgrade button.
+            if !BuildConfig.areAppStorePurchasesEnabled {
+                return false
+            }
             if let products = self.products, let current = products.first(where: { $0.isCurrent }), let transactionId = current.transactionId {
                 if self.validPurchases.contains(where: { $0.transactionId == transactionId }) {
                     return products.first(where: { $0.months > current.months }) != nil
@@ -3304,6 +3316,13 @@ private final class PremiumIntroScreenComponent: CombinedComponent {
                     self.updated(transition: .easeInOut(duration: 0.25))
                     self.completion()
                 }))
+                return
+            }
+            
+            // OldGram: a build without App Store purchases sells no Premium. It has no StoreKit products, so this would
+            // fall back below to the @PremiumBot payment link, a purchase outside in-app purchase (App Store guideline
+            // 3.1.1). The screen offers no purchase there; this stops any other way in. Gift codes (above) still apply.
+            guard BuildConfig.areAppStorePurchasesEnabled else {
                 return
             }
             
@@ -3885,7 +3904,9 @@ private final class PremiumIntroScreenComponent: CombinedComponent {
                     buttonIsHidden = false
                 } else if state.canUpgrade {
                     buttonIsHidden = false
-                } else if !(state.isPremium ?? false) {
+                } else if !(state.isPremium ?? false) && BuildConfig.areAppStorePurchasesEnabled {
+                    // OldGram: no Subscribe button in a build without App Store purchases (see `State.buy()`): the screen
+                    // looks as it does for a Premium user. The Activate button of an unused gift code stays (above).
                     buttonIsHidden = false
                 }
             }

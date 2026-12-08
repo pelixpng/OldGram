@@ -480,7 +480,8 @@ public final class ChatImportActivityScreen: ViewController {
                     
                     if let application = UIApplication.value(forKeyPath: #keyPath(UIApplication.shared)) as? UIApplication {
                         let selector = NSSelectorFromString("openURL:")
-                        let url = URL(string: "tg://localpeer?id=\(controller.peerId.toInt64())")!
+                        // OldGram: the app's own scheme in place of "tg", so the chat opens in this app (the same in official builds).
+                        let url = URL(string: "\(strongSelf.context.sharedContext.applicationBindings.appSpecificScheme)://localpeer?id=\(controller.peerId.toInt64())")!
                         application.perform(selector, with: url)
                     }
                 }

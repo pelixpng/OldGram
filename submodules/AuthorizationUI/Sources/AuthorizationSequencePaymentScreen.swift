@@ -30,6 +30,8 @@ import StoreKit
 import DeviceModel
 import GlassBarButtonComponent
 import AuthorizationUtils
+// OldGram: for the App Store purchases flag in proceed().
+import BuildConfig
 
 final class AuthorizationSequencePaymentScreenComponent: Component {
     typealias EnvironmentType = ViewControllerComponentContainer.Environment
@@ -112,7 +114,27 @@ final class AuthorizationSequencePaymentScreenComponent: Component {
         }
         
         private func proceed() {
-            guard let component = self.component, let storeProduct = self.products.first(where: { $0.id == component.storeProduct }), !self.inProgress else {
+            // OldGram: the StoreKit product check moved to its own guard below, so that a missing product shows an alert.
+            guard let component = self.component, !self.inProgress else {
+                return
+            }
+            // OldGram: a build without App Store purchases never finds the StoreKit product (the price reads "–"), so
+            // the tap did nothing. Say that the purchase is not available here instead, like the purchase errors below.
+            // Official builds may still be loading the products, so they keep returning silently as before.
+            guard let storeProduct = self.products.first(where: { $0.id == component.storeProduct }) else {
+                if !BuildConfig.areAppStorePurchasesEnabled, let controller = self.environment?.controller() {
+                    let presentationData = component.presentationData
+                    let theme = AlertControllerTheme(presentationData: presentationData)
+                    let alertController = textAlertController(
+                        alertContext: AlertControllerContext(theme: theme, themeSignal: .single(theme)),
+                        title: nil,
+                        text: presentationData.strings.Premium_Purchase_ErrorCantMakePayments,
+                        actions: [
+                            TextAlertAction(type: .defaultAction, title: presentationData.strings.Common_OK, action: {})
+                        ]
+                    )
+                    controller.present(alertController, in: .window(.root))
+                }
                 return
             }
             

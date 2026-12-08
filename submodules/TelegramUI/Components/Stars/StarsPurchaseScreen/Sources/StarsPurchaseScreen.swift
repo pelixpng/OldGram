@@ -25,6 +25,8 @@ import PremiumStarComponent
 import BundleIconComponent
 import ConfettiEffect
 import ItemShimmeringLoadingComponent
+// OldGram: for `areAppStorePurchasesEnabled` (the screen explains that Stars cannot be bought without it).
+import BuildConfig
 
 private struct StarsProduct: Equatable {
     enum Option: Equatable {
@@ -209,7 +211,8 @@ private final class StarsPurchaseScreenContentComponent: CombinedComponent {
             let textFont = Font.regular(15.0)
             let boldTextFont = Font.semibold(15.0)
             
-            let textString: String
+            // OldGram: `var`, so that a build without App Store purchases can replace the text (see below the switch).
+            var textString: String
             switch context.component.purpose {
             case .generic:
                 textString = strings.Stars_Purchase_GetStarsInfo
@@ -257,6 +260,12 @@ private final class StarsPurchaseScreenContentComponent: CombinedComponent {
                 textString = strings.Stars_Purchase_RemoveOriginalDetailsStarGiftInfo
             case .starGiftOffer:
                 textString = strings.Stars_Purchase_StarGiftOfferInfo
+            }
+            
+            // OldGram: without App Store purchases no option has a StoreKit product, so the list below stays empty.
+            // Say that in-app purchases are not available instead of "Buy Stars".
+            if !BuildConfig.areAppStorePurchasesEnabled {
+                textString = strings.Premium_Purchase_ErrorCantMakePayments
             }
             
             let markdownAttributes = MarkdownAttributes(body: MarkdownAttributeSet(font: textFont, textColor: textColor), bold: MarkdownAttributeSet(font: boldTextFont, textColor: textColor), link: MarkdownAttributeSet(font: textFont, textColor: accentColor), linkAttribute: { contents in
@@ -457,6 +466,15 @@ private final class StarsPurchaseScreenContentComponent: CombinedComponent {
             
             size.height += 23.0
 
+            // OldGram: nothing can be bought without App Store purchases, so no terms of purchase under the empty
+            // list. `termsText` is then neither updated nor added (CombinedComponent requires both or neither).
+            if !BuildConfig.areAppStorePurchasesEnabled {
+                size.height += scrollEnvironment.insets.bottom
+                if context.component.expanded {
+                    size.height = max(size.height, component.containerSize.height + 150.0 + text.size.height)
+                }
+                return size
+            }
             
             let termsFont = Font.regular(13.0)
             let termsTextColor = environment.theme.list.freeTextColor

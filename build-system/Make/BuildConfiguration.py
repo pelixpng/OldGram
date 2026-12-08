@@ -74,6 +74,19 @@ def _configuration_bool(value):
     return bool(value)
 
 
+def _validated_app_name(path, app_name):
+    # OldGram: app_name is written unescaped into variables.bzl (a Starlark string), into Info.plist XML in Telegram/BUILD
+    # and into plist_fragment templates (which treat { } as placeholders), so reject a name that would break any of them.
+    if not isinstance(app_name, str) or app_name.strip() == '':
+        print('Configuration at {} has an empty or non-string app_name {!r}'.format(path, app_name))
+        sys.exit(1)
+    for character in app_name:
+        if character in '"\\{}<>&' or ord(character) < 0x20 or ord(character) == 0x7f:
+            print('Configuration at {} has app_name {!r}, which contains the invalid character {!r} (U+{:04X}). app_name must not contain " \\ {{ }} < > & or control characters'.format(path, app_name, character, ord(character)))
+            sys.exit(1)
+    return app_name
+
+
 def build_configuration_from_json(path):
     if not os.path.exists(path):
         print('Could not load build configuration from non-existing path {}'.format(path))
@@ -108,8 +121,8 @@ def build_configuration_from_json(path):
             premium_iap_product_id=configuration_dict['premium_iap_product_id'],
             enable_siri=configuration_dict['enable_siri'],
             enable_icloud=configuration_dict['enable_icloud'],
-            # OldGram: optional keys, so configurations without them build as before.
-            app_name=configuration_dict.get('app_name', 'Telegram'),
+            # OldGram: optional keys, so configurations without them build as before. app_name is validated (see _validated_app_name).
+            app_name=_validated_app_name(path, configuration_dict.get('app_name', 'Telegram')),
             enable_app_store_purchases=_configuration_bool(configuration_dict.get('enable_app_store_purchases', True))
         )
 
