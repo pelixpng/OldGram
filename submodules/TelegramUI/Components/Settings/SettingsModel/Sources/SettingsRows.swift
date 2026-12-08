@@ -122,11 +122,9 @@ public enum SettingsRow: Equatable {
     case appearance
     case powerSaving(isOn: Bool)
     case language
-    case premium
-    case stars(showsBalance: Bool)
+    // OldGram: no premium, stars, business or sendGift rows (Telegram Premium, My Stars, Telegram Business, Send a
+    // Gift): the app sells nothing.
     case ton
-    case business
-    case sendGift
     case passport
     case watch
     case askQuestion
@@ -155,12 +153,8 @@ public struct SettingsFacts: Equatable {
     public var qrLoginEnabled: Bool = false
     public var notificationsWarning: Bool = false
     public var powerSavingOn: Bool = false
-    public var premiumDisabled: Bool = false
-    /// `context.isPremium`: the payment rows' Premium test.
-    public var contextIsPremium: Bool = false
-    /// The stars balance's whole stars (nil without a stars state) and whether the balance is above zero.
-    public var starsValue: Int64?
-    public var starsIsPositive: Bool = false
+    // OldGram: no premiumDisabled, contextIsPremium, starsValue or starsIsPositive: only the payment rows OldGram removed
+    // read them.
     /// The TON balance's value (nil without a TON state).
     public var tonValue: Int64?
     public var hasPassport: Bool = false
@@ -213,22 +207,10 @@ public func settingsSections(_ f: SettingsFacts) -> [(section: SettingsSection, 
 
     rows[.advanced] = [.notifications(warning: f.notificationsWarning), .privacy, .dataAndStorage, .appearance, .powerSaving(isOn: f.powerSavingOn), .language]
 
+    // OldGram: the payment section keeps only the TON balance (no Premium, Stars, Business or Send a Gift rows).
     var payment: [SettingsRow] = []
-    let showsPremium = !f.premiumDisabled || f.contextIsPremium
-    if showsPremium {
-        payment.append(.premium)
-    }
-    if let starsValue = f.starsValue, !f.premiumDisabled || starsValue != 0 {
-        payment.append(.stars(showsBalance: starsValue != 0))
-    }
     if let tonValue = f.tonValue, tonValue != 0 {
         payment.append(.ton)
-    }
-    if showsPremium {
-        payment.append(.business)
-    }
-    if f.starsValue != nil, !f.premiumDisabled || f.starsIsPositive {
-        payment.append(.sendGift)
     }
     rows[.payment] = payment
 
