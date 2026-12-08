@@ -6,6 +6,7 @@ import TelegramCore
 import TelegramStringFormatting
 import TelegramUIPreferences
 import PersistentStringHash
+import BuildConfig
 
 private let subscriptionProductIdentifiers = [
     "org.telegram.telegramPremium.annual",
@@ -283,6 +284,12 @@ public final class InAppPurchaseManager: NSObject {
     }
     
     private func requestProducts() {
+        // OldGram: with App Store purchases off the org.telegram.* products do not exist for this bundle, so the
+        // request always came back empty and retried every 10 seconds for the app's whole life, once per account.
+        // Never request them; `productsPromise` keeps its initial empty list.
+        guard BuildConfig.areAppStorePurchasesEnabled else {
+            return
+        }
         Queue.mainQueue().async { [weak self] in
             guard let self, self.products.isEmpty, self.productRequest == nil, self.productRequestRetryTimer == nil else {
                 return
@@ -309,6 +316,10 @@ public final class InAppPurchaseManager: NSObject {
     }
 
     private func scheduleProductRequestRetry() {
+        // OldGram: no product request retries either when App Store purchases are off (see `requestProducts()`).
+        guard BuildConfig.areAppStorePurchasesEnabled else {
+            return
+        }
         guard self.products.isEmpty, self.productRequest == nil, self.productRequestRetryTimer == nil else {
             return
         }

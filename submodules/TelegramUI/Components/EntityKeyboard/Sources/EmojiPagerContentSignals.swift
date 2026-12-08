@@ -9,6 +9,9 @@ import MultiAnimationRenderer
 import TelegramNotices
 import FlatBuffers
 import FlatSerialization
+// OldGram: `BuildConfig.areAppStorePurchasesEnabled`. Without App Store purchases `isPremiumDisabled` is always true, so
+// the checks marked OldGram below hide Premium content only from accounts without Premium (bought elsewhere still counts).
+import BuildConfig
 
 public extension EmojiPagerContentComponent {    
     private static func hasPremium(context: AccountContext, chatPeerId: EnginePeer.Id?, premiumIfSavedMessages: Bool) -> Signal<Bool, NoError> {
@@ -1215,7 +1218,8 @@ public extension EmojiPagerContentComponent {
                         continue
                     }
                     
-                    if case let .file(file) = item.content, isPremiumDisabled, file.isPremiumEmoji {
+                    // OldGram: keep recent Premium emoji for an account with Premium when App Store purchases are off.
+                    if case let .file(file) = item.content, isPremiumDisabled && (!hasPremium || BuildConfig.areAppStorePurchasesEnabled), file.isPremiumEmoji {
                         continue
                     }
                     
@@ -1279,7 +1283,8 @@ public extension EmojiPagerContentComponent {
                 
                 var processedIds = Set<MediaId>()
                 for item in peerSpecificPack.items {
-                    if isPremiumDisabled && item.file.isPremiumSticker {
+                    // OldGram: keep Premium items for an account with Premium when App Store purchases are off.
+                    if isPremiumDisabled && (!hasPremium || BuildConfig.areAppStorePurchasesEnabled) && item.file.isPremiumSticker {
                         continue
                     }
                     if processedIds.contains(item.file.fileId) {
@@ -1859,7 +1864,8 @@ public extension EmojiPagerContentComponent {
                     guard let item = item.contents.get(SavedStickerItem.self) else {
                         continue
                     }
-                    if isPremiumDisabled && item.file.isPremiumSticker {
+                    // OldGram: keep saved Premium stickers for an account with Premium when App Store purchases are off.
+                    if isPremiumDisabled && (!hasPremium || BuildConfig.areAppStorePurchasesEnabled) && item.file.isPremiumSticker {
                         continue
                     }
                     
@@ -1894,7 +1900,8 @@ public extension EmojiPagerContentComponent {
                     guard let item = item.contents.get(RecentMediaItem.self) else {
                         continue
                     }
-                    if isPremiumDisabled && item.media.isPremiumSticker {
+                    // OldGram: keep recent Premium stickers for an account with Premium when App Store purchases are off.
+                    if isPremiumDisabled && (!hasPremium || BuildConfig.areAppStorePurchasesEnabled) && item.media.isPremiumSticker {
                         continue
                     }
                     
@@ -1942,7 +1949,8 @@ public extension EmojiPagerContentComponent {
                 var processedIds = Set<MediaId>()
                 let groupId = "peerSpecific"
                 for item in peerSpecificPack.items {
-                    if isPremiumDisabled && item.file.isPremiumSticker {
+                    // OldGram: keep Premium stickers for an account with Premium when App Store purchases are off.
+                    if isPremiumDisabled && (!hasPremium || BuildConfig.areAppStorePurchasesEnabled) && item.file.isPremiumSticker {
                         continue
                     }
                     if processedIds.contains(item.file.fileId) {
@@ -2250,7 +2258,8 @@ public extension EmojiPagerContentComponent {
                 for i in 0 ..< 2 {
                     let groupId = i == 0 ? "reactions" : "stickers"
                     for item in i == 0 ? reactionEffects : stickerEffects {
-                        if item.isPremium && isPremiumDisabled {
+                        // OldGram: keep Premium effects for an account with Premium when App Store purchases are off.
+                        if item.isPremium && isPremiumDisabled && (!hasPremium || BuildConfig.areAppStorePurchasesEnabled) {
                             continue
                         }
                         

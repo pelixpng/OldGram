@@ -28,8 +28,15 @@ OldGram — неофициальный клиент Telegram для iOS. Он о
        --configurationPath=build-input/oldgram-configuration.json \
        --xcodeManagedCodesigning
    ```
-   Чтобы собрать `.ipa` для App Store, используйте команду `build` с профилями для распространения
-   (раздел «Advanced Compilation Guide» в `README.md`).
+   Такой проект подходит для быстрой отладки, но это упрощённая сборка Telegram: в ней нет расширений
+   (уведомления, «Поделиться», виджет) и нет разрешения на push (`aps-environment`). Push-уведомления,
+   звонки и аватарки в уведомлениях в ней не работают.
+5. Для проверки push и звонков, а также для `.ipa` в App Store собирайте с профилями подписи
+   (раздел «Advanced Compilation Guide» в `README.md`): скопируйте `build-system/fake-codesigning`,
+   создайте в Apple Developer профили для `com.pelixpng.OldGram` и каждого расширения
+   (`com.pelixpng.OldGram.Share`, `.NotificationService` и т. д., список даёт папка `profiles`)
+   и передайте папку через `--codesigningInformationPath`. В профиле приложения должен быть Push
+   Notifications: `aps-environment` берётся оттуда.
 
 ### Параметры конфигурации
 
@@ -54,9 +61,11 @@ OldGram — неофициальный клиент Telegram для iOS. Он о
 
 - **Покупки в App Store** (Premium, звёзды, подарки, розыгрыши). Товары принадлежат аккаунту Telegram
   в App Store. При `enable_app_store_purchases: false` приложение работает в режиме «покупки недоступны»:
-  тот же режим сервер Telegram включает там, где покупки заблокированы. Кнопки покупки скрыты, а Premium
-  и звёзды, купленные в другом месте, остаются у пользователя. Если сервер при регистрации попросит
-  оплатить вход (экран оплаты при входе), в OldGram это не сработает.
+  тот же режим сервер Telegram включает там, где покупки заблокированы. Кнопки покупки скрыты, экран
+  Premium ничего не продаёт (в том числе через @PremiumBot), а экран покупки звёзд объясняет, что покупки
+  недоступны. Premium и звёзды, купленные в другом месте, остаются у пользователя, вместе с премиум-стикерами,
+  эмодзи и эффектами. Если сервер при регистрации попросит оплатить вход, OldGram скажет, что покупка
+  недоступна: такой аккаунт нужно создать в официальном приложении.
 - **Apple Pay при оплате через ботов.** Merchant ID принадлежат Telegram, поэтому вариант Apple Pay
   не показывается. Оплата картой остаётся.
 - **Удалено из кода:**
@@ -74,7 +83,7 @@ OldGram — неофициальный клиент Telegram для iOS. Он о
 - **Siri и iCloud** в шаблоне выключены. Их можно включить (`enable_siri`, `enable_icloud`), если завести
   для Bundle ID соответствующие возможности в Apple Developer.
 
-Проверить на устройстве: push-уведомления и входящие звонки.
+Проверить на устройстве, в сборке с профилями (шаг 5): push-уведомления и входящие звонки.
 
 ## Что убирать нельзя
 
@@ -118,6 +127,22 @@ GPL требует отмечать изменённые файлы. Каждо�
   и «Отправить подарок».
 - `submodules/SettingsUI` (`SettingsSearchableItems.swift`): из поиска по настройкам удалены Premium, Business,
   звёзды и подарки, остался TON.
+
+2026-12-08:
+- `build-system/Make/BuildConfiguration.py`: `app_name` проверяется, символы `" \ { } < > &` останавливают
+  сборку с понятной ошибкой.
+- `submodules/InAppPurchaseManager`: без покупок в App Store товары не запрашиваются (раньше запрос
+  повторялся каждые 10 секунд).
+- `Telegram/Share`, `submodules/TelegramUI/Components/ShareExtensionContext`, `submodules/ChatImportUI`:
+  расширение «Поделиться» открывает приложение по своей URL-схеме, а не по `tg://`.
+- `submodules/PremiumUI` (`PremiumIntroScreen.swift`): без покупок в App Store экран Premium не предлагает
+  подписку и не отправляет к @PremiumBot.
+- `submodules/TelegramUI/Components/Stars/StarsPurchaseScreen`: без покупок экран говорит, что покупки
+  недоступны, вместо пустого списка.
+- `submodules/AuthorizationUI` (`AuthorizationSequencePaymentScreen.swift`): платная регистрация показывает,
+  что покупка недоступна.
+- `submodules/TelegramUI/Components/EntityKeyboard`, `submodules/TelegramUI/Sources/Chat/ChatControllerOpenMessageContextMenu.swift`:
+  аккаунт с Premium сохраняет премиум-стикеры, эмодзи, эффекты и реакции.
 
 ## Обновление из Telegram-iOS
 

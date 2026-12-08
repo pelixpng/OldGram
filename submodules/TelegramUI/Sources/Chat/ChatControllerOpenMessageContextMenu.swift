@@ -19,6 +19,8 @@ import TopMessageReactions
 import TelegramNotices
 import PresentationDataUtils
 import ChatPresentationInterfaceState
+// OldGram: `BuildConfig.areAppStorePurchasesEnabled`, for the custom emoji reactions of an account with Premium.
+import BuildConfig
 
 extension ChatControllerImpl {
     func openMessageContextMenu(message: EngineMessage, selectAll: Bool, node: ASDisplayNode, frame: CGRect, anyRecognizer: UIGestureRecognizer?, location: CGPoint?) -> Void {
@@ -185,7 +187,9 @@ extension ChatControllerImpl {
                                     hasTrending: false,
                                     topReactionItems: reactionItems,
                                     areUnicodeEmojiEnabled: false,
-                                    areCustomEmojiEnabled: !premiumConfiguration.isPremiumDisabled,
+                                    // OldGram: `isPremiumDisabled` is always true without App Store purchases; an account
+                                    // with Premium (bought elsewhere) keeps its custom emoji reactions.
+                                    areCustomEmojiEnabled: !premiumConfiguration.isPremiumDisabled || (self.context.isPremium && !BuildConfig.areAppStorePurchasesEnabled),
                                     chatPeerId: self.chatLocation.peerId,
                                     selectedItems: selectedReactions.files
                                 )

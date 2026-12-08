@@ -50,6 +50,8 @@ swift_library(
         "//submodules/TelegramUI/Components/GlassBarButtonComponent",
         "//submodules/ComponentFlow",
         "//submodules/TelegramUI/Components/AlertComponent",
+        # OldGram: the paid sign-up screen says the purchase is unavailable only when App Store purchases are off.
+        "//submodules/BuildConfig:BuildConfig",
     ],
     visibility = [
         "//visibility:public",

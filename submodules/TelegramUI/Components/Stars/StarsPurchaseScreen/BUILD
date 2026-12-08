@@ -39,6 +39,8 @@ swift_library(
         "//submodules/AnimatedStickerNode",
         "//submodules/TelegramAnimatedStickerNode",
         "//submodules/TelegramUI/Components/Stars/ItemShimmeringLoadingComponent",
+        # OldGram: the screen explains that Stars cannot be bought when App Store purchases are off.
+        "//submodules/BuildConfig:BuildConfig",
     ],
     visibility = [
         "//visibility:public",
