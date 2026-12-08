@@ -367,6 +367,8 @@ public final class SharedAccountContextImpl: SharedAccountContext {
     
     private var spotlightDataContext: SpotlightDataContext?
     private var widgetDataContext: WidgetDataContext?
+    // OldGram: in place of widgetDataContext (there are no home screen widgets).
+    private var oldGramNotificationsPresentationDataContext: OldGramNotificationsPresentationDataContext?
     
     private weak var appDelegate: AppDelegate?
     
@@ -1238,10 +1240,9 @@ public final class SharedAccountContextImpl: SharedAccountContext {
         self.updateNotificationTokensRegistration()
         
         if applicationBindings.isMainApp {
-            self.widgetDataContext = WidgetDataContext(basePath: self.basePath, inForeground: self.applicationBindings.applicationInForeground, activeAccounts: self.activeAccountContexts
-            |> map { _, accounts, _ in
-                return accounts.map { $0.1.account }
-            }, presentationData: self.presentationData, appLockContext: self.appLockContext as! AppLockContextImpl)
+            // OldGram: there are no home screen widgets, so nothing is prepared or reloaded for them. The texts the
+            // notification service extension shows are still written.
+            self.oldGramNotificationsPresentationDataContext = OldGramNotificationsPresentationDataContext(basePath: self.basePath, presentationData: self.presentationData)
             
             let enableSpotlight = accountManager.sharedData(keys: Set([ApplicationSpecificSharedDataKeys.intentsSettings]))
             |> map { sharedData -> Bool in
