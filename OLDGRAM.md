@@ -64,7 +64,9 @@ OldGram — неофициальный клиент Telegram для iOS. Он о
     Ссылки внутри чатов OldGram открывает сам;
   - вход через Apple: сервер Telegram принимает его только от своего приложения;
   - CarPlay;
-  - фильтрация уведомлений (entitlement, который Apple выдаёт по заявке).
+  - фильтрация уведомлений (entitlement, который Apple выдаёт по заявке);
+  - пункты настроек «Telegram Premium», «Мои звёзды», «Telegram для бизнеса» и «Отправить подарок», их пункты
+    в поиске по настройкам и ссылки `tg://settings/…` на них. Пункт с балансом TON остаётся.
 - **Уведомления с аватарками** (communication notifications) включены. Это стандартная возможность Apple
   (Communication Notifications). При `--xcodeManagedCodesigning` Xcode добавит её к App ID сам, а в своих
   профилях подписи её нужно отметить для `com.pelixpng.OldGram` в Apple Developer, иначе подпись не пройдёт.
@@ -73,6 +75,12 @@ OldGram — неофициальный клиент Telegram для iOS. Он о
   для Bundle ID соответствующие возможности в Apple Developer.
 
 Проверить на устройстве: push-уведомления и входящие звонки.
+
+## Что убирать нельзя
+
+[Условия Telegram API](https://core.telegram.org/api/terms) (п. 3.3): если приложение показывает каналы,
+оно обязано показывать официальные спонсорские сообщения в каналах и не может им мешать. За нарушение
+Telegram отключает приложению доступ к API. Поэтому рекламу в каналах OldGram не вырезает.
 
 ## Что сделать до публикации в App Store
 
@@ -104,6 +112,12 @@ GPL требует отмечать изменённые файлы. Каждо�
 - `submodules/AuthorizationUI`, `submodules/SettingsUI` (вход и смена email для входа): удалён вход через Apple
   с кнопкой и разделителем «или».
 - `Telegram/BUILD`: уведомления с аватарками (communication notifications) запрашиваются для любого Bundle ID.
+- `submodules/TelegramUI/Components/PeerInfo/PeerInfoScreen` (`PeerInfoSettingsItems.swift`),
+  `submodules/TelegramUI/Components/Settings/SettingsModel`, `submodules/TelegramUI/Components/PeerInfo/ProfileScreen`
+  (`SettingsRowViews.swift`): из настроек удалены пункты «Telegram Premium», «Мои звёзды», «Telegram для бизнеса»
+  и «Отправить подарок».
+- `submodules/SettingsUI` (`SettingsSearchableItems.swift`): из поиска по настройкам удалены Premium, Business,
+  звёзды и подарки, остался TON.
 
 ## Обновление из Telegram-iOS
 
@@ -113,5 +127,7 @@ git fetch upstream
 git merge upstream/master
 ```
 
-Можно и кнопкой **Sync fork** на GitHub, если нет конфликтов. Изменения OldGram сделаны точечно, чтобы
-обновления сливались без конфликтов: функции выключаются флагами, а код Telegram не удаляется.
+Можно и кнопкой **Sync fork** на GitHub, если нет конфликтов. Покупки выключаются флагом, а удалённое
+(вход через Apple, CarPlay, пункты Premium и звёзд в настройках) вырезано из кода. Если Telegram поменяет
+эти места, при слиянии будет конфликт: оставьте версию OldGram и перенесите в неё нужные правки Telegram.
+Все такие места помечены `OldGram:`.

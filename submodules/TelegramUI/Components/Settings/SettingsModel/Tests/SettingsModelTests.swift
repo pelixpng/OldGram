@@ -81,23 +81,14 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertEqual(self.rows(f, in: .advanced), [.notifications(warning: true), .privacy, .dataAndStorage, .appearance, .powerSaving(isOn: true), .language])
     }
 
-    func testPaymentRowsFollowPremiumDisabledAndBalances() {
+    // OldGram: the payment section keeps only the TON balance (no Premium, Stars, Business or Send a Gift rows).
+    func testPaymentRowsShowOnlyTheTonBalance() {
         var f = self.facts()
-        // Premium enabled, no stars or TON state: Premium and Business.
-        XCTAssertEqual(self.rows(f, in: .payment), [.premium, .business])
-        f.starsValue = 0
-        f.starsIsPositive = false
-        XCTAssertEqual(self.rows(f, in: .payment), [.premium, .stars(showsBalance: false), .business, .sendGift])
-        // Premium disabled: only what a balance or the account's own Premium keeps.
-        f.premiumDisabled = true
         XCTAssertTrue(self.rows(f, in: .payment).isEmpty)
-        f.contextIsPremium = true
-        f.starsValue = 5
-        f.starsIsPositive = true
         f.tonValue = 1
-        XCTAssertEqual(self.rows(f, in: .payment), [.premium, .stars(showsBalance: true), .ton, .business, .sendGift])
+        XCTAssertEqual(self.rows(f, in: .payment), [.ton])
         f.tonValue = 0
-        XCTAssertFalse(self.rows(f, in: .payment).contains(.ton))
+        XCTAssertTrue(self.rows(f, in: .payment).isEmpty)
     }
 
     func testPassportOnlyWithValues() {
@@ -163,6 +154,8 @@ final class SettingsModelTests: XCTestCase {
         var f = self.facts()
         f.suggestion = .setupPassword
         f.hasPassport = true
+        // OldGram: a TON balance, the payment section's only row.
+        f.tonValue = 1
         let sections = settingsSections(f).map(\.section)
         XCTAssertEqual(sections, [.edit, .phone, .myProfile, .shortcuts, .advanced, .payment, .extra, .support])
         XCTAssertEqual(self.rows(f, in: .myProfile), [.myProfile])

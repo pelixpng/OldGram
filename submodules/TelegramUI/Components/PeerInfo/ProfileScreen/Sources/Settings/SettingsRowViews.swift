@@ -220,24 +220,14 @@ enum SettingsRowBuilder {
                 case .language:
                     let languageName = strings.primaryComponent.localizedName
                     cardRows.append(disclosure("language", icon: PresentationResourcesSettings.language, title: strings.Settings_AppLanguage, value: .text(languageName.isEmpty ? strings.Localization_LanguageName : languageName), destination: .language))
-                case .premium:
-                    cardRows.append(disclosure("premium", icon: PresentationResourcesSettings.premium, title: strings.Settings_Premium, destination: .premium))
-                case let .stars(showsBalance):
-                    var value: ProfileDisclosureRowContent.Value = .none
-                    if showsBalance, let starsState = data.starsState {
-                        value = .attributed(balanceText(formatStarsAmountText(starsState.balance, dateTimeFormat: dateTimeFormat), fontSize: c.fontSize, color: c.colors.label, dateTimeFormat: dateTimeFormat))
-                    }
-                    cardRows.append(disclosure("stars", icon: PresentationResourcesSettings.stars, title: strings.Settings_Stars, value: value, destination: .stars))
+                // OldGram: no premium or stars rows (SettingsRow has neither).
                 case .ton:
                     var value: ProfileDisclosureRowContent.Value = .none
                     if let tonState = data.tonState {
                         value = .attributed(balanceText(formatTonAmountText(tonState.balance.value, dateTimeFormat: dateTimeFormat), fontSize: c.fontSize, color: c.colors.label, dateTimeFormat: dateTimeFormat))
                     }
                     cardRows.append(disclosure("ton", icon: PresentationResourcesSettings.gramEarnings, title: strings.Settings_MyTon, value: value, destination: .ton))
-                case .business:
-                    cardRows.append(disclosure("business", icon: PresentationResourcesSettings.business, title: strings.Settings_Business, destination: .businessSetup))
-                case .sendGift:
-                    cardRows.append(disclosure("sendGift", icon: PresentationResourcesSettings.premiumGift, title: strings.Settings_SendGift, destination: .premiumGift))
+                // OldGram: no business or sendGift rows (SettingsRow has neither).
                 case .passport:
                     cardRows.append(disclosure("passport", icon: PresentationResourcesSettings.passport, title: strings.Settings_Passport, destination: .passport))
                 case .watch:
@@ -316,12 +306,7 @@ func settingsFacts(data: PeerInfoScreenData, context: AccountContext) -> Setting
     }
     #endif
     f.powerSavingOn = data.isPowerSavingEnabled == true
-    f.premiumDisabled = PremiumConfiguration.with(appConfiguration: appConfiguration).isPremiumDisabled
-    f.contextIsPremium = context.isPremium
-    if let starsState = data.starsState {
-        f.starsValue = starsState.balance.value
-        f.starsIsPositive = starsState.balance > StarsAmount.zero
-    }
+    // OldGram: no Premium or stars facts: only the removed payment rows read them.
     if let tonState = data.tonState {
         f.tonValue = tonState.balance.value
     }
@@ -359,8 +344,7 @@ struct SettingsRowsKey: Equatable {
             return "notifications"
         case .powerSaving:
             return "powerSaving"
-        case .stars:
-            return "stars"
+        // OldGram: no stars row.
         default:
             return "\(row)"
         }
