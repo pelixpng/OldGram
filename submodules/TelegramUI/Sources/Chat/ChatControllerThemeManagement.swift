@@ -121,9 +121,18 @@ import ChatMediaInputStickerGridItem
 import Photos
 import ChatThemeScreen
 
+// OldGram: themes and wallpapers, the app's and a chat's, cannot be chosen in this app; the guards that call this keep
+// the upstream code below them as unreachable code, for easy merges. A function and not a constant, so that the
+// compiler does not report that code as never executed (an error: this module builds with warnings as errors).
+func oldGramThemesCanBeChosen() -> Bool {
+    return false
+}
+
 extension ChatControllerImpl {
     public func presentThemeSelection() {
-        guard self.themeScreen == nil else {
+        // OldGram: a backstop for every caller, including any an upstream merge adds: the chat's theme and wallpaper
+        // sheet (ChatThemeScreen) never opens, so nothing sets or previews a chat theme or a chat wallpaper.
+        guard self.themeScreen == nil, oldGramThemesCanBeChosen() else {
             return
         }
         let context = self.context

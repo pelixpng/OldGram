@@ -497,6 +497,11 @@ public func makeInstantPageControllerImpl(context: AccountContext, webPage: Tele
 }
 
 func openChatWallpaperImpl(context: AccountContext, message: EngineMessage, present: @escaping (ViewController, Any?) -> Void) {
+    // OldGram: a "Chat Background" link preview's VIEW BACKGROUND opens nothing, in every host (the chat, Recent
+    // Actions): the app's wallpaper cannot be chosen. The wallpaper preview below stays as unreachable code.
+    guard oldGramThemesCanBeChosen() else {
+        return
+    }
     let message = message._asMessage()
     for media in message.media {
         if let webpage = media as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content {
@@ -522,6 +527,11 @@ func openChatWallpaperImpl(context: AccountContext, message: EngineMessage, pres
 }
 
 func openChatTheme(context: AccountContext, message: EngineMessage, pushController: @escaping (ViewController) -> Void, present: @escaping (ViewController, Any?) -> Void) {
+    // OldGram: a "Theme" link preview's VIEW THEME opens nothing: themes cannot be chosen. The theme preview below stays
+    // as unreachable code.
+    guard oldGramThemesCanBeChosen() else {
+        return
+    }
     let message = message._asMessage()
     for media in message.media {
         if let webpage = media as? TelegramMediaWebpage, case let .Loaded(content) = webpage.content {

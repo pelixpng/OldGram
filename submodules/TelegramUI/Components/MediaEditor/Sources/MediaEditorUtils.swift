@@ -212,6 +212,10 @@ public func getChatWallpaperImage(context: AccountContext, peerId: EnginePeer.Id
     let peerWallpaper = context.account.postbox.transaction { transaction -> TelegramWallpaper? in
         return (transaction.getPeerCachedData(peerId: peerId) as? CachedChannelData)?.wallpaper
     }
+    // OldGram: a channel's own (boost) wallpaper is never drawn; a reposted message's background is the app's look.
+    |> map { _ -> TelegramWallpaper? in
+        return nil
+    }
     
     return combineLatest(themeSettings, peerWallpaper)
     |> mapToSignal { themeSettings, peerWallpaper -> Signal<(TelegramWallpaper?, TelegramWallpaper?), NoError> in

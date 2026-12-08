@@ -1054,7 +1054,9 @@ private final class QrCodeScanScreenNode: ViewControllerTracingNode, ASScrollVie
     
     private func openResolved(_ result: ResolvedUrl) -> Bool {
         switch result {
-            case .peer, .stickerPack, .join, .wallpaper, .theme, .noPaidMessagesToken:
+            // OldGram: no .wallpaper or .theme: background and theme links open nothing in this app (see
+            // openResolvedUrlImpl), so a scanned one is not taken as opened and does not close the scanner.
+            case .peer, .stickerPack, .join, .noPaidMessagesToken:
                 break
             default:
                 return false

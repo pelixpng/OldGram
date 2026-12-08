@@ -36,7 +36,10 @@ func profileChatLook(context: AccountContext, peerId: EnginePeer.Id, cache: Chat
     |> distinctUntilChanged
     let resources = ChatLookThemeResources(mediaBox: context.sharedContext.accountManager.mediaBox)
     let isAccountPeer = peerId == context.account.peerId
-    let forcesBubbleFreeMode = chatForcesBubbleFreeMode(peerId: peerId)
+    // OldGram: bubbles are always on, also for the chat `chatForcesBubbleFreeMode` names (the bot), whose profile chat
+    // tabs keep the app's look like every other (was: `chatForcesBubbleFreeMode(peerId: peerId)`). The chat screen's
+    // own flag is ChatController's `forcesBubbleFreeMode`.
+    let forcesBubbleFreeMode = false
     return combineLatest(
         queue: Queue.mainQueue(),
         context.sharedContext.presentationData,

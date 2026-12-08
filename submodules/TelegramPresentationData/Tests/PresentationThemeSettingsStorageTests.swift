@@ -58,6 +58,21 @@ private func legacyKeys(_ settings: PresentationThemeSettings) -> (theme: Int32,
     return (builtinRawValue(keys.t), builtinRawValue(keys.automaticThemeSwitchSetting.theme))
 }
 
+// OldGram: what decoding keeps of `settings`: the look (theme, accent colours, wallpapers, preferred base themes, night
+// settings, Bubble Mode and its choices) is reset to the fixed one, and everything else stays.
+private func withFixedLook(_ settings: PresentationThemeSettings) -> PresentationThemeSettings {
+    var result = settings
+    result.theme = .builtin(.dayClassic)
+    result.themePreferredBaseTheme = [:]
+    result.themeSpecificAccentColors = [:]
+    result.themeSpecificChatWallpapers = [:]
+    result.automaticThemeSwitchSetting = AutomaticThemeSwitchSetting(force: false, trigger: .system, theme: .builtin(.night))
+    result.chatBubbleSettings.bubbleMode = true
+    result.chatBubbleSettings.bubblelessTheme = nil
+    result.chatBubbleSettings.bubblelessAutomaticTheme = nil
+    return result
+}
+
 final class PresentationThemeSettingsStorageTests: XCTestCase {
     func testBubblesOnBytesOfDefaultSettingsAreMasters() {
         let settings = PresentationThemeSettings.defaultSettings
@@ -95,16 +110,17 @@ final class PresentationThemeSettingsStorageTests: XCTestCase {
         }
     }
 
-    func testBubbleModeOffAndTheChoicesSurviveARoundTrip() {
+    // OldGram: decoding drops Bubble Mode off and its theme choices (was: they survived a round trip).
+    func testBubbleModeOffAndTheChoicesAreDroppedOnDecode() {
         var settings = typicalSettings
         settings.chatBubbleSettings.bubbleMode = false
         settings.chatBubbleSettings.bubblelessTheme = .builtin(.neutralNight)
         settings.chatBubbleSettings.bubblelessAutomaticTheme = .local(PresentationLocalTheme(title: "t", resource: LocalFileMediaResource(fileId: 42), resolvedWallpaper: nil))
         let decoded = EnginePreferencesEntry(settings)!.get(PresentationThemeSettings.self)!
-        XCTAssertFalse(decoded.chatBubbleSettings.bubbleMode)
-        XCTAssertEqual(decoded.chatBubbleSettings.bubblelessTheme, .builtin(.neutralNight))
-        XCTAssertEqual(decoded.chatBubbleSettings.bubblelessAutomaticTheme, settings.chatBubbleSettings.bubblelessAutomaticTheme)
-        XCTAssertTrue(decoded == settings)
+        XCTAssertTrue(decoded.chatBubbleSettings.bubbleMode)
+        XCTAssertNil(decoded.chatBubbleSettings.bubblelessTheme)
+        XCTAssertNil(decoded.chatBubbleSettings.bubblelessAutomaticTheme)
+        XCTAssertTrue(decoded == withFixedLook(settings))
     }
 
     // New York, picked in Text Size, is stored only when picked, so the bytes above stay master's without it.
@@ -113,7 +129,8 @@ final class PresentationThemeSettingsStorageTests: XCTestCase {
         settings.chatBubbleSettings.serifMessageFont = true
         let decoded = EnginePreferencesEntry(settings)!.get(PresentationThemeSettings.self)!
         XCTAssertTrue(decoded.chatBubbleSettings.serifMessageFont)
-        XCTAssertTrue(decoded == settings)
+        // OldGram: everything but the look survives (was: `decoded == settings`).
+        XCTAssertTrue(decoded == withFixedLook(settings))
         XCTAssertNotEqual(storedBytes(settings), masterTypicalBytes)
     }
 
@@ -127,7 +144,35 @@ final class PresentationThemeSettingsStorageTests: XCTestCase {
         XCTAssertTrue(decoded.chatBubbleSettings.bubbleMode)
         XCTAssertNil(decoded.chatBubbleSettings.bubblelessTheme)
         XCTAssertNil(decoded.chatBubbleSettings.bubblelessAutomaticTheme)
-        XCTAssertTrue(decoded == typicalSettings)
+        // OldGram: everything but the look survives (was: `decoded == typicalSettings`).
+        XCTAssertTrue(decoded == withFixedLook(typicalSettings))
+    }
+
+    // OldGram: a stored theme, accent colour, wallpaper, preferred base theme and night setting never survive decoding:
+    // the look is Classic by day and Night when iOS is dark. The rest of the stored settings stay.
+    func testTheStoredLookIsDroppedOnDecode() {
+        let decoded = EnginePreferencesEntry(data: Data(base64Encoded: masterTypicalBytes)!).get(PresentationThemeSettings.self)!
+        XCTAssertEqual(decoded.theme, .builtin(.dayClassic))
+        XCTAssertTrue(decoded.themePreferredBaseTheme.isEmpty)
+        XCTAssertTrue(decoded.themeSpecificAccentColors.isEmpty)
+        XCTAssertTrue(decoded.themeSpecificChatWallpapers.isEmpty)
+        XCTAssertEqual(decoded.automaticThemeSwitchSetting, AutomaticThemeSwitchSetting(force: false, trigger: .system, theme: .builtin(.night)))
+        XCTAssertFalse(decoded.useSystemFont)
+        XCTAssertEqual(decoded.fontSize, .large)
+        XCTAssertEqual(decoded.listsFontSize, .medium)
+        XCTAssertEqual(decoded.chatBubbleSettings, PresentationChatBubbleSettings(mainRadius: 10, auxiliaryRadius: 5, mergeBubbleCorners: false))
+        XCTAssertFalse(decoded.largeEmoji)
+        XCTAssertTrue(decoded.reduceMotion)
+    }
+
+    // OldGram: a cloud theme stored by an earlier version for both halves is dropped too.
+    func testAStoredCloudThemeIsDroppedOnDecode() {
+        let cloudTheme = PresentationThemeReference.cloud(PresentationCloudTheme(theme: TelegramTheme(id: 7, accessHash: 0, slug: "s", emoticon: nil, title: "T", file: nil, settings: nil, isCreator: false, isDefault: false, installCount: nil), resolvedWallpaper: nil, creatorAccountId: nil))
+        var settings = PresentationThemeSettings.defaultSettings
+        settings.theme = cloudTheme
+        settings.automaticThemeSwitchSetting = AutomaticThemeSwitchSetting(force: true, trigger: .explicitNone, theme: cloudTheme)
+        let decoded = EnginePreferencesEntry(settings)!.get(PresentationThemeSettings.self)!
+        XCTAssertTrue(decoded == PresentationThemeSettings.defaultSettings)
     }
 
     // A theme picked without bubbles keeps its file through cache cleanup, as the bubbles theme does. The auto-night

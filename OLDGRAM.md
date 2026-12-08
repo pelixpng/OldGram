@@ -76,6 +76,17 @@ OldGram — неофициальный клиент Telegram для iOS. Он о
   - фильтрация уведомлений (entitlement, который Apple выдаёт по заявке);
   - пункты настроек «Telegram Premium», «Мои звёзды», «Telegram для бизнеса» и «Отправить подарок», их пункты
     в поиске по настройкам и ссылки `tg://settings/…` на них. Пункт с балансом TON остаётся.
+- **Оформление одно для всех.** Тему, цвета, обои и ночной режим выбрать нельзя: днём стандартная тема
+  Telegram (Classic) со стандартными обоями, при тёмном режиме iPhone — стандартная ночная (Night). Режим
+  без пузырей тоже выключен. Обои и темы, которые поставил собеседник («для обоих»), админы группы или
+  канала или подарок, не показываются: все чаты выглядят одинаково. Ссылки `t.me/bg` и `t.me/addtheme`
+  ничего не применяют, файлы тем открываются как обычные документы. Остались размер текста, углы
+  сообщений, иконка приложения, анимации, стикеры и эмодзи, цвет имени. Настройки темы, сохранённые
+  раньше, при чтении сбрасываются к стандартным.
+- **Папок с чатами нет.** Один список чатов и архив. Нет вкладок папок, тегов папок на чатах, «Добавить
+  в папку», пункта «Папки с чатами» в настройках и поиске, меню по долгому нажатию на «Чаты», подсказок
+  создать папку. Ссылки `t.me/addlist` ничего не открывают. Папки, созданные в официальном приложении,
+  остаются на сервере нетронутыми, OldGram их просто не показывает.
 - **Уведомления с аватарками** (communication notifications) включены. Это стандартная возможность Apple
   (Communication Notifications). При `--xcodeManagedCodesigning` Xcode добавит её к App ID сам, а в своих
   профилях подписи её нужно отметить для `com.pelixpng.OldGram` в Apple Developer, иначе подпись не пройдёт.
@@ -143,6 +154,31 @@ GPL требует отмечать изменённые файлы. Каждо�
   что покупка недоступна.
 - `submodules/TelegramUI/Components/EntityKeyboard`, `submodules/TelegramUI/Sources/Chat/ChatControllerOpenMessageContextMenu.swift`:
   аккаунт с Premium сохраняет премиум-стикеры, эмодзи, эффекты и реакции.
+- Темы и обои:
+  - `submodules/TelegramUIPreferences` (`PresentationThemeSettings.swift`): при чтении настроек тема всегда
+    Classic, ночная — Night по системе, пузыри включены, свои цвета и обои сброшены;
+  - `submodules/TelegramPresentationData` (`ChatLook.swift`, тесты): чаты не берут обои и тему собеседника,
+    группы или канала;
+  - `submodules/SettingsUI` (`ThemeSettingsController.swift`, `ThemePreviewController*.swift`, поиск по
+    настройкам), `WallpaperGalleryController.swift`: в «Оформлении» нет выбора темы, обоев, ночного режима
+    и режима без пузырей, превью темы и обоев ничего не применяет;
+  - `submodules/TelegramUI/Sources` (`ChatController.swift`, `Chat/ChatControllerThemeManagement.swift`,
+    `OpenChatMessage.swift`, `OpenResolvedUrl.swift`), `ChatMessageBubbleItemNode`, `ChatMessageWebpageBubbleContentNode`,
+    `GiftViewScreen`, `GalleryData`, `QrCodeUI`: нет смены обоев и темы чата, сервисные сообщения о них —
+    простой текст, ссылки и файлы тем ничего не применяют;
+  - `PeerInfoScreen`, `ProfileScreen`, `ProfileModel` (и тесты), `ChatRecentActionsController`, `MediaEditor`:
+    профиль и журнал действий без чужой темы, нет пунктов «Изменить обои» и «Изменить цвета»;
+  - `ChannelAppearanceScreen.swift`, `PremiumBoostLevelsScreen.swift`, `PremiumIntroScreen.swift`: в оформлении
+    канала и группы нет обоев, обои не рекламируются в бустах и Premium.
+- Папки с чатами:
+  - `submodules/TelegramCore` (`TelegramEnginePeers.swift`): интерфейс получает вместо папок только «Все чаты»;
+    сохранённые папки не трогаются;
+  - `submodules/ChatListUI` (`ChatListController.swift`), `ChatListV2Screen`: нет меню на вкладке «Чаты»
+    и подсказки о папках;
+  - `PeerInfoSettingsItems.swift`, `SettingsModel` (и тесты), `SettingsRowViews.swift`, поиск по настройкам,
+    `ArchiveSettingsController.swift`: нет пункта «Папки с чатами» и раздела папок в настройках архива;
+  - `OpenResolvedUrl.swift`, `ChatMessageWebpageBubbleContentNode`: ссылки на папки не открываются;
+  - `PremiumIntroScreen.swift`, `LimitsPageComponent.swift`: папки не рекламируются в Premium.
 
 ## Обновление из Telegram-iOS
 

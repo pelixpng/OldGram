@@ -84,6 +84,7 @@ final class ProfileBotMenuTests: XCTestCase {
 
     func test_userMenu_unchanged() {
         let menu = profileUserMoreMenu(input(bot: nil))
-        XCTAssertEqual(kinds(menu), [.changeWallpaper, .startSecretChat, .sendGift, .sendMoney, nil, .autoDelete(current: nil), .disableSharing, .report, .clearMessages])
+        // OldGram: no .changeWallpaper first (a chat's look cannot be chosen; see profileUserMoreMenu).
+        XCTAssertEqual(kinds(menu), [.startSecretChat, .sendGift, .sendMoney, nil, .autoDelete(current: nil), .disableSharing, .report, .clearMessages])
     }
 }

@@ -205,8 +205,7 @@ enum SettingsRowBuilder {
                         text = "\(count)"
                     }
                     cardRows.append(disclosure("devices", icon: PresentationResourcesSettings.devices, title: strings.Settings_Devices, value: text.isEmpty ? .none : .text(text), destination: .devices))
-                case .chatFolders:
-                    cardRows.append(disclosure("chatFolders", icon: PresentationResourcesSettings.chatFolders, title: strings.Settings_ChatFolders, destination: .chatFolders))
+                // OldGram: no chatFolders row (SettingsRow has none): chat folders are removed.
                 case let .notifications(warning):
                     cardRows.append(disclosure("notifications", icon: PresentationResourcesSettings.notifications, title: strings.Settings_NotificationsAndSounds, value: warning ? .roundBadge("!", theme.list.itemDestructiveColor) : .none, valueAccessibilityText: warning ? strings.VoiceOver_TabBar_AttentionRequired : nil, destination: .notificationsAndSounds))
                 case .privacy:

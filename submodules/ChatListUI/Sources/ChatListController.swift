@@ -233,7 +233,8 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
     private let stateDisposable = MetaDisposable()
     private let filterDisposable = MetaDisposable()
     private let featuredFiltersDisposable = MetaDisposable()
-    private var processedFeaturedFilters = false
+    // OldGram: chat folders are removed, so no suggested-folders tooltip: start as already processed.
+    private var processedFeaturedFilters = true
     
     private let isReorderingTabsValue = ValuePromise<Bool>(false)
     
@@ -6383,19 +6384,9 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
         self.donePressed()
     }
     
+    // OldGram: chat folders are removed, so the Chats tab icon has no long-press menu (it held only folder items:
+    // Edit Folders, Add Folder, All Chats and the folders).
     override public func tabBarItemContextAction(sourceView: ContextExtractedContentContainingView, gesture: ContextGesture) {
-        presentChatListTabBarMenu(context: self.context, sourceView: sourceView, gesture: gesture, state: { [weak self] in
-            guard let self else {
-                return nil
-            }
-            return (self.presentationData, self.chatListDisplayNode.effectiveContainerNode.currentItemNode.chatListFilter != nil)
-        }, foldersCount: { [weak self] in
-            return self?.foldersCount ?? 0
-        }, openFilterSettings: { [weak self] in
-            self?.openFilterSettings()
-        }, selectTab: { [weak self] id in
-            self?.selectTab(id: id)
-        })
     }
 
     override public func tabBarActivateSearch() {

@@ -782,6 +782,20 @@ public struct PresentationThemeSettings: Codable {
 
         self.largeEmoji = try container.decodeIfPresent(Bool.self, forKey: "largeEmoji") ?? true
         self.reduceMotion = try container.decodeIfPresent(Bool.self, forKey: "reduceMotion") ?? false
+
+        // OldGram: the look is fixed: Classic by day and Night when iOS is dark, each on its default wallpaper, always
+        // with bubbles. Every reader decodes here (`PreferencesEntry` keeps only bytes), so a theme, accent colours,
+        // wallpapers, night settings or bubble-free choices stored by an earlier version, or by any writer, never take
+        // effect. Font sizes, corners, the New York font, large emoji and reduce motion stay as decoded. The keys are
+        // still read above, so malformed data fails as before. The values are `defaultSettings`' own.
+        self.theme = .builtin(.dayClassic)
+        self.themePreferredBaseTheme = [:]
+        self.themeSpecificAccentColors = [:]
+        self.themeSpecificChatWallpapers = [:]
+        self.automaticThemeSwitchSetting = AutomaticThemeSwitchSetting(force: false, trigger: .system, theme: .builtin(.night))
+        self.chatBubbleSettings.bubbleMode = true
+        self.chatBubbleSettings.bubblelessTheme = nil
+        self.chatBubbleSettings.bubblelessAutomaticTheme = nil
     }
     
     public func encode(to encoder: Encoder) throws {

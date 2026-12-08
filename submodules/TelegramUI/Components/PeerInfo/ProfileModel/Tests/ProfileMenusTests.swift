@@ -82,8 +82,9 @@ final class ProfileMenusTests: XCTestCase {
 
     func test_moreMenu_contact_order() {
         let entries = profileUserMoreMenu(self.moreInput())
+        // OldGram: no .changeWallpaper first (a chat's look cannot be chosen; see profileUserMoreMenu).
         XCTAssertEqual(self.kinds(entries), [
-            .changeWallpaper, .startSecretChat, .shareContact, .sendGift, .sendMoney, .translate,
+            .startSecretChat, .shareContact, .sendGift, .sendMoney, .translate,
             nil,
             .autoDelete(current: nil), .disableSharing, .report, .clearMessages, .block
         ])

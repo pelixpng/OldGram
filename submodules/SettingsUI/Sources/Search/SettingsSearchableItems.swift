@@ -3684,6 +3684,20 @@ private func appearanceSearchableItems(context: AccountContext) -> [SettingsSear
         ]
         items = items.filter { !hiddenIds.contains($0.id) }
     }
+    // OldGram: themes, wallpapers and night mode cannot be chosen (the app follows iOS between Classic and Night), so
+    // search has no items for them, and their tg://settings/ links do nothing. There is no Bubble Mode item.
+    let oldGramHiddenIds: Set<AnyHashable> = [
+        "appearance/wallpapers",
+        "appearance/wallpapers/edit",
+        "appearance/wallpapers/set",
+        "appearance/wallpapers/choose-photo",
+        "appearance/night-mode",
+        "appearance/auto-night-mode",
+        "appearance/themes",
+        "appearance/themes/edit",
+        "appearance/themes/create"
+    ]
+    items = items.filter { !oldGramHiddenIds.contains($0.id) }
     return items
 }
 
@@ -4020,8 +4034,7 @@ func settingsSearchableItems(
         let callItems = callSearchableItems(context: context)
         allItems.append(contentsOf: callItems)
         
-        let chatFolders = chatFoldersSearchableItems(context: context)
-        allItems.append(contentsOf: chatFolders)
+        // OldGram: no chat folders items (nor tg://settings/folders links): chat folders are removed.
         
         let stickerItems = stickerSearchableItems(context: context, archivedStickerPacks: archivedStickerPacks)
         allItems.append(contentsOf: stickerItems)

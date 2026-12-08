@@ -413,7 +413,9 @@ private final class LimitsListComponent: CombinedComponent {
                 UIColor(rgb: 0x5ea4a4)
             ]
             
-            let items: [AnyComponentWithIdentity<Empty>] = Limit.allCases.enumerated().map { index, value in
+            // OldGram: no Folders or Chats per Folder limits: chat folders are removed. The cases stay for the switches.
+            let shownLimits: [Limit] = Limit.allCases.filter { $0 != .folders && $0 != .chatsPerFolder }
+            let items: [AnyComponentWithIdentity<Empty>] = shownLimits.enumerated().map { index, value in
                 AnyComponentWithIdentity(
                     id: value, component: AnyComponent(
                         LimitComponent(

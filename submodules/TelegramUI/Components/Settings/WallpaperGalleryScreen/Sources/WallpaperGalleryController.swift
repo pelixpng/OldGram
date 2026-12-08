@@ -416,6 +416,12 @@ public class WallpaperGalleryController: ViewController {
     }
 
     private func toolbarDoneButtonType() -> WallpaperGalleryToolbarDoneButtonType {
+        // OldGram: the app's wallpaper cannot be chosen (it is the theme's default), so the default mode, whatever
+        // opened it (Chat Background, t.me/bg links, wallpaper messages), only previews: no Set button, so
+        // toolbarDonePressed never installs or saves a wallpaper.
+        if case .default = self.mode {
+            return .none
+        }
         var doneButtonType: WallpaperGalleryToolbarDoneButtonType = .set
         switch self.source {
         case let .wallpaper(wallpaper, _, _, _, _, _):

@@ -127,6 +127,11 @@ public func resolveChatLook(_ inputs: ChatLookInputs, resources: ChatLookThemeRe
     if inputs.isAccountPeer {
         chatTheme = nil
     }
+    // OldGram: every chat is drawn with the app's look. A chat theme (an emoji's or a gift's) and a chat's own
+    // wallpaper (a private chat's "for both", a group's or channel's boost wallpaper, or one uploading), whoever set
+    // them, are ignored, and so are the theme picker's previews of them.
+    chatTheme = nil
+    chatWallpaper = nil
 
     var look = inputs.base
     var themeSettings = inputs.themeSettings

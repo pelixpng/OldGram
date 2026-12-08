@@ -259,8 +259,9 @@ private func contentNodeMessagesAndClassesForItem(_ item: ChatMessageItem) -> ([
                     result.append((message, ChatMessageProfilePhotoSuggestionContentNode.self, itemAttributes, BubbleItemAttributes(isAttachment: false, neighborType: .text, neighborSpacing: .default)))
                 } else if case let .communityChanged(communityId) = action.action, let communityId, message.peers[communityId] is TelegramCommunity {
                     result.append((message, ChatMessageCommunityChangedBubbleContentNode.self, itemAttributes, BubbleItemAttributes(isAttachment: false, neighborType: .text, neighborSpacing: .default)))
-                } else if case .setChatWallpaper = action.action {
-                    result.append((message, ChatMessageWallpaperBubbleContentNode.self, itemAttributes, BubbleItemAttributes(isAttachment: false, neighborType: .text, neighborSpacing: .default)))
+                // OldGram: no wallpaper card (ChatMessageWallpaperBubbleContentNode, with its preview and its "View
+                // Wallpaper" / "Remove" button) for .setChatWallpaper: a chat's own wallpaper is never drawn, so the
+                // message is a plain action line, below.
                 } else if case .giftCode = action.action {
                     result.append((message, ChatMessageGiftBubbleContentNode.self, itemAttributes, BubbleItemAttributes(isAttachment: false, neighborType: .text, neighborSpacing: .default)))
                 } else if case .prizeStars = action.action {
@@ -268,8 +269,9 @@ private func contentNodeMessagesAndClassesForItem(_ item: ChatMessageItem) -> ([
                 } else if case .joinedChannel = action.action {
                     result.append((message, ChatMessageJoinedChannelBubbleContentNode.self, itemAttributes, BubbleItemAttributes(isAttachment: false, neighborType: .text, neighborSpacing: .default)))
                     needReactions = false
-                } else if case let .setChatTheme(chatTheme) = action.action, case .gift = chatTheme {
-                    result.append((message, ChatMessageGiftBubbleContentNode.self, itemAttributes, BubbleItemAttributes(isAttachment: false, neighborType: .text, neighborSpacing: .default)))
+                // OldGram: no gift card (ChatMessageGiftBubbleContentNode, with its "View" button) for a gift's
+                // .setChatTheme: a chat theme is never drawn, so the message is a plain action line, below, as an
+                // emoji's is.
                 } else if case .suggestedBirthday = action.action {
                     result.append((message, ChatMessageBirthdateSuggestionContentNode.self, itemAttributes, BubbleItemAttributes(isAttachment: false, neighborType: .text, neighborSpacing: .default)))
                 } else if case .starGiftPurchaseOffer = action.action {

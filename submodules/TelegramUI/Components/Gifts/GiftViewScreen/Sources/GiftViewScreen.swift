@@ -2622,16 +2622,9 @@ private final class GiftViewSheetContent: CombinedComponent {
                     })))
                 }
                                 
-                if gift.flags.contains(.isThemeAvailable) {
-                    items.append(.action(ContextMenuActionItem(text: presentationData.strings.Gift_View_Context_SetAsTheme, icon: { theme in
-                        return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/ApplyTheme"), color: theme.contextMenu.primaryColor)
-                    }, action: { [weak self] c, _ in
-                        c?.dismiss(completion: nil)
-                        
-                        self?.setAsGiftTheme()
-                    })))
-                }
-                
+                // OldGram: no "Set as Theme in..." (Gift_View_Context_SetAsTheme, for a gift with isThemeAvailable):
+                // chat themes cannot be chosen, and a gift's is never drawn. setAsGiftTheme() stays, unused.
+
                 if arguments.transferStars != nil || self.isMyWalletGift(gift) {
                     if case let .channel(channel) = peer, !channel.flags.contains(.isCreator) {
                         

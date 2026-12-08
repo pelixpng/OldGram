@@ -66,12 +66,13 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertEqual(self.rows(f, in: .apps), [.bot(SettingsBot(id: 1, isNew: true)), .bot(SettingsBot(id: 2, isNew: false))])
     }
 
+    // OldGram: the shortcuts end with Devices (no Chat Folders row).
     func testContactsRowOnlyWithTheNewsFeed() {
         var f = self.facts()
-        XCTAssertEqual(self.rows(f, in: .shortcuts), [.savedMessages, .recentCalls, .devices(.empty), .chatFolders])
+        XCTAssertEqual(self.rows(f, in: .shortcuts), [.savedMessages, .recentCalls, .devices(.empty)])
         f.newsFeedEnabled = true
         f.contactsWarning = true
-        XCTAssertEqual(self.rows(f, in: .shortcuts), [.savedMessages, .recentCalls, .contacts(warning: true), .devices(.empty), .chatFolders])
+        XCTAssertEqual(self.rows(f, in: .shortcuts), [.savedMessages, .recentCalls, .contacts(warning: true), .devices(.empty)])
     }
 
     func testAdvancedRowsInTodaysOrder() {

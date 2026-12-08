@@ -216,6 +216,10 @@ public final class ChatRecentActionsController: TelegramBaseController {
                 return nil
             }
         }
+        // OldGram: the group's or channel's chat theme never re-themes Recent Actions; every chat keeps the app's look.
+        |> map { _ -> ChatTheme? in
+            return nil
+        }
         |> distinctUntilChanged
         
         self.presentationDataDisposable = combineLatest(

@@ -115,7 +115,7 @@ public enum SettingsRow: Equatable {
     case recentCalls
     case contacts(warning: Bool)
     case devices(SettingsDevicesLabel)
-    case chatFolders
+    // OldGram: no chatFolders row (Chat Folders): chat folders are removed, the app shows one chat list and the Archive.
     case notifications(warning: Bool)
     case privacy
     case dataAndStorage
@@ -202,7 +202,7 @@ public func settingsSections(_ f: SettingsFacts) -> [(section: SettingsSection, 
         shortcuts.append(.contacts(warning: f.contactsWarning))
     }
     shortcuts.append(.devices(settingsDevicesLabel(otherSessions: f.otherSessionsCount, qrLoginEnabled: f.qrLoginEnabled)))
-    shortcuts.append(.chatFolders)
+    // OldGram: the shortcuts end with Devices (no Chat Folders row).
     rows[.shortcuts] = shortcuts
 
     rows[.advanced] = [.notifications(warning: f.notificationsWarning), .privacy, .dataAndStorage, .appearance, .powerSaving(isOn: f.powerSavingOn), .language]

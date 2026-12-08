@@ -7030,6 +7030,10 @@ public final class PeerInfoScreenImpl: ViewController, PeerInfoScreen, KeyShortc
                     return nil
                 }
             }
+            // OldGram: a peer's chat theme never re-themes its info screen; every screen keeps the app's look.
+            |> map { _ -> ChatTheme? in
+                return nil
+            }
             |> distinctUntilChanged
             
             presentationDataSignal = combineLatest(

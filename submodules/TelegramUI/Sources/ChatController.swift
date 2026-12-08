@@ -761,7 +761,10 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         self.forcedNavigationBarTheme = params?.forcedNavigationBarTheme
         self.forcedWallpaper = params?.forcedWallpaper
         self.hideTopPanels = params?.hideTopPanels ?? false
-        self.forcesBubbleFreeMode = chatForcesBubbleFreeMode(peerId: chatLocation.peerId)
+        // OldGram: bubbles are always on, in every chat. This flag was a per-chat look picked by peer id (the bot
+        // `chatForcesBubbleFreeMode` names was drawn in Neutral on a plain page), not something the chat needs to
+        // work: its agent behaviour reads `chatIsAgentChat`, not this flag. (Was: `chatForcesBubbleFreeMode(peerId:)`.)
+        self.forcesBubbleFreeMode = false
 
         var useSharedAnimationPhase = false
         switch mode {
@@ -1308,84 +1311,16 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                                 ))
                             }
                             return true
-                        case let .setChatTheme(chatTheme):
-                            switch chatTheme {
-                            case .emoticon:
-                                self.presentThemeSelection()
-                            case let .gift(gift, _):
-                                if case let .unique(uniqueGift) = gift {
-                                    let controller = self.context.sharedContext.makeGiftViewScreen(context: self.context, gift: uniqueGift, shareStory: { [weak self] uniqueGift in
-                                        Queue.mainQueue().after(0.15) {
-                                            if let self {
-                                                let controller = self.context.sharedContext.makeStorySharingScreen(context: self.context, subject: .gift(uniqueGift), parentController: self)
-                                                self.push(controller)
-                                            }
-                                        }
-                                    }, openChatTheme: { [weak self] in
-                                        if let self {
-                                            Queue.mainQueue().after(0.15) {
-                                                self.presentThemeSelection()
-                                            }
-                                        }
-                                    }, dismissed: nil)
-                                    self.push(controller)
-                                }
-                            }
+                        case .setChatTheme:
+                            // OldGram: a chat theme cannot be chosen and is never drawn, so a tap on "X changed the chat
+                            // theme" (an emoji's or a gift's, a plain line) opens nothing: no theme sheet
+                            // (presentThemeSelection), and no gift card with its "Change Theme" link (openChatTheme).
                             return true
-                        case let .setChatWallpaper(wallpaper, _):
-                            guard let peer = self.presentationInterfaceState.renderedPeer?.peer else {
-                                return true
-                            }
-                            if let peer = peer as? TelegramChannel {
-                                if peer.flags.contains(.isCreator) || peer.adminRights?.rights.contains(.canChangeInfo) == true {
-                                    let _ = (context.engine.peers.getChannelBoostStatus(peerId: peer.id)
-                                    |> deliverOnMainQueue).start(next: { [weak self] boostStatus in
-                                        guard let self else {
-                                            return
-                                        }
-                                        self.push(ChannelAppearanceScreen(context: self.context, updatedPresentationData: self.updatedPresentationData, peerId: peer.id, boostStatus: boostStatus))
-                                    })
-                                }
-                                return true
-                            }
-                            guard message.effectivelyIncoming(self.context.account.peerId), let peer = self.presentationInterfaceState.renderedPeer?.peer else {
-                                self.presentThemeSelection()
-                                return true
-                            }
-                            self.chatDisplayNode.dismissInput()
-                            var options = WallpaperPresentationOptions()
-                            var intensity: Int32?
-                            if let settings = wallpaper.settings {
-                                if settings.blur {
-                                    options.insert(.blur)
-                                }
-                                if settings.motion {
-                                    options.insert(.motion)
-                                }
-                                if case let .file(file) = wallpaper, !file.isPattern {
-                                    intensity = settings.intensity
-                                }
-                            }
-                            let wallpaperPreviewController = WallpaperGalleryController(context: self.context, source: .wallpaper(wallpaper, options, [], intensity, nil, nil), mode: .peer(EnginePeer(peer), true))
-                            wallpaperPreviewController.apply = { [weak wallpaperPreviewController] entry, options, _, _, brightness, forBoth in
-                                var settings: WallpaperSettings?
-                                if case let .wallpaper(wallpaper, _) = entry {
-                                    let baseSettings = wallpaper.settings
-                                    var intensity: Int32? = baseSettings?.intensity
-                                    if case let .file(file) = wallpaper, !file.isPattern {
-                                        if let brightness {
-                                            intensity = max(0, min(100, Int32(brightness * 100.0)))
-                                        }
-                                    }
-                                    settings = WallpaperSettings(blur: options.contains(.blur), motion: options.contains(.motion), colors: baseSettings?.colors ?? [], intensity: intensity, rotation: baseSettings?.rotation)
-                                }
-                                let _ = (self.context.engine.themes.setExistingChatWallpaper(messageId: message.id, settings: settings, forBoth: forBoth)
-                                |> deliverOnMainQueue).startStandalone()
-                                Queue.mainQueue().after(0.1) {
-                                    wallpaperPreviewController?.dismiss()
-                                }
-                            }
-                            self.push(wallpaperPreviewController)
+                        case .setChatWallpaper:
+                            // OldGram: a chat's own wallpaper cannot be set and is never drawn, so a tap on "X set a new
+                            // wallpaper" (a plain line) opens nothing: no Appearance screen in a channel or group, no
+                            // theme sheet for your own, and no preview with "Apply for Me" / "Apply for Me and X"
+                            // (setExistingChatWallpaper) for someone else's.
                             return true
                         case let .giftPremium(_, _, duration, _, _, _, _):
                             self.chatDisplayNode.dismissInput()
@@ -3781,26 +3716,12 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                     }
                 })
             }
-        }, openWallpaper: { [weak self] message in
-            if let strongSelf = self, strongSelf.isNodeLoaded, let message = strongSelf.chatDisplayNode.historyNode.messageInCurrentHistoryView(message.id) {
-                let _ = strongSelf.presentVoiceMessageDiscardAlert(action: {
-                    strongSelf.chatDisplayNode.dismissInput()
-                    strongSelf.context.sharedContext.openChatWallpaper(context: strongSelf.context, message: message, present: { [weak self] c, a in
-                        self?.push(c)
-                    })
-                })
-            }
-        }, openTheme: { [weak self] message in
-            if let strongSelf = self, strongSelf.isNodeLoaded, let message = strongSelf.chatDisplayNode.historyNode.messageInCurrentHistoryView(message.id) {
-                let _ = strongSelf.presentVoiceMessageDiscardAlert(action: {
-                    strongSelf.chatDisplayNode.dismissInput()
-                    openChatTheme(context: strongSelf.context, message: message, pushController: { [weak self] c in
-                        self?.effectiveNavigationController?.pushViewController(c)
-                    }, present: { [weak self] c, a in
-                        self?.present(c, in: .window(.root), with: a, blockInteraction: true)
-                    })
-                })
-            }
+        }, openWallpaper: { _ in
+            // OldGram: a "Chat Background" link preview's VIEW BACKGROUND opens nothing: the app's wallpaper cannot be
+            // chosen (was: the wallpaper preview, through openChatWallpaper).
+        }, openTheme: { _ in
+            // OldGram: a "Theme" link preview's VIEW THEME opens nothing: themes cannot be chosen (was: the theme
+            // preview, through openChatTheme).
         }, openHashtag: { [weak self] peerName, hashtag in
             guard let strongSelf = self else {
                 return
