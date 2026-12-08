@@ -626,6 +626,11 @@ swift_library(
         "//submodules/WalletContext",
         "//submodules/PasscodeCore",
         "//submodules/MTProtoRustEngine:MTProtoRustEngine",
+        # OldGram: the two design systems and the screen that chooses between them.
+        "//submodules/OldGram/DesignSystemCore:OldGramDesignSystemCore",
+        "//submodules/OldGram/DesignSystemPicker:OldGramDesignSystemPicker",
+        "//submodules/OldGram/DesignSystem2k17:DesignSystem2k17",
+        "//submodules/OldGram/DesignSystem2k14:DesignSystem2k14",
     ],
     visibility = [
         "//visibility:public",
