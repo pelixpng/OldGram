@@ -553,7 +553,9 @@ official_communication_notifications_fragment = """
 <key>com.apple.developer.usernotifications.communication</key>
 <true/>
 """
-communication_notifications_fragment = official_communication_notifications_fragment if telegram_bundle_id in official_bundle_ids else ""
+# OldGram: communication notifications (the sender's avatar on a notification) are a capability any App ID can
+# have (Communication Notifications), so every bundle requests it, not only the official ones.
+communication_notifications_fragment = official_communication_notifications_fragment
 
 official_background_gpu_fragment = """
 <key>com.apple.developer.background-tasks.continued-processing.gpu</key>
