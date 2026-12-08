@@ -65,9 +65,9 @@ OldGram — неофициальный клиент Telegram для iOS. Он о
   - вход через Apple: сервер Telegram принимает его только от своего приложения;
   - CarPlay;
   - фильтрация уведомлений (entitlement, который Apple выдаёт по заявке).
-- **Уведомления с аватарками** (communication notifications) пока выключены: `Telegram/BUILD` запрашивает
-  это право только для официального Bundle ID. Это стандартная возможность Apple (Communication
-  Notifications), её можно включить для своего App ID.
+- **Уведомления с аватарками** (communication notifications) включены. Это стандартная возможность Apple
+  (Communication Notifications). При `--xcodeManagedCodesigning` Xcode добавит её к App ID сам, а в своих
+  профилях подписи её нужно отметить для `com.pelixpng.OldGram` в Apple Developer, иначе подпись не пройдёт.
 - **Неограниченные VoIP-пуши и фоновая обработка на GPU** запрашиваются только для официального Bundle ID.
 - **Siri и iCloud** в шаблоне выключены. Их можно включить (`enable_siri`, `enable_icloud`), если завести
   для Bundle ID соответствующие возможности в Apple Developer.
@@ -103,6 +103,7 @@ GPL требует отмечать изменённые файлы. Каждо�
   и показ уведомлений в CarPlay.
 - `submodules/AuthorizationUI`, `submodules/SettingsUI` (вход и смена email для входа): удалён вход через Apple
   с кнопкой и разделителем «или».
+- `Telegram/BUILD`: уведомления с аватарками (communication notifications) запрашиваются для любого Bundle ID.
 
 ## Обновление из Telegram-iOS
 
