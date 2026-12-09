@@ -34,6 +34,8 @@ import PeerInfoStoryGridScreen
 import ShareWithPeersScreen
 import ChatEmptyNode
 import NewsScreen
+// OldGram: the chosen design system's own tabs.
+import OldGramDesignSystemCore
 
 private class DetailsChatPlaceholderNode: ASDisplayNode, NavigationDetailsPlaceholderNode {
     private var presentationData: PresentationData
@@ -85,6 +87,9 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
     public var chatListController: ChatListController?
     public var accountSettingsController: PeerInfoScreen?
     public var newsController: NewsScreen?
+    
+    // OldGram: the design system's own tabs (`oldGramApplyDesignSystem`) while they are on the root tab bar.
+    private var oldGramRootTabs: OldGramRootTabs?
     
     private var permissionsDisposable: Disposable?
     private var presentationDataDisposable: Disposable?
@@ -282,6 +287,10 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
     }
         
     public func updateRootControllers(showCallsTab: Bool, showNewsTab: Bool) {
+        // OldGram: the design system's own tabs stay as they are: they have no calls, contacts or news tab.
+        if self.oldGramRootTabs != nil {
+            return
+        }
         guard let rootTabController = self.rootTabController as? TabBarControllerImpl else {
             return
         }
@@ -304,6 +313,26 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
             selectedIndex = controllers.firstIndex(where: { $0 === self.chatListController })
         }
         rootTabController.setControllers(controllers, selectedIndex: selectedIndex)
+    }
+    
+    /// OldGram: puts the design system's own tabs and bar (`OldGramDesignSystemEntry.makeRootTabs`), around Telegram's
+    /// chat list and settings tabs, on the root tab bar in place of Telegram's tabs, which `updateRootControllers` then
+    /// leaves alone. Telegram's tabs stay if the system has no tabs of its own.
+    public func oldGramApplyDesignSystem(_ designSystem: OldGramDesignSystem) {
+        guard let rootTabController = self.rootTabController as? TabBarControllerImpl, let chatListController = self.chatListController, let accountSettingsController = self.accountSettingsController else {
+            return
+        }
+        guard let tabs = oldGramDesignSystemEntry(designSystem).makeRootTabs(context: self.context, chatListController: chatListController, settingsController: accountSettingsController) else {
+            return
+        }
+        // The tab on screen stays selected if the system has it too (the settings, restored after an account switch).
+        var selectedIndex = tabs.selectedIndex
+        if let currentController = rootTabController.currentController, let index = tabs.controllers.firstIndex(where: { $0 === currentController }) {
+            selectedIndex = index
+        }
+        rootTabController.customBar = tabs.bar
+        rootTabController.setControllers(tabs.controllers, selectedIndex: selectedIndex)
+        self.oldGramRootTabs = tabs
     }
     
     public func openChatsController(activateSearch: Bool, filter: ChatListSearchFilter = .chats, query: String? = nil) {

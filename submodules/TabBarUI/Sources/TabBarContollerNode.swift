@@ -17,19 +17,23 @@ final class TabBarControllerNode: ASDisplayNode {
         let currentControllerSearchState: ViewController.TabBarSearchState?
         /// The side placement depends on it, and with it the bottom inset the tab gets.
         let itemCount: Int
+        /// OldGram: the design system's own bar (`customBar`) in place of this one, which the tab's bottom inset follows.
+        let customBarId: ObjectIdentifier?
         
         init(
             layout: ContainerViewLayout,
             toolbar: Toolbar?,
             isTabBarHidden: Bool,
             currentControllerSearchState: ViewController.TabBarSearchState?,
-            itemCount: Int
+            itemCount: Int,
+            customBarId: ObjectIdentifier?
         ) {
             self.layout = layout
             self.toolbar = toolbar
             self.isTabBarHidden = isTabBarHidden
             self.currentControllerSearchState = currentControllerSearchState
             self.itemCount = itemCount
+            self.customBarId = customBarId
         }
     }
     
@@ -80,6 +84,40 @@ final class TabBarControllerNode: ASDisplayNode {
     private var isUpdateRequested: Bool = false
     private var isChangingSelectedIndex: Bool = false
     
+    /// OldGram: a design system's own bar (`TabBarControllerImpl.customBar`). While it is set it takes the place of the
+    /// floating bar, docked at the bottom across the full width in every layout, with the overlay that disables the bar
+    /// (`updateIsTabBarEnabled`) above it; nil brings the floating bar back.
+    var customBar: TabBarControllerCustomBar? {
+        didSet {
+            if self.customBar === oldValue {
+                return
+            }
+            if let oldValue {
+                oldValue.itemSelected = nil
+                oldValue.view.removeFromSuperview()
+            }
+            self.customBarHeight = nil
+            if let customBar = self.customBar {
+                // Taps on it go where the floating bar's go.
+                customBar.itemSelected = { [weak self] index, isLongTap in
+                    guard let self else {
+                        return
+                    }
+                    if index >= 0 && index < self.tabBarItems.count {
+                        self.itemSelected(index, isLongTap, [])
+                    }
+                }
+                self.tabBarView.view?.removeFromSuperview()
+            } else {
+                // Out of the hierarchy, as it is with the floating bar.
+                self.disabledOverlayNode.removeFromSupernode()
+            }
+        }
+    }
+    /// OldGram: the custom bar's height in the last layout pass, the bottom inset a tab gets under it; nil while there is
+    /// no custom bar, or before it is laid out.
+    private(set) var customBarHeight: CGFloat?
+    
     /// `isInPlace`: the controller's node is already in the hierarchy beside the previous one's (`insertNeighbourController`,
     /// after a swipe between tabs) and stays there: inserting it again would take its view out and put it back.
     func setCurrentController(_ controller: ViewController?, isInPlace: Bool = false) -> () -> Void {
@@ -97,7 +135,10 @@ final class TabBarControllerNode: ASDisplayNode {
                     self.insertSubnode(currentControllerNode, at: 0)
                 }
             }
-            if let tabBarView = self.tabBarView.view {
+            // OldGram: the design system's own bar instead while it is set.
+            if let customBar = self.customBar {
+                self.bringCustomBarToFront(customBar)
+            } else if let tabBarView = self.tabBarView.view {
                 self.view.bringSubviewToFront(tabBarView)
             }
         }
@@ -126,6 +167,10 @@ final class TabBarControllerNode: ASDisplayNode {
     }
 
     var currentSearchNode: ASDisplayNode? {
+        // OldGram: the design system's own bar has no search.
+        if self.customBar != nil {
+            return nil
+        }
         if let tabBarComponentView = self.tabBarView.view as? TabBarComponent.View {
             return tabBarComponentView.currentSearchNode
         }
@@ -206,12 +251,17 @@ final class TabBarControllerNode: ASDisplayNode {
     /// Where the bar goes in `layout` when it is vertical, nil for the horizontal bar. Every path that lays
     /// out a tab asks this, so they agree on whether the bar's inset applies.
     func sidePlacement(for layout: ContainerViewLayout) -> TabBarSidePlacement? {
+        // OldGram: the design system's own bar is always docked at the bottom.
+        if self.customBar != nil {
+            return nil
+        }
         return tabBarSidePlacement(layout: layout, itemCount: self.tabBarItems.count)
     }
     
     /// The bottom inset the current tab gets, or nil to leave the tab's own.
     func containerLayoutUpdated(_ layout: ContainerViewLayout, toolbar: Toolbar?, transition: ContainedViewLayoutTransition) -> CGFloat? {
-        let params = Params(layout: layout, toolbar: toolbar, isTabBarHidden: self.tabBarHidden, currentControllerSearchState: self.currentController?.tabBarSearchState, itemCount: self.tabBarItems.count)
+        // OldGram: with the design system's own bar (`customBarId`).
+        let params = Params(layout: layout, toolbar: toolbar, isTabBarHidden: self.tabBarHidden, currentControllerSearchState: self.currentController?.tabBarSearchState, itemCount: self.tabBarItems.count, customBarId: self.customBar.map { ObjectIdentifier($0) })
         if let layoutResult = self.layoutResult, layoutResult.params == params {
             return layoutResult.bottomInset
         } else {
@@ -255,6 +305,11 @@ final class TabBarControllerNode: ASDisplayNode {
             sideInset = 20.0
         }
 
+        // OldGram: the design system's own bar takes this one's place.
+        if let customBar = self.customBar {
+            return self.updateCustomBar(customBar, params: params, panelsBottomInset: panelsBottomInset, sideInset: sideInset, transition: transition)
+        }
+        
         let tabBarBottomInset: CGFloat
         let tabBarSideInset: CGFloat
         if isSystemLayout {
@@ -412,6 +467,88 @@ final class TabBarControllerNode: ASDisplayNode {
             toolbarFrame = CGRect(origin: CGPoint(x: sideInset, y: params.layout.size.height - panelsBottomInset - toolbarHeight), size: CGSize(width: params.layout.size.width - sideInset * 2.0, height: toolbarHeight))
         }
         
+        // OldGram: in `updateToolbar`, which the design system's own bar shares.
+        self.updateToolbar(params: params, toolbarFrame: toolbarFrame, transition: transition)
+        
+        if sidePlacement != nil {
+            // The content already keeps clear of the strip through the side safe inset; only the edit
+            // toolbar at the bottom needs an inset.
+            return params.toolbar != nil ? panelsBottomInset + toolbarHeight : nil
+        }
+        return params.layout.size.height - tabBarFrame.minY
+    }
+    
+    /// OldGram: the design system's own bar (`customBar`), docked at the bottom across the full width, under the
+    /// overlay that disables it; while the current tab has an edit toolbar, the toolbar is shown in its place and the
+    /// bar fades out. Returns the bottom inset the current tab gets: the bar's height, or the toolbar's if that reaches
+    /// higher.
+    private func updateCustomBar(_ customBar: TabBarControllerCustomBar, params: Params, panelsBottomInset: CGFloat, sideInset: CGFloat, transition: ContainedViewLayoutTransition) -> CGFloat {
+        // What the floating bar's next layout would start from.
+        self.appliedPlacement = nil
+        self.isChangingSelectedIndex = false
+        
+        // As Telegram's docked bar was: above the keyboard in a regular-width layout.
+        var options: ContainerViewLayoutInsetOptions = []
+        if params.layout.metrics.widthClass == .regular {
+            options.insert(.input)
+        }
+        let barHeight = customBar.update(
+            items: self.tabBarItems.map { $0.item },
+            selectedIndex: self.selectedIndex,
+            theme: self.theme,
+            width: params.layout.size.width,
+            bottomInset: params.layout.insets(options: options).bottom,
+            transition: transition
+        )
+        self.customBarHeight = barHeight
+        // A hidden bar is moved below the screen, a little further than its height, so that nothing it draws just
+        // above its top edge (a shadow) stays in sight.
+        let hiddenOffset: CGFloat = 8.0
+        let barFrame = CGRect(origin: CGPoint(x: 0.0, y: params.layout.size.height + (self.tabBarHidden ? hiddenOffset : -barHeight)), size: CGSize(width: params.layout.size.width, height: barHeight))
+        let barAlpha: CGFloat = params.toolbar == nil ? 1.0 : 0.0
+        
+        let barView = customBar.view
+        if barView.superview !== self.view {
+            barView.frame = barFrame
+            barView.alpha = barAlpha
+            self.view.addSubview(barView)
+            // The overlay that disables the bar stays above it.
+            self.disabledOverlayNode.frame = barFrame
+            self.addSubnode(self.disabledOverlayNode)
+            self.view.bringSubviewToFront(self.disabledOverlayNode.view)
+        }
+        transition.updateFrame(view: barView, frame: barFrame)
+        transition.updateAlpha(layer: barView.layer, alpha: barAlpha)
+        // VoiceOver must not reach the bar below the screen or under the toolbar.
+        barView.accessibilityElementsHidden = self.tabBarHidden || params.toolbar != nil
+        transition.updateFrame(node: self.disabledOverlayNode, frame: barFrame)
+        // Nor does the overlay of a disabled bar cover the toolbar shown in the bar's place, or take its taps.
+        self.disabledOverlayNode.isHidden = params.toolbar != nil
+        
+        // Where the floating bar's toolbar is.
+        let toolbarHeight: CGFloat = 44.0
+        let toolbarFrame = CGRect(origin: CGPoint(x: sideInset, y: params.layout.size.height - panelsBottomInset - toolbarHeight), size: CGSize(width: params.layout.size.width - sideInset * 2.0, height: toolbarHeight))
+        self.updateToolbar(params: params, toolbarFrame: toolbarFrame, transition: transition)
+        
+        if params.toolbar != nil {
+            return max(barHeight, panelsBottomInset + toolbarHeight)
+        }
+        return barHeight
+    }
+    
+    /// OldGram: the custom bar and the overlay that disables it, above the tabs' content.
+    private func bringCustomBarToFront(_ customBar: TabBarControllerCustomBar) {
+        if customBar.view.superview === self.view {
+            self.view.bringSubviewToFront(customBar.view)
+        }
+        if self.disabledOverlayNode.supernode === self {
+            self.view.bringSubviewToFront(self.disabledOverlayNode.view)
+        }
+    }
+    
+    /// OldGram: moved out of `updateImpl` unchanged, for the design system's own bar to share. The edit toolbar
+    /// (`ViewController.toolbar`) at `toolbarFrame` while the current tab has one; it fades out when it goes.
+    private func updateToolbar(params: Params, toolbarFrame: CGRect, transition: ContainedViewLayoutTransition) {
         if let toolbarData = params.toolbar {
             let toolbar: ComponentView<Empty>
             var toolbarTransition = ComponentTransition(transition)
@@ -497,16 +634,16 @@ final class TabBarControllerNode: ASDisplayNode {
                 })
             }
         }
-        
-        if sidePlacement != nil {
-            // The content already keeps clear of the strip through the side safe inset; only the edit
-            // toolbar at the bottom needs an inset.
-            return params.toolbar != nil ? panelsBottomInset + toolbarHeight : nil
-        }
-        return params.layout.size.height - tabBarFrame.minY
     }
     
     func frameForControllerTab(at index: Int) -> CGRect? {
+        // OldGram: the design system's own bar's item while it is set.
+        if let customBar = self.customBar {
+            guard let itemFrame = customBar.frameForItem(at: index) else {
+                return nil
+            }
+            return self.view.convert(itemFrame, from: customBar.view)
+        }
         guard let tabBarView = self.tabBarView.view as? TabBarComponent.View else {
             return nil
         }
@@ -517,6 +654,13 @@ final class TabBarControllerNode: ASDisplayNode {
     }
     
     func isPointInsideContentArea(point: CGPoint) -> Bool {
+        // OldGram: above the design system's own bar while it is set.
+        if let customBar = self.customBar {
+            guard customBar.view.superview === self.view else {
+                return false
+            }
+            return point.y < customBar.view.frame.minY
+        }
         guard let tabBarView = self.tabBarView.view else {
             return false
         }

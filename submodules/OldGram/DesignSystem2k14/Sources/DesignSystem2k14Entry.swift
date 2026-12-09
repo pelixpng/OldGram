@@ -16,4 +16,9 @@ public final class DesignSystem2k14Entry: OldGramDesignSystemEntry {
         // The 2к14 screens are not written yet: the standard Telegram interface is shown.
         return nil
     }
+
+    public func makeRootTabs(context: AccountContext, chatListController: ViewController, settingsController: ViewController) -> OldGramRootTabs? {
+        // 2к14 keeps Telegram's tabs and bar for now.
+        return nil
+    }
 }

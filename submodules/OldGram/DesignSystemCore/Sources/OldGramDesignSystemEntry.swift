@@ -15,4 +15,11 @@ public protocol OldGramDesignSystemEntry: AnyObject {
     /// from notifications and links are all presented through it: route them to the system's own screens
     /// before returning a controller, or they will not be seen.
     func makeRootController(context: AccountContext) -> ContainableController?
+
+    /// The system's own root tabs, around Telegram's chat list and settings tab controllers, or nil for Telegram's tabs.
+    ///
+    /// The tabs go into Telegram's root (TelegramRootController), so everything presented through it keeps working.
+    /// They are asked for again for every account and every time the system is applied: return new controllers
+    /// (apart from the two given) and a new bar each time.
+    func makeRootTabs(context: AccountContext, chatListController: ViewController, settingsController: ViewController) -> OldGramRootTabs?
 }
