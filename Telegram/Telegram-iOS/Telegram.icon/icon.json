@@ -3,7 +3,7 @@
   "groups" : [
     {
       "blend-mode" : "normal",
-      "blur-material" : 1,
+      "blur-material" : null,
       "layers" : [
         {
           "blend-mode-specializations" : [
@@ -21,7 +21,7 @@
               "value" : "automatic"
             }
           ],
-          "glass" : true,
+          "glass" : false,
           "image-name" : "Plane.svg",
           "name" : "Plane",
           "position-specializations" : [
@@ -63,7 +63,7 @@
               }
             }
           ],
-          "glass" : true,
+          "glass" : false,
           "hidden-specializations" : [
             {
               "value" : false
@@ -103,10 +103,10 @@
         }
       ],
       "shadow" : {
-        "kind" : "layer-color",
+        "kind" : "none",
         "opacity" : 1
       },
-      "specular" : true,
+      "specular" : false,
       "translucency" : {
         "enabled" : false,
         "value" : 1

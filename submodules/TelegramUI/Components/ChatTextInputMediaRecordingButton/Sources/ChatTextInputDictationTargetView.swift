@@ -438,7 +438,8 @@ private final class ChatTextInputDictationHintView: UIView {
         self.isUserInteractionEnabled = false
         self.addSubview(self.glass)
         self.glass.mask = self.outlineMaskView
-        self.layer.addSublayer(self.rimLayer)
+        // OldGram: no liquid glass: no light rim along the hint's outline: it is a flat dark hint (the rim layer stays
+        // unattached, so its fades show nothing).
         self.addSubview(self.label)
     }
 

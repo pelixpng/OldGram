@@ -41,7 +41,8 @@ final class NewsRefreshDrop {
         self.glassView.frame = frame
         // A `.roundedRect` glass is its frames and its layer's `cornerRadius`, written here at once, so a recording's
         // capture reads the glass it will draw with no layout pass (which would lay out the drop's dirty ancestors too,
-        // at every vertex). The CoreList demo's `-glassRecordingProof -glassProofRoundedRect` plays such a drop.
+        // at every vertex). The CoreList demo's `-glassRecordingProof -glassProofRoundedRect` played such a drop.
+        // OldGram: that demo (`GlassRecordingProof.swift`) is removed in OldGram.
         self.glassView.update(size: size, cornerRadius: diameter * 0.5, isDark: theme.overallDarkAppearance, tintColor: .init(kind: .panel), isInteractive: false, isVisible: newsRefreshDropGlassIsOn(poseIsVisible: pose.isVisible, isRecording: isRecording), transition: .immediate)
 
         let icon = NewsRefreshMetrics.iconSize * pose.iconScale

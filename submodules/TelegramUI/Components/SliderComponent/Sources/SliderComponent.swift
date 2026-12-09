@@ -169,6 +169,12 @@ public final class SliderComponent: Component {
         return true
     }
     
+    // OldGram: no liquid glass: the native UISlider (its knob a Liquid Glass drop on iOS 26 and later) is never used;
+    // `useNative` is ignored and every slider is the classic one drawn by the app (`LegacySliderView`).
+    static var allowsNativeSlider: Bool {
+        return false
+    }
+    
     final class SliderView: UISlider {
         /// VoiceOver: a value worded by the host (UISlider would read its percentage, ignoring an assigned value).
         var customAccessibilityValue: String?
@@ -295,7 +301,7 @@ public final class SliderComponent: Component {
             
             let size = CGSize(width: availableSize.width, height: 44.0)
             
-            if #available(iOS 26.0, *), component.useNative {
+            if #available(iOS 26.0, *), component.useNative, SliderComponent.allowsNativeSlider {
                 if let sliderView = self.sliderView {
                     self.sliderView = nil
                     sliderView.removeFromSuperview()

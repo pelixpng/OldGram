@@ -489,7 +489,9 @@ extension ChatTextInputPanelDictation {
         }
         let glassContainer = panel.glassBackgroundContainer.contentView
         let island = panel.attachmentButtonBackground
-        guard panel.isAIEnabled, island.superview === glassContainer, island.alpha > 0.0 else {
+        // OldGram: no liquid glass: Enhance grows in where it is, never out of a drop of the island's glass
+        // (`movesByGlassDrops`).
+        guard ChatTextInputPanelDictation.movesByGlassDrops, panel.isAIEnabled, island.superview === glassContainer, island.alpha > 0.0 else {
             card.setEnhanceShown(true, animated: true)
             return
         }
@@ -525,7 +527,9 @@ extension ChatTextInputPanelDictation {
     /// two one surface (they share a glass container) until it pinches off, flies up a little past the second field's
     /// place and opens out into it. False where that cannot be done.
     private func riseLive(_ live: Live) -> Bool {
-        guard let panel = self.panel, let theme = panel.presentationInterfaceState?.theme, let overlay = live.card.superview, live.card.window != nil else {
+        // OldGram: no liquid glass: no drop of the field's glass (`movesByGlassDrops`): the caller reveals the card where
+        // it is.
+        guard ChatTextInputPanelDictation.movesByGlassDrops, let panel = self.panel, let theme = panel.presentationInterfaceState?.theme, let overlay = live.card.superview, live.card.window != nil else {
             return false
         }
         let glassContainer = panel.glassBackgroundContainer.contentView

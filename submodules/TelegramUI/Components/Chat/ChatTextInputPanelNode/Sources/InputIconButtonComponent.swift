@@ -55,9 +55,14 @@ final class InputIconButtonComponent: Component {
                 guard let self else {
                     return
                 }
-                if #available(iOS 26.0, *) {
+                // OldGram: no liquid glass: the classic press dim on every iOS version, as the panel's attachment button
+                // does (from iOS 26 this relied on the glass's own press effect, which is gone).
+                if highlighted {
+                    self.iconView.layer.removeAnimation(forKey: "opacity")
+                    self.iconView.alpha = 0.4
                 } else {
-                    self.iconView.alpha = highlighted ? 1.0 : 0.7
+                    self.iconView.alpha = 1.0
+                    self.iconView.layer.animateAlpha(from: 0.4, to: 1.0, duration: 0.2)
                 }
             }
         }
@@ -87,7 +92,9 @@ final class InputIconButtonComponent: Component {
             }
             
             transition.setFrame(view: self.backgroundView, frame: CGRect(origin: CGPoint(), size: size))
-            self.backgroundView.update(size: size, cornerRadius: size.height * 0.5, isDark: component.theme.overallDarkAppearance, tintColor: .init(kind: .panel), isInteractive: true, transition: transition)
+            // OldGram: no liquid glass: not interactive: the icon's own dim above is the press, not the whole capsule
+            // dimming over it as well (the flat press of interactive glass).
+            self.backgroundView.update(size: size, cornerRadius: size.height * 0.5, isDark: component.theme.overallDarkAppearance, tintColor: .init(kind: .panel), isInteractive: false, transition: transition)
             
             self.button.frame = CGRect(origin: CGPoint(), size: size)
             

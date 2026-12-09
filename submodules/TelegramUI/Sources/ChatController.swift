@@ -851,20 +851,9 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                     return
                 }
                 self.updateStatusBarPresentation(animated: false)
-
-                var preferredGlassType: ChatPresentationInterfaceState.GlassType = self.chatBackgroundNode.contentStats?.isSaturated == true ? .clear : .default
-                if !self.presentationData.theme.overallDarkAppearance {
-                    preferredGlassType = .default
-                }
-                if self.context.sharedContext.immediateExperimentalUISettings.forceClearGlass {
-                    preferredGlassType = .clear
-                }
-                if self.presentationInterfaceState.preferredGlassType != preferredGlassType {
-                    self.updateChatPresentationInterfaceState(transition: .immediate, interactive: false, { state in
-                        return state.updatedPreferredGlassType(preferredGlassType)
-                    })
-                    self.updateNavigationBarPresentation()
-                }
+                // OldGram: no liquid glass: the wallpaper's stats no longer pick the glass type. A chat always keeps the
+                // classic theme panel (`.default`, set at init and in `themeAndStringsUpdated`); a saturated dark
+                // wallpaper no longer switches it to clear glass.
             }
         }
 
@@ -7086,18 +7075,13 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
         self.navigationItem.backBarButtonItem = UIBarButtonItem(title: self.presentationData.strings.Common_Back, style: .plain, target: nil, action: nil)
         self.updateStatusBarPresentation()
         self.updateNavigationBarPresentation()
-        var preferredGlassType: ChatPresentationInterfaceState.GlassType = self.chatBackgroundNode.contentStats?.isSaturated == true ? .clear : .default
-        if !self.presentationData.theme.overallDarkAppearance {
-            preferredGlassType = .default
-        }
-        if self.context.sharedContext.immediateExperimentalUISettings.forceClearGlass {
-            preferredGlassType = .clear
-        }
         self.updateChatPresentationInterfaceState(animated: false, interactive: false, { state in
             var state = state
             state = state.updatedPresentationReady(self.didSetPresentationData)
             state = state.updatedTheme(self.presentationData.theme)
-            state = state.updatedPreferredGlassType(preferredGlassType)
+            // OldGram: no liquid glass: always the classic theme panel (`.default`); neither a saturated dark wallpaper
+            // nor the removed "Force clear glass" debug switch picks clear glass.
+            state = state.updatedPreferredGlassType(.default)
             state = state.updatedStrings(self.presentationData.strings)
             state = state.updatedDateTimeFormat(self.presentationData.dateTimeFormat)
             state = state.updatedChatWallpaper(self.presentationData.chatWallpaper)

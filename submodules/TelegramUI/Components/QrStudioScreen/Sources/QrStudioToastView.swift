@@ -327,10 +327,13 @@ final class QrStudioToastView: UIView {
     }
 
     private func apply(_ p: CGFloat) {
-        let size = QrStudioLens.size(p, width: self.glassWidth, height: self.contentSize.height)
-        let c = QrStudioLens.ramp(p, 0.2, 0.95)
+        // OldGram: no liquid glass: the classic toast: the panel, at its full size, and its content fade in and out
+        // together. It no longer grows out of a drop with a springy overshoot (`QrStudioLens.size`) while the content
+        // zooms and unblurs in, as the glass lens did. The timing (open, hold, close) is unchanged.
+        let alpha = max(0.0, min(1.0, p))
+        let size = CGSize(width: self.glassWidth, height: self.contentSize.height)
         let cornerRadius = min(size.height * 0.5, 24.0)
-        let glassFrame = CGRect(x: (self.contentSize.width - size.width) * 0.5, y: (self.contentSize.height - size.height) * 0.5, width: size.width, height: size.height)
+        let glassFrame = CGRect(x: (self.contentSize.width - size.width) * 0.5, y: 0.0, width: size.width, height: size.height)
 
         CATransaction.begin()
         CATransaction.setDisableActions(true)
@@ -338,23 +341,14 @@ final class QrStudioToastView: UIView {
         self.glass.frame = glassFrame
         self.glass.nativeBlurRadius = QrStudioGlass.blurRadius(self.tint)
         self.glass.update(size: size, cornerRadius: cornerRadius, isDark: !self.isLight, tintColor: self.tint, transition: .immediate)
+        self.glass.alpha = alpha
 
-        let scale = 1.0 + 0.85 * (1.0 - c)
-        self.contentView.transform = CGAffineTransform(scaleX: scale, y: scale)
-        self.contentView.alpha = QrStudioLens.ramp(p, 0.08, 0.5)
+        self.contentView.transform = .identity
+        self.contentView.alpha = alpha
+        self.contentView.layer.filters = nil
 
-        let radius = 5.0 * (1.0 - c)
-        if radius > 0.05, let filter = makeBlurFilter() {
-            filter.setValue(radius as NSNumber, forKey: "inputRadius")
-            self.contentView.layer.filters = [filter]
-        } else {
-            self.contentView.layer.filters = nil
-        }
-
-        let center = CGPoint(x: self.contentSize.width * 0.5, y: self.contentSize.height * 0.5)
-        let local = CGRect(x: center.x + (glassFrame.minX - center.x) / scale, y: center.y + (glassFrame.minY - center.y) / scale, width: glassFrame.width / scale, height: glassFrame.height / scale)
         self.contentMask.frame = CGRect(origin: CGPoint(), size: self.contentSize)
-        self.contentMask.path = UIBezierPath(roundedRect: local, cornerRadius: cornerRadius / scale).cgPath
+        self.contentMask.path = UIBezierPath(roundedRect: glassFrame, cornerRadius: cornerRadius).cgPath
 
         CATransaction.commit()
     }

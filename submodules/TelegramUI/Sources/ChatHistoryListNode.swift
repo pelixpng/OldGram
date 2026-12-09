@@ -3193,9 +3193,17 @@ public final class ChatHistoryListNodeImpl: ASDisplayNode, ChatHistoryNode, Chat
         }
     }
     
+    // OldGram: no liquid glass: no glass drop grows out of the input panel into a next-channel island; the classic overscroll control shows instead.
+    private static var growsOverscrollIsland: Bool { return false }
+
     /// Hands the island to the input panel at the pull's progress; false when the panel has no glass to grow it from.
     /// The progress, the haptic at full and the hold while the finger is down are the control's (above).
     private func updateOverscrollIsland(offset: CGFloat, inputPanelNode: ChatInputPanelNode) -> Bool {
+        // OldGram: no liquid glass: never hand the island to the panel, so maybeUpdateOverscrollAction falls through to
+        // the classic ChatOverscrollControl (same progress, haptics, hold and snapshot hand-over as bubble mode).
+        guard ChatHistoryListNodeImpl.growsOverscrollIsland else {
+            return false
+        }
         let expandDistance = max(-offset - 12.0, 0.0)
         let expandProgress: CGFloat = min(1.0, expandDistance / 94.0)
 

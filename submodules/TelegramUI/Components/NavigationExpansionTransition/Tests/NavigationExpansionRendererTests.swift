@@ -465,12 +465,11 @@ final class NavigationExpansionRendererTests: XCTestCase {
         XCTAssertEqual(card.width, expectedCard.width, accuracy: 0.5)
     }
 
-    // Below iOS 26, or with the fake-glass setting, the drops are the custom glass (they overlap instead of merging):
-    // the expansion runs the same way, its drops keyframed, and everything lent comes back.
-    func test_fakeGlass_runsAndReturnsEverything() {
-        let previous = GlassBackgroundView.useCustomGlassImpl
-        GlassBackgroundView.useCustomGlassImpl = true
-        defer { GlassBackgroundView.useCustomGlassImpl = previous }
+    // The drops are the custom glass (they overlap instead of merging): the expansion runs the same way, its drops
+    // keyframed, and everything lent comes back.
+    // OldGram: no liquid glass: the custom (classic) glass is used on every OS (`GlassBackgroundView.useCustomGlassImpl`
+    // is always true and its setter does nothing), so the test no longer sets it; it was `test_fakeGlass_...`.
+    func test_customGlass_runsAndReturnsEverything() {
         let (renderer, _, top, source, destination) = self.make()
         let timing = NavigationKeyframeTiming(origin: .explicit(CACurrentMediaTime()), duration: 0.5, factor: 1.0)
         let times = timing.sampleTimes.map { CGFloat($0 / 0.5) }

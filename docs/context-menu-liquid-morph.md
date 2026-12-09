@@ -139,11 +139,13 @@ A regression test failed without the retained assertion and passed with it. It c
 
 ## Telegram integration gallery
 
+(Removed in OldGram: `ContextMenuMorphDebugController` and its `--context-menu-morph-gallery` / `--context-menu-morph-checks` / `--context-menu-morph-overlap` launch arguments are deleted, as OldGram has no liquid morph. The text below describes the upstream gallery.)
+
 A simulator-only gallery exercises the production `ContextController` while signed out. Launch Telegram with `--context-menu-morph-gallery` to inspect six shapes manually. Add `--context-menu-morph-checks` to run 26 automatic presentation/dismissal checks, including a resized menu, removed source, top/bottom placement and dismissal during presentation. Each completion checks the source frame, hierarchy and visibility. No account actions or messages are performed.
 
 ## Rapid profile-menu reopening
 
-Profile source masks used to be saved/restored independently by each menu. A new regression (`--context-menu-morph-gallery --context-menu-morph-overlap`) reopens the same composite source 150 ms into its previous dismissal. Before the fix, the new menu acquired an already hidden mask, then the old completion restored it to visible beneath the new menu; the regression failed at that handoff. The newer menu could subsequently restore the saved hidden state, leaving the button background missing. Capturing a fresh return image during that overlap also captured a suppressed backdrop.
+Profile source masks used to be saved/restored independently by each menu. A new regression (`--context-menu-morph-gallery --context-menu-morph-overlap`, removed in OldGram) reopens the same composite source 150 ms into its previous dismissal. Before the fix, the new menu acquired an already hidden mask, then the old completion restored it to visible beneath the new menu; the regression failed at that handoff. The newer menu could subsequently restore the saved hidden state, leaving the button background missing. Capturing a fresh return image during that overlap also captured a suppressed backdrop.
 
 `ContextMenuSourceLease` now counts active claims per decoration and restores the original hidden state only after the last claim ends. Claims preserve originally hidden decorations and do not mutate alpha. The source's clean composite image remains available across overlapping menus, and More activation reuses it instead of capturing the suppressed source. The last owner discards the image so subsequent independent presentations capture current content. Unit coverage includes overlapping sources, reverse completion order, duplicate decorations, original hidden/alpha state, and snapshot lifetime.
 

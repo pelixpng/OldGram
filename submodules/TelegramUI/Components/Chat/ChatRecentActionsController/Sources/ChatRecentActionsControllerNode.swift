@@ -935,10 +935,8 @@ final class ChatRecentActionsControllerNode: ViewControllerTracingNode {
         self.updatePanelButtons(transition: .immediate)
     }
 
-    var backgroundContentIsSaturated: Bool {
-        return self.backgroundNode.contentStats?.isSaturated == true
-    }
-
+    // OldGram: no liquid glass: `backgroundContentIsSaturated` is removed; the controller no longer picks clear glass
+    // over a saturated wallpaper.
     func updatePreferredGlassType(_ preferredGlassType: ChatPresentationInterfaceState.GlassType, transition: ContainedViewLayoutTransition) {
         if self.preferredGlassType != preferredGlassType {
             self.preferredGlassType = preferredGlassType

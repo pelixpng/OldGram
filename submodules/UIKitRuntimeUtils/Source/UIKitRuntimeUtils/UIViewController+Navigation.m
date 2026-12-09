@@ -477,6 +477,13 @@ static void replacement_filterSetValueForKey(NSObject *self, SEL selector, id va
     original_filterSetValueForKey(self, selector, value, key);
 }
 
+// OldGram: no liquid glass: the app draws no native glass, so the swizzles below (glass blur radius and backdrop luma
+// clamp for UIGlassEffect) are not installed. They only tuned the app's own native glass and passed everything else
+// through, so nothing else depends on them; they are kept so upstream merges stay simple.
+static bool shouldRegisterEffectViewOverrides(void) {
+    return false;
+}
+
 static void registerEffectViewOverrides(void) {
     glassBackgroundFilterName = TGEncodeText(@"hmbttCbdlhspvoe", -1);
     inputBlurRadiusKey = TGEncodeText(@"joqvuCmvsSbejvt", -1);
@@ -691,7 +698,10 @@ static NSMutableDictionary<NSString *, TrustedWebRecord *> *trustedWebRecords() 
         [RuntimeUtils swizzleInstanceMethodOfClass:[NSBundle class] currentSelector:@selector(objectForInfoDictionaryKey:) newSelector:@selector(_65087dc8_objectForInfoDictionaryKey:)];
         
         if (@available(iOS 26.0, *)) {
-            registerEffectViewOverrides();
+            // OldGram: no liquid glass: see shouldRegisterEffectViewOverrides.
+            if (shouldRegisterEffectViewOverrides()) {
+                registerEffectViewOverrides();
+            }
         }
         /*#if DEBUG
         Class cls = NSClassFromString(@"WKBrowsingContextController");
@@ -837,25 +847,7 @@ static NSMutableDictionary<NSString *, TrustedWebRecord *> *trustedWebRecords() 
 #pragma clang diagnostic pop
 }
 
-/*static void dumpViews(UIView *view, NSString *indent) {
-    NSLog(@"%@%@", indent, [view debugDescription]);
-    NSString *nextIndent = [indent stringByAppendingString:@"-"];
-    
-    if ([view isKindOfClass:[UIVisualEffectView class]]) {
-        UIVisualEffectView *effectView = (UIVisualEffectView *)view;
-        if (@available(iOS 26.0, *)) {
-            if ([effectView.effect isKindOfClass:[UIGlassEffect class]]) {
-                UIGlassEffect *effect = (UIGlassEffect *)effectView.effect;
-                NSObject *glass = [effect valueForKey:@"glass"];
-                NSLog(@"glass %@", glass.debugDescription);
-            }
-        }
-    }
-    
-    for (UIView *subview in view.subviews) {
-        dumpViews(subview, nextIndent);
-    }
-}*/
+// OldGram: no liquid glass: removed a commented-out debug dump of UIGlassEffect views.
 
 - (UIWindow * _Nullable)internalGetKeyboard {
     UIWindowScene *foundScene = nil;

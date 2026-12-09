@@ -313,6 +313,18 @@ func navigationBarGlassMaterializeScale(size: CGSize) -> CGSize {
     return CGSize(width: axis(size.width), height: axis(size.height))
 }
 
+/// OldGram: no liquid glass: the capsules have no UIKit press (`_UIFlexInteraction`) to read or carry on, so the bar
+/// reads none: its press scale is 1 and it has no glow.
+var navigationBarReadsUIKitPress: Bool {
+    return false
+}
+
+/// OldGram: no liquid glass: the bar's capsules are not interactive: each button's own 0.6 highlight is the press, not
+/// the whole capsule dimming over it as well (`TouchEffect`'s flat dim).
+var navigationBarCapsulesAreInteractive: Bool {
+    return false
+}
+
 /// The scale UIKit is drawing a capsule's press at (1 at rest): the on-screen height of the glass effect view the
 /// capsule's content sits in, over the height the glass is laid out at (the effect view's superview; the capsule's own
 /// height at rest, the merge's shape while the glass is lent, so the merge's own scaling is not read as a press).
@@ -320,6 +332,10 @@ func navigationBarGlassMaterializeScale(size: CGSize) -> CGSize {
 /// 2026-10-14: every transform between the content and the capsule read 1 while the glass was 61 pt) or by a transform,
 /// so the content's own size says nothing about it. Read from the presentation layers when both are there.
 func navigationBarCapsulePressScale(_ container: GlassContextExtractableContainer) -> CGFloat {
+    // OldGram: no liquid glass: no press to read (`navigationBarReadsUIKitPress`).
+    guard navigationBarReadsUIKitPress else {
+        return 1.0
+    }
     var current: UIView? = container.contentView.superview
     while let view = current, view !== container, !(view is UIVisualEffectView) {
         current = view.superview
@@ -347,6 +363,10 @@ func navigationBarCapsulePressScale(_ container: GlassContextExtractableContaine
 /// UIKit's press glow on a capsule (1: full, 0: none): the opacity of the BigGlow layer `_UIFlexInteraction` puts in
 /// the capsule's glass while pressed, read from the presentation layers. Nil when there is none.
 func navigationBarCapsulePressGlow(_ container: GlassContextExtractableContainer) -> CGFloat? {
+    // OldGram: no liquid glass: no glow to read (`navigationBarReadsUIKitPress`).
+    guard navigationBarReadsUIKitPress else {
+        return nil
+    }
     func find(_ layer: CALayer) -> CALayer? {
         if let name = layer.name, name.hasSuffix(".BigGlow") {
             return layer
@@ -403,7 +423,10 @@ func navigationBarCapsulePress(_ container: GlassContextExtractableContainer) ->
 final class NavigationBarPressGlowView: UIView {
     /// `_UIFlexInteraction.BigGlow`'s matrix, the same in light and dark: a ~16% saturation boost plus 0.05 per channel.
     /// Whether Core Animation's `vibrantColorMatrix` filter can be made (it is private).
-    static let isAvailable: Bool = navigationBarVibrantColorMatrixFilter(NavigationBarPressGlowView.bigGlowMatrix) != nil
+    /// OldGram: no liquid glass: never available, so no press glow (a private colour-matrix glint) is ever drawn.
+    static var isAvailable: Bool {
+        return false
+    }
 
     static let bigGlowMatrix: [Float32] = [1.1575, -0.1431, -0.0144, 0.0, 0.05, -0.0425, 1.0570, -0.0145, 0.0, 0.05, -0.0426, -0.1430, 1.1856, 0.0, 0.05, 0.0, 0.0, 0.0, 1.0, 0.0]
     /// `_UIFlexInteraction.LittleGlow`'s matrices: brightness x1.667 in light, x4 in dark, with a saturation boost.

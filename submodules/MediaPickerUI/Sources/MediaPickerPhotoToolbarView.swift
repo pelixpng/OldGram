@@ -697,7 +697,9 @@ public final class MediaPickerPhotoToolbarComponent: Component {
             transition.setFrame(view: self.buttonsBackgroundView, frame: backgroundFrame)
             
             let minSide = min(backgroundFrame.width, backgroundFrame.height)
-            self.buttonsBackgroundView.update(size: backgroundFrame.size, cornerRadius: minSide * 0.5, isDark: true, tintColor: .init(kind: .panel), isInteractive: true, isVisible: !centerHidden, transition: transition)
+            // OldGram: no liquid glass: not interactive: each tab button dims itself on press (`animateAlpha`), so the
+            // panel's flat press dim would dim it twice.
+            self.buttonsBackgroundView.update(size: backgroundFrame.size, cornerRadius: minSide * 0.5, isDark: true, tintColor: .init(kind: .panel), isInteractive: false, isVisible: !centerHidden, transition: transition)
 
             if self.selectionView.superview == nil {
                 self.buttonsBackgroundView.contentView.insertSubview(self.selectionView, at: 0)

@@ -170,7 +170,9 @@ final class GlassButtonNode: ASDisplayNode {
         self.button.frame = self.bounds
 
         self.backgroundView.frame = self.bounds
-        self.backgroundView.update(size: size, cornerRadius: size.width / 2.0, isDark: true, tintColor: .init(kind: .panel), isInteractive: true, transition: .immediate)
+        // OldGram: no liquid glass: the classic scanner button, a frosted circle filled with white at 0.3 (the classic
+        // `generateEmptyButtonImage` fill over the blur) rather than a dark glass panel. The press is the panel's flat dim.
+        self.backgroundView.update(size: size, cornerRadius: size.width / 2.0, isDark: true, tintColor: .init(kind: .custom(style: .default, color: UIColor(white: 1.0, alpha: 0.3))), isInteractive: true, transition: .immediate)
     
         self.iconNode.frame = self.bounds
         

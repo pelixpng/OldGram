@@ -278,7 +278,13 @@ final class BlobNode: ASDisplayNode {
     }()
     
     private var backgroundView: GlassBackgroundView?
-    
+
+    /// OldGram: no liquid glass: the centre circle is the classic flat disc (`shapeLayer`, filled with the blob's color
+    /// and scaled with the level), never a glass disc (`backgroundView` stays nil, so nothing tints it either).
+    private static var hasGlassCircle: Bool {
+        return false
+    }
+
     private var transition: CGFloat = 0 {
         didSet {
             guard let currentPoints = currentPoints else { return }
@@ -342,8 +348,8 @@ final class BlobNode: ASDisplayNode {
         self.layer.addSublayer(self.shapeLayer)
         
         self.shapeLayer.transform = CATransform3DMakeScale(minScale, minScale, 1)
-        
-        if isCircle {
+
+        if isCircle && BlobNode.hasGlassCircle {
             let backgroundView = GlassBackgroundView()
             self.backgroundView = backgroundView
             self.shapeLayer.removeFromSuperlayer()

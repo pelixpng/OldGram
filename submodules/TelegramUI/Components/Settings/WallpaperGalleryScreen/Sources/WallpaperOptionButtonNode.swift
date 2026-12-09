@@ -36,42 +36,53 @@ private func generateColorsImage(diameter: CGFloat, colors: [UIColor]) -> UIImag
     })
 }
 
-/// The glass of the controls over a wallpaper preview, as QrStudioScreen's (`QrStudioGlass`): untinted glass, which
-/// before iOS 27 is the clear style with what shows through blurred.
+/// The background of the controls over a wallpaper preview.
+/// OldGram: no liquid glass: the classic frosted pills of the wallpaper preview (the classic `WallpaperOptionBackgroundNode`
+/// and `WallpaperLightButtonBackgroundNode` colours over the panel's blur) on every OS, instead of untinted or clear glass,
+/// which without glass drew nothing.
 public enum WallpaperControlsGlass {
-    /// The dimming the dark glass carries before iOS 27, so that white content stays readable over a light wallpaper
-    /// (what the stock dark `.clear` glass uses). iOS 27's glass takes no tint.
+    /// OldGram: the classic dark wallpaper button fill (0x333333 at 0.35 over the blur), on every OS: white content stays
+    /// readable over a light wallpaper.
     public static var dimColor: UIColor {
-        if #available(iOS 27.0, *) {
-            return .clear
-        } else {
-            return UIColor(white: 0.0, alpha: 0.28)
-        }
+        return UIColor(rgb: 0x333333, alpha: 0.35)
+    }
+
+    /// OldGram: the classic light wallpaper button fill (a light frosted veil), for dark content.
+    public static var lightColor: UIColor {
+        return UIColor(rgb: 0xf2f2f2, alpha: 0.75)
     }
 
     public static func tint(isDark: Bool) -> GlassBackgroundView.TintColor {
-        let color: UIColor = isDark ? WallpaperControlsGlass.dimColor : .clear
-        if #available(iOS 27.0, *) {
-            return GlassBackgroundView.TintColor(kind: .custom(style: .default, color: color))
-        } else {
-            return GlassBackgroundView.TintColor(kind: .custom(style: .clear, color: color))
-        }
+        // OldGram: no liquid glass: a flat classic fill in the regular style (never the clear style) on every OS.
+        let color: UIColor = isDark ? WallpaperControlsGlass.dimColor : WallpaperControlsGlass.lightColor
+        return GlassBackgroundView.TintColor(kind: .custom(style: .default, color: color))
     }
 
+    /// OldGram: no liquid glass: there is no clear glass, so menus and controls take the regular classic panel.
     public static var isClear: Bool {
-        if #available(iOS 27.0, *) {
-            return false
-        } else {
-            return true
-        }
+        return false
     }
 
+    /// OldGram: no liquid glass: the classic panel keeps its own frosted blur (no clear-glass blur radius).
     public static var blurRadius: CGFloat? {
-        return WallpaperControlsGlass.isClear ? 8.0 : nil
+        return nil
     }
 
     public static func foregroundColor(isDark: Bool) -> UIColor {
         return isDark ? UIColor(white: 0.96, alpha: 1.0) : UIColor(white: 0.1, alpha: 1.0)
+    }
+}
+
+/// OldGram: no liquid glass: the classic press of the wallpaper preview's buttons (`WallpaperNavigationButtonNode`,
+/// `WallpaperOptionButtonNode`): their pill, which holds their content, dims to 0.4 while pressed and fades back over
+/// 0.2 s. It follows the button's own tracking, so it shows wherever the touch lands, before iOS 26 too.
+private func wallpaperControlUpdateHighlight(_ node: ASDisplayNode, highlighted: Bool) {
+    if highlighted {
+        node.layer.removeAnimation(forKey: "opacity")
+        node.alpha = 0.4
+    } else {
+        node.alpha = 1.0
+        node.layer.animateAlpha(from: 0.4, to: 1.0, duration: 0.2)
     }
 }
 
@@ -124,9 +135,17 @@ public final class WallpaperOptionBackgroundNode: ASDisplayNode {
 
     private var validSize: CGSize?
 
-    public init(enableSaturation: Bool = false, isDark: Bool = true) {
+    /// OldGram: no liquid glass: whether a press shows the panel's flat press dim (interactive glass, `TouchEffect`), the
+    /// only press feedback of the controls that host it and do not dim themselves (the gallery toolbar's apply button and
+    /// the tappable page dots). A host that dims its own content on press (`WallpaperNavigationButtonNode` and
+    /// `WallpaperOptionButtonNode`, with the classic highlight), or that is not a control (the theme preview's title),
+    /// passes false, so a press dims exactly once.
+    private let isInteractive: Bool
+
+    public init(enableSaturation: Bool = false, isDark: Bool = true, isInteractive: Bool = true) {
         self.enableSaturation = enableSaturation
         self.isDark = isDark
+        self.isInteractive = isInteractive
 
         super.init()
 
@@ -146,7 +165,8 @@ public final class WallpaperOptionBackgroundNode: ASDisplayNode {
     public func updateLayout(size: CGSize, transition: ContainedViewLayoutTransition = .immediate) {
         self.validSize = size
         self.glassView.nativeBlurRadius = WallpaperControlsGlass.blurRadius
-        self.glassView.update(size: size, cornerRadius: size.height * 0.5, isDark: self.isDark, tintColor: WallpaperControlsGlass.tint(isDark: self.isDark), isInteractive: true, transition: ComponentTransition(transition))
+        // OldGram: no liquid glass: interactive only where the host asked for the panel's press dim (`isInteractive`).
+        self.glassView.update(size: size, cornerRadius: size.height * 0.5, isDark: self.isDark, tintColor: WallpaperControlsGlass.tint(isDark: self.isDark), isInteractive: self.isInteractive, transition: ComponentTransition(transition))
     }
 }
 
@@ -195,7 +215,10 @@ public final class WallpaperNavigationButtonNode: HighlightTrackingButtonNode {
         self.content = content
         self.dark = dark
         
-        self.backgroundNode = WallpaperOptionBackgroundNode(enableSaturation: self.enableSaturation, isDark: dark)
+        // OldGram: no liquid glass: the panel is not interactive: the button's classic highlight (below) is its one press
+        // dim. Before iOS 26 the panel's dim only showed for a touch that landed on interactive content (never on the
+        // day/night animation or the padding), so a press could show nothing.
+        self.backgroundNode = WallpaperOptionBackgroundNode(enableSaturation: self.enableSaturation, isDark: dark, isInteractive: false)
         
         self.iconNode = ASImageNode()
         self.iconNode.displaysAsynchronously = false
@@ -232,6 +255,13 @@ public final class WallpaperNavigationButtonNode: HighlightTrackingButtonNode {
         
         if let animationNode = self.animationNode {
             self.backgroundNode.contentView.addSubnode(animationNode)
+        }
+        
+        // OldGram: no liquid glass: the classic press: the pill (its content inside it) dims once, on every OS.
+        self.highligthedChanged = { [weak self] highlighted in
+            if let self {
+                wallpaperControlUpdateHighlight(self.backgroundNode, highlighted: highlighted)
+            }
         }
     }
     
@@ -350,7 +380,10 @@ public final class WallpaperOptionButtonNode: HighlightTrackingButtonNode {
         self._value = value
         self.title = title
         
-        self.backgroundNode = WallpaperOptionBackgroundNode()
+        // OldGram: no liquid glass: the panel is not interactive: the button's classic highlight (below) is its one press
+        // dim. Before iOS 26 the panel's dim only showed for a touch that landed on interactive content (never on the
+        // check circle or the padding), so a press could show nothing.
+        self.backgroundNode = WallpaperOptionBackgroundNode(isInteractive: false)
         
         self.checkNode = CheckNode(theme: CheckNodeTheme(backgroundColor: .white, strokeColor: .clear, borderColor: .white, overlayBorder: false, hasInset: false, hasShadow: false, borderWidth: 1.5))
         self.checkNode.isUserInteractionEnabled = false
@@ -385,6 +418,13 @@ public final class WallpaperOptionButtonNode: HighlightTrackingButtonNode {
         self.backgroundNode.contentView.addSubnode(self.checkNode)
         self.backgroundNode.contentView.addSubnode(self.textNode)
         self.backgroundNode.contentView.addSubnode(self.colorNode)
+        
+        // OldGram: no liquid glass: the classic press: the pill (its content inside it) dims once, on every OS.
+        self.highligthedChanged = { [weak self] highlighted in
+            if let self {
+                wallpaperControlUpdateHighlight(self.backgroundNode, highlighted: highlighted)
+            }
+        }
         
         self.isAccessibilityElement = true
         self.updateAccessibility()

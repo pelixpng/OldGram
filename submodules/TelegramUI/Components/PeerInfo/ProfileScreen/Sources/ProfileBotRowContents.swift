@@ -41,7 +41,8 @@ final class ProfileSwitchRowContent: ProfileInfoRowCustomContent {
 
     private let iconView = UIImageView()
     private let titleLabel = ProfileTintText()
-    private let switchView = UISwitch()
+    // OldGram: no liquid glass: the app's classic 51×31 switch, not UIKit's UISwitch (Liquid Glass on iOS 26 and later).
+    private let switchView = ClassicSwitchView()
     private let lockView = UIImageView()
     private var didLayOut = false
 
@@ -109,10 +110,12 @@ final class ProfileSwitchRowContent: ProfileInfoRowCustomContent {
         let switchSize = self.switchView.bounds.size
         self.switchView.frame = CGRect(x: width - switchSize.width - 15.0, y: floor((height - switchSize.height) / 2.0), width: switchSize.width, height: switchSize.height)
         // Today's lock: 16 pt into the switch, 8 pt down (`PeerInfoScreenSwitchItem.swift:213-214`).
+        // OldGram: no liquid glass: on the classic 51×31 switch's knob, 5 pt left and 1 pt down of the glass switch's
+        // place (as `ItemListSwitchItem` puts its lock before iOS 26).
         self.lockView.image = state.isLocked ? state.lockIcon : nil
         self.lockView.isHidden = !state.isLocked
         if state.isLocked, let lockIcon = state.lockIcon {
-            self.lockView.frame = CGRect(origin: CGPoint(x: self.switchView.frame.minX + 16.0 - UIScreenPixel, y: self.switchView.frame.minY + 8.0), size: lockIcon.size)
+            self.lockView.frame = CGRect(origin: CGPoint(x: self.switchView.frame.minX + 16.0 - UIScreenPixel - 5.0, y: self.switchView.frame.minY + 8.0 + 1.0), size: lockIcon.size)
         }
 
         self.iconView.image = state.icon

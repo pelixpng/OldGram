@@ -42,9 +42,8 @@ public final class TintedGlassHighlightLayer: SimpleLayer {
 
         super.init()
 
-        self.addSublayer(self.sheenClipLayer)
-        self.sheenClipLayer.addSublayer(self.sheenLayer)
-        self.addSublayer(self.rimLayer)
+        // OldGram: no liquid glass: no sheen and no rim over the tinted control (the layers stay unattached, so this layer
+        // draws nothing and its owners keep their API).
     }
 
     override public init(layer: Any) {

@@ -1035,7 +1035,10 @@ private final class AttachmentFileSearchNavigationContentNode: NavigationBarCont
         self.backgroundView.contentView.addSubview(self.searchBar.view)
         
         self.backgroundContainer.contentView.addSubview(self.close.background)
-        self.close.background.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.onCloseTapGesture(_:))))
+        // OldGram: no liquid glass: the tap goes on the panel's content view, as in the chat search field: the classic panel
+        // only takes a touch its content takes (before iOS 26 nothing else), and the icon is not interactive, so a tap on the
+        // panel itself never arrived and the close button did nothing.
+        self.close.background.contentView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.onCloseTapGesture(_:))))
         
         self.searchBar.cancel = { [weak self] in
             self?.searchBar.deactivate(clear: false)
@@ -1113,7 +1116,9 @@ private final class AttachmentFileSearchNavigationContentNode: NavigationBarCont
         self.backgroundContainer.update(size: size, isDark: self.theme.overallDarkAppearance, transition: transition)
         
         transition.setFrame(view: self.backgroundView, frame: backgroundFrame)
-        self.backgroundView.update(size: backgroundFrame.size, cornerRadius: backgroundFrame.height * 0.5, isDark: self.theme.overallDarkAppearance, tintColor: .init(kind: .panel), isInteractive: true, transition: transition)
+        // OldGram: no liquid glass: the search field's panel is not interactive: a classic search field does not dim,
+        // and its clear button dims itself on press (the panel's flat press dim would dim it twice).
+        self.backgroundView.update(size: backgroundFrame.size, cornerRadius: backgroundFrame.height * 0.5, isDark: self.theme.overallDarkAppearance, tintColor: .init(kind: .panel), isInteractive: false, transition: transition)
 
         if self.iconView.image == nil {
             self.iconView.image = UIImage(bundleImageName: "Navigation/Search")?.withRenderingMode(.alwaysTemplate)

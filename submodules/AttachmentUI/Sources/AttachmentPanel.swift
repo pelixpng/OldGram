@@ -1089,6 +1089,9 @@ final class AttachmentPanel: ASDisplayNode, ASScrollViewDelegate, ASGestureRecog
 
     private let panelStyle: Style
 
+    // OldGram: no liquid glass: the tab bar's capsule does not flow into the caption field; the field fades and slides in as in the classic panel.
+    private static var flowsTabBarIntoCaption: Bool { return false }
+
     private weak var controller: AttachmentController?
     private let context: AccountContext
     private let isScheduledMessages: Bool
@@ -2792,7 +2795,10 @@ final class AttachmentPanel: ASDisplayNode, ASScrollViewDelegate, ASGestureRecog
             }
             let backgroundOriginX: CGFloat = isSelecting ? panelSideInset : tabBarFrame.minX
 
-            backgroundView.update(size: panelSize, cornerRadius: cornerRadius, isDark: self.presentationData.theme.overallDarkAppearance, tintColor: .init(kind: .panel), isInteractive: true, transition: ComponentTransition(transition))
+            // OldGram: no liquid glass: the panel is not interactive: it is the background of the tab bar and of the caption
+            // field, not a control (the tabs and the field's buttons give their own feedback), so a touch between them does
+            // not dim it, as a classic panel does not.
+            backgroundView.update(size: panelSize, cornerRadius: cornerRadius, isDark: self.presentationData.theme.overallDarkAppearance, tintColor: .init(kind: .panel), isInteractive: false, transition: ComponentTransition(transition))
 
             let lensPanelSize = CGSize(width: tabBarFrame.width, height: glassPanelHeight)
             self.lensParams = (lensPanelSize, cornerRadius)
@@ -2897,7 +2903,8 @@ final class AttachmentPanel: ASDisplayNode, ASScrollViewDelegate, ASGestureRecog
                 self.loadTextNodeIfNeeded()
                 if let textInputPanelNode = self.textInputPanelNode {
                     textInputPanelNode.isUserInteractionEnabled = true
-                    if case .glass = self.panelStyle {
+                    // OldGram: the capsule-into-caption glass flow is off (flowsTabBarIntoCaption); the field fades and slides up (else branch).
+                    if case .glass = self.panelStyle, AttachmentPanel.flowsTabBarIntoCaption {
                         var textInputPanelHeight = visualTextPanelHeight
                         if textInputPanelNode.frame.height < 1.0 {
                             textInputPanelHeight = 40.0 + textInputPanelNode.inputPanelBottomSpacing
@@ -2935,7 +2942,8 @@ final class AttachmentPanel: ASDisplayNode, ASScrollViewDelegate, ASGestureRecog
             } else {
                 if let textInputPanelNode = self.textInputPanelNode {
                     textInputPanelNode.isUserInteractionEnabled = false
-                    if case .glass = self.panelStyle {
+                    // OldGram: the caption-into-capsule glass flow is off (flowsTabBarIntoCaption); the field fades and slides down (else branch).
+                    if case .glass = self.panelStyle, AttachmentPanel.flowsTabBarIntoCaption {
                         var textInputPanelHeight = visualTextPanelHeight
                         if textInputPanelNode.frame.height < 1.0 {
                             textInputPanelHeight = 40.0 + textInputPanelNode.inputPanelBottomSpacing

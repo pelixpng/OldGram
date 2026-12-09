@@ -106,8 +106,8 @@ public final class GlassBarButtonComponent: Component {
         private var component: GlassBarButtonComponent?
         private var inferredAccessibilityLabel: String?
         
-        /// The source for a context menu this button opens: its glass, which morphs into the menu, or the button itself
-        /// in the generic state.
+        /// The source for a context menu this button opens: its panel, or the button itself in the generic state.
+        /// OldGram: no liquid glass: the panel does not morph into the menu.
         public var menuSourceView: UIView {
             return self.glassBackgroundView ?? self
         }
@@ -130,17 +130,37 @@ public final class GlassBarButtonComponent: Component {
             self.containerView.addTarget(self, action: #selector(self.pressed), for: .touchUpInside)
             
             self.containerView.highligthedChanged = { [weak self] highlighted in
-                guard let self, let component = self.component, component.animateScale else {
+                guard let self, self.component != nil else {
                     return
                 }
-                if [.glass, .tintedGlass].contains(component.state) {
-                    return
+                // OldGram: no liquid glass: the classic press highlight in every state (the glass states had none, leaving
+                // it to the glass's interactive press, and the generic one grew its content by a spring): the button, its
+                // background and its content, dims while pressed and fades back on release. Whatever `animateScale` says
+                // (it only ever chose the generic state's spring): a button that set it off relied on the press of the
+                // glass it sat in (a navigation bar's capsule), which no longer has one, and the bar's own button does not
+                // see a touch this button's control takes, so this dim is the only press.
+                self.updateClassicHighlight(highlighted: highlighted)
+            }
+        }
+
+        /// OldGram: the classic press highlight (alpha 0.4 while pressed, as Telegram's highlight-tracking buttons). It dims
+        /// the backgrounds and the content where it is not inside the panel (which dims with it); the layout sets none of
+        /// their alphas.
+        private func updateClassicHighlight(highlighted: Bool) {
+            if highlighted {
+                var views: [UIView] = [self.genericBackgroundView, self.glassContainerView]
+                if self.containerView.superview === self {
+                    views.append(self.containerView)
                 }
-                
-                if highlighted {
-                    self.containerView.layer.animateSpring(from: CGFloat((self.containerView.layer.presentation()?.value(forKeyPath: "transform.scale.y") as? NSNumber)?.floatValue ?? 1.0) as NSNumber, to: 1.3636 as NSNumber, keyPath: "transform.scale", duration: 0.5, removeOnCompletion: false)
-                } else {
-                    self.containerView.layer.animateSpring(from: CGFloat((self.containerView.layer.presentation()?.value(forKeyPath: "transform.scale.y") as? NSNumber)?.floatValue ?? 1.3636) as NSNumber, to: 1.0 as NSNumber, keyPath: "transform.scale", duration: 0.6)
+                for view in views {
+                    view.layer.removeAnimation(forKey: "opacity")
+                    view.alpha = 0.4
+                }
+            } else {
+                let views: [UIView] = [self.genericBackgroundView, self.glassContainerView, self.containerView]
+                for view in views where view.alpha != 1.0 {
+                    view.alpha = 1.0
+                    view.layer.animateAlpha(from: 0.4, to: 1.0, duration: 0.2)
                 }
             }
         }
@@ -298,7 +318,7 @@ public final class GlassBarButtonComponent: Component {
                 } else {
                     glassBackgroundTransition = .immediate
                     glassBackgroundView = GlassBackgroundView()
-                    glassBackgroundView.morphsIntoContextMenu = true
+                    // OldGram: no liquid glass: the panel does not morph into a context menu it opens.
                     self.glassContainerView.addSubview(glassBackgroundView)
                     self.glassBackgroundView = glassBackgroundView
                     
@@ -306,7 +326,9 @@ public final class GlassBarButtonComponent: Component {
                     
                     transition.animateAlpha(view: glassBackgroundView, from: 0.0, to: 1.0)
                 }
-                glassBackgroundView.update(size: containerSize, cornerRadius: cornerRadius, isDark: component.isDark, tintColor: .init(kind: effectiveState == .tintedGlass ? .custom(style: .default, color: backgroundColor.withMultipliedAlpha(effectiveState == .tintedGlass ? 1.0 : 0.7)) : .panel), isInteractive: component.isEnabled, isVisible: component.isVisible, transition: glassBackgroundTransition)
+                // OldGram: no liquid glass: a classic panel (the tint's flat fill), not interactive: the press is the classic
+                // highlight (`updateClassicHighlight`).
+                glassBackgroundView.update(size: containerSize, cornerRadius: cornerRadius, isDark: component.isDark, tintColor: .init(kind: effectiveState == .tintedGlass ? .custom(style: .default, color: backgroundColor.withMultipliedAlpha(effectiveState == .tintedGlass ? 1.0 : 0.7)) : .panel), isInteractive: false, isVisible: component.isVisible, transition: glassBackgroundTransition)
                 glassBackgroundTransition.setFrame(view: glassBackgroundView, frame: bounds)
             } else if case .glass = component.state {
                 let glassBackgroundView: GlassBackgroundView
@@ -316,7 +338,7 @@ public final class GlassBarButtonComponent: Component {
                 } else {
                     glassBackgroundTransition = .immediate
                     glassBackgroundView = GlassBackgroundView()
-                    glassBackgroundView.morphsIntoContextMenu = true
+                    // OldGram: no liquid glass: the panel does not morph into a context menu it opens.
                     self.glassContainerView.addSubview(glassBackgroundView)
                     self.glassBackgroundView = glassBackgroundView
                     
@@ -324,7 +346,8 @@ public final class GlassBarButtonComponent: Component {
                     
                     transition.animateAlpha(view: glassBackgroundView, from: 0.0, to: 1.0)
                 }
-                glassBackgroundView.update(size: containerSize, cornerRadius: cornerRadius, isDark: component.isDark, tintColor: .init(kind: .panel), isInteractive: component.isEnabled, isVisible: component.isVisible, transition: glassBackgroundTransition)
+                // OldGram: no liquid glass: a classic panel, not interactive (see above).
+                glassBackgroundView.update(size: containerSize, cornerRadius: cornerRadius, isDark: component.isDark, tintColor: .init(kind: .panel), isInteractive: false, isVisible: component.isVisible, transition: glassBackgroundTransition)
                 glassBackgroundTransition.setFrame(view: glassBackgroundView, frame: bounds)
             } else if let glassBackgroundView = self.glassBackgroundView {
                 self.glassBackgroundView = nil
@@ -446,9 +469,10 @@ public final class BarComponentHostNode: ASDisplayNode {
     }
 }
 
+/// OldGram: no liquid glass: the classic frosted fill (NavigationBackgroundNode's blur under the tint's colour), without
+/// the glass rim and inner shading that were laid over it.
 private class SimpleGlassView: UIView {
     private let backgroundNode: NavigationBackgroundNode
-    private let foregroundView: UIImageView
     
     private struct Params: Equatable {
         let size: CGSize
@@ -467,13 +491,12 @@ private class SimpleGlassView: UIView {
     private var params: Params?
     
     public override init(frame: CGRect) {
-        self.backgroundNode = NavigationBackgroundNode(color: .black, enableBlur: true, customBlurRadius: 8.0)
-        self.foregroundView = UIImageView()
+        // OldGram: the classic blur radius (the glass used a light one, 8 pt).
+        self.backgroundNode = NavigationBackgroundNode(color: .black, enableBlur: true)
         
         super.init(frame: frame)
         
         self.addSubview(self.backgroundNode.view)
-        self.addSubview(self.foregroundView)
     }
         
     required public init?(coder: NSCoder) {
@@ -499,13 +522,8 @@ private class SimpleGlassView: UIView {
         self.backgroundNode.updateColor(color: colorValue, forceKeepBlur: colorValue.alpha != 1.0, transition: transition.containedViewLayoutTransition)
         self.backgroundNode.update(size: size, cornerRadius: cornerRadius, transition: transition.containedViewLayoutTransition)
         transition.setFrame(view: self.backgroundNode.view, frame: CGRect(origin: CGPoint(), size: size))
-                
-        transition.setFrame(view: self.foregroundView, frame: CGRect(origin: CGPoint(), size: size))
         
-        let params = Params(size: size, cornerRadius: cornerRadius, isDark: isDark, tintColor: tintColor)
-        if self.params != params {
-            self.params = params
-            self.foregroundView.image = GlassBackgroundView.generateForegroundImage(size: size, isDark: isDark, fillColor: .clear)
-        }
+        // OldGram: no liquid glass: no rim image (`generateForegroundImage`) over the fill.
+        self.params = Params(size: size, cornerRadius: cornerRadius, isDark: isDark, tintColor: tintColor)
     }
 }

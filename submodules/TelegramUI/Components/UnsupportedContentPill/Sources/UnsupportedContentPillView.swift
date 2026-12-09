@@ -25,6 +25,8 @@ public final class UnsupportedContentPillView: UIView {
 
     private let buttonNode: HighlightTrackingButton
     // The outlined style: the badge and the button are glass (images of it).
+    // OldGram: no liquid glass: they are classic flat plates (`StaticGlassBackgroundView` draws no glass), the badge in the
+    // accent and the button in white at 0.8.
     private var badgeGlassView: StaticGlassBackgroundView?
     private var buttonGlassView: StaticGlassBackgroundView?
 
@@ -220,6 +222,7 @@ public final class UnsupportedContentPillView: UIView {
         self.buttonNode.layer.cornerRadius = layout.buttonSize.height * 0.5
         if accentColors != nil {
             // Light glass under a black label, in a dark theme too.
+            // OldGram: no liquid glass: a flat light plate under the label.
             self.buttonNode.backgroundColor = .clear
             let buttonGlassView: StaticGlassBackgroundView
             if let current = self.buttonGlassView {

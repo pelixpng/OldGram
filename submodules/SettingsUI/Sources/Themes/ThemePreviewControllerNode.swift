@@ -106,7 +106,11 @@ final class ThemePreviewControllerNode: ASDisplayNode, ASScrollViewDelegate {
         
         self.pageControlBackgroundNode = WallpaperOptionBackgroundNode(isDark: true)
 
-        self.titleBackgroundNode = WallpaperOptionBackgroundNode(isDark: true)
+        // OldGram: no liquid glass: the title capsule is not a button, so its panel is not interactive (no press dim)
+        // and it takes no touches. The page dots' capsule above stays interactive: it is tapped, and its press dim is
+        // its only press feedback.
+        self.titleBackgroundNode = WallpaperOptionBackgroundNode(isDark: true, isInteractive: false)
+        self.titleBackgroundNode.isUserInteractionEnabled = false
         self.titleBackgroundNode.isAccessibilityElement = true
         self.titleBackgroundNode.accessibilityTraits = .header
         self.titleNode = ImmediateTextNode()
@@ -328,7 +332,10 @@ final class ThemePreviewControllerNode: ASDisplayNode, ASScrollViewDelegate {
         self.scrollNode.view.scrollsToTop = false
         self.pageControlNode.setPage(0.0)
         
-        self.pageControlBackgroundNode.view.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.pageControlTapped)))
+        // OldGram: no liquid glass: the tap goes on the panel's content view: the classic panel only takes a touch its content
+        // takes (before iOS 26 nothing else), and the dots are not interactive, so a tap on the panel itself never arrived
+        // there. The panel's press dim still shows (its recognizer is on the panel, above the content view).
+        self.pageControlBackgroundNode.contentView.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.pageControlTapped)))
     }
     
     /// A tap on the page dots goes to the other page (chat / chat list).

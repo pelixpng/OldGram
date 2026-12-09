@@ -5,12 +5,11 @@ import ComponentFlow
 import GlassBackgroundComponent
 
 enum QrStudioGlass {
+    /// OldGram: no liquid glass: the classic panel (the bar's translucent colour over the frosted blur, in the backdrop's
+    /// appearance) on every backdrop and OS. The clear tints (clear glass before iOS 27, clear-tinted regular glass from
+    /// it) showed only through the glass's own rim and refraction, so without glass they drew nothing.
     static func tint(_ backdrop: QrStudioBackdrop) -> GlassBackgroundView.TintColor {
-        if #available(iOS 27.0, *) {
-        } else {
-            return GlassBackgroundView.TintColor(kind: .custom(style: .clear, color: .clear))
-        }
-        return GlassBackgroundView.TintColor(kind: .custom(style: .default, color: .clear))
+        return GlassBackgroundView.TintColor(kind: .panel)
     }
 
     static func isClear(_ tint: GlassBackgroundView.TintColor) -> Bool {
@@ -57,7 +56,7 @@ final class QrStudioGlassButtonView: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
 
-        self.glass.morphsIntoContextMenu = true
+        // OldGram: no liquid glass: the panel does not morph into the menu it opens.
         self.addSubview(self.glass)
 
         self.iconView.contentMode = .center

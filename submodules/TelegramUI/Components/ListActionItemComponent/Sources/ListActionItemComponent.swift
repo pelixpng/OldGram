@@ -1036,7 +1036,8 @@ public final class ListActionItemComponent: Component {
                     }
                     
                     var switchSize = CGSize(width: 51.0, height: 31.0)
-                    if let switchView = switchNode.view as? UISwitch {
+                    // OldGram: no liquid glass: the switch nodes' view is the app's classic switch, not a UISwitch.
+                    if let switchView = switchNode.view as? ClassicSwitchView {
                         if switchNode.bounds.size.width.isZero {
                             switchView.sizeToFit()
                         }
@@ -1073,12 +1074,9 @@ public final class ListActionItemComponent: Component {
                         }
                         
                         if let image = lockView.image {
-                            let originX: CGFloat
-                            if #available(iOS 26.0, *) {
-                                originX = switchFrame.minX + 14.0 - UIScreenPixel
-                            } else {
-                                originX = switchFrame.minX + 8.0 + UIScreenPixel
-                            }
+                            // OldGram: no liquid glass: the lock on the classic 51×31 switch's knob on every iOS (it was
+                            // 14 pt in on iOS 26's glass switch).
+                            let originX = switchFrame.minX + 8.0 + UIScreenPixel
                             let lockFrame = CGRect(origin: CGPoint(x: originX, y: switchFrame.midY - image.size.height * 0.5), size: image.size)
                             lockTransition.setFrame(view: lockView, frame: lockFrame)
                         }
@@ -1142,7 +1140,8 @@ public final class ListActionItemComponent: Component {
                     }
                     
                     var switchSize = CGSize(width: 51.0, height: 31.0)
-                    if let switchView = switchNode.view as? UISwitch {
+                    // OldGram: no liquid glass: the switch nodes' view is the app's classic switch, not a UISwitch.
+                    if let switchView = switchNode.view as? ClassicSwitchView {
                         if switchNode.bounds.size.width.isZero {
                             switchView.sizeToFit()
                         }

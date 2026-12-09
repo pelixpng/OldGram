@@ -164,7 +164,8 @@ public final class NavigationBarComponent: Component {
         }
         /// Whether a glass container merges the shapes in it (native glass), read as each in-place merge starts.
         var glassMergesShapes: () -> Bool = {
-            return GlassBackgroundContainerView.mergesShapes
+            // OldGram: no liquid glass: pills never merge; a pill that comes or goes fades where it is.
+            return false
         }
         /// The in-place animator's clock (animation seconds since the bar was made), for its matched morphs' curves.
         var inPlaceTime: Double = 0.0
@@ -204,7 +205,9 @@ public final class NavigationBarComponent: Component {
         }
         /// Reduce Motion, read as each in-place change starts.
         public var inPlaceReduceMotion: () -> Bool = {
-            return UIAccessibility.isReduceMotionEnabled
+            // OldGram: no liquid glass: an in-place change always takes the plain path (a cross-fade on an unbouncy
+            // spring): no materializing scale or blur, no pulse, no matched morph between pills.
+            return true
         }
 
         /// While a navigation transition draws this bar's glass above both screens: the capsules are out of the
@@ -234,11 +237,15 @@ public final class NavigationBarComponent: Component {
                             }
                         }
                         self.lastPressSample = nil
+                        // OldGram: no liquid glass: nothing of a press is carried into a transition
+                        // (`navigationBarReadsUIKitPress`): every capsule is handed over at rest (1) with no glow (0),
+                        // whatever a reading or the bar's own press curve says. The classic press is the button's own dim.
+                        let carriesPress = navigationBarReadsUIKitPress
                         // The glow is UIKit's alone: the bar draws none with the press it continues.
-                        self.detachedLeftPressGlow = navigationBarCapsulePressGlow(self.leftButtonsBackgroundContainer, press: leftScale)
-                        self.detachedRightPressGlows = zip(self.rightPills, rightScales).map { navigationBarCapsulePressGlow($0.background, press: $1) }
-                        self.detachedLeftPressScale = leftScale * barLeftPress
-                        self.detachedRightPressScales = zip(rightScales, barRightPresses).map { $0 * $1 }
+                        self.detachedLeftPressGlow = carriesPress ? navigationBarCapsulePressGlow(self.leftButtonsBackgroundContainer, press: leftScale) : 0.0
+                        self.detachedRightPressGlows = zip(self.rightPills, rightScales).map { carriesPress ? navigationBarCapsulePressGlow($0.background, press: $1) : 0.0 }
+                        self.detachedLeftPressScale = carriesPress ? leftScale * barLeftPress : 1.0
+                        self.detachedRightPressScales = zip(rightScales, barRightPresses).map { carriesPress ? $0 * $1 : 1.0 }
                     } else {
                         self.detachedLeftPressScale = 1.0
                         self.detachedLeftPressGlow = 0.0
@@ -251,7 +258,7 @@ public final class NavigationBarComponent: Component {
         }
 
         /// The press UIKit was drawing on the left capsule when the platters were detached (1: none, or not detached), and
-        /// its glow (0: none).
+        /// its glow (0: none). OldGram: no liquid glass: always 1 and 0, as are the right pills' below.
         public private(set) var detachedLeftPressScale: CGFloat = 1.0
         public private(set) var detachedLeftPressGlow: CGFloat = 0.0
         /// The press UIKit was drawing on each right pill (index from the edge) when the platters were detached, and its
@@ -281,6 +288,11 @@ public final class NavigationBarComponent: Component {
 
         /// The press UIKit draws on `container`, or the sampler's last one while it is recent (see `rightButtonCapsule`).
         private func pressScale(of container: GlassContextExtractableContainer) -> CGFloat {
+            // OldGram: no liquid glass: no press to hand over (`navigationBarReadsUIKitPress`): an expansion from a capsule
+            // starts from it at rest, with no lift.
+            guard navigationBarReadsUIKitPress else {
+                return 1.0
+            }
             let live = navigationBarCapsulePressScale(container)
             if abs(live - 1.0) >= 0.0005 {
                 return live
@@ -326,6 +338,11 @@ public final class NavigationBarComponent: Component {
         }
 
         private func beginPressSampling() {
+            // OldGram: no liquid glass: there is no UIKit press to sample (`navigationBarReadsUIKitPress`), so a touch on a
+            // capsule starts no per-frame sampler.
+            guard navigationBarReadsUIKitPress else {
+                return
+            }
             self.pressSamplerDeadline = self.pressSamplerClock() + 1.5
             self.samplePress()
             if self.pressSamplerLink == nil {
@@ -393,7 +410,8 @@ public final class NavigationBarComponent: Component {
             let tint = navigationBarGlassTintColor(self.effectiveContentView?.leftCapsuleTint ?? .generic, theme: component.theme)
             self.isLeftCapsuleLent = true
             self.applyPlattersDetached()
-            return NavigationBarLentCapsule(frame: frame, pressScale: scale * barPress, tint: tint, isDark: component.theme.overallDarkAppearance, content: content)
+            // OldGram: no liquid glass: the lent capsule carries no press (`navigationBarReadsUIKitPress`): it is lent at rest.
+            return NavigationBarLentCapsule(frame: frame, pressScale: navigationBarReadsUIKitPress ? scale * barPress : 1.0, tint: tint, isDark: component.theme.overallDarkAppearance, content: content)
         }
 
         public func returnLeftCapsule() {
@@ -847,7 +865,8 @@ public final class NavigationBarComponent: Component {
                     self.addSubview(leftButtonsBackgroundContainer)
                     leftButtonsBackgroundContainer.contentView.addSubview(self.leftButtonsContainer)
                     if inPlaceLeft {
-                        leftButtonsBackgroundContainer.update(size: CGSize(width: max(44.0, leftButtonsEffectiveWidth), height: 44.0), cornerRadius: 22.0, isDark: component.theme.overallDarkAppearance, tintColor: leftCapsuleTintColor, isInteractive: true, isVisible: false, transition: .immediate)
+                        // OldGram: not interactive (`navigationBarCapsulesAreInteractive`): the button's own highlight is the press.
+                        leftButtonsBackgroundContainer.update(size: CGSize(width: max(44.0, leftButtonsEffectiveWidth), height: 44.0), cornerRadius: 22.0, isDark: component.theme.overallDarkAppearance, tintColor: leftCapsuleTintColor, isInteractive: navigationBarCapsulesAreInteractive, isVisible: false, transition: .immediate)
                     }
                 }
                 let leadingWidth = max(44.0, leftButtonsEffectiveWidth)
@@ -865,7 +884,8 @@ public final class NavigationBarComponent: Component {
                     self.retargetInPlace(inPlace, frame: leftButtonsContainerFrame, tintColor: leftCapsuleTintColor, isDark: component.theme.overallDarkAppearance, transition: transition)
                 } else {
                     leftButtonsBackgroundContainerTransition.setFrame(view: leftButtonsBackgroundContainer, frame: leftButtonsContainerFrame)
-                    leftButtonsBackgroundContainer.update(size: leftButtonsContainerFrame.size, cornerRadius: leftButtonsContainerFrame.height * 0.5, isDark: component.theme.overallDarkAppearance, tintColor: leftCapsuleTintColor, isInteractive: true, transition: leftButtonsBackgroundContainerTransition)
+                    // OldGram: not interactive (`navigationBarCapsulesAreInteractive`): the button's own highlight is the press.
+                    leftButtonsBackgroundContainer.update(size: leftButtonsContainerFrame.size, cornerRadius: leftButtonsContainerFrame.height * 0.5, isDark: component.theme.overallDarkAppearance, tintColor: leftCapsuleTintColor, isInteractive: navigationBarCapsulesAreInteractive, transition: leftButtonsBackgroundContainerTransition)
                     leftButtonsBackgroundContainerTransition.setFrame(view: self.leftButtonsContainer, frame: CGRect(origin: CGPoint(), size: leftButtonsContainerFrame.size))
                 }
                 // A menu from any of its buttons morphs the whole capsule, as UIKit's does with a section of several items.
@@ -978,7 +998,8 @@ public final class NavigationBarComponent: Component {
                     pill.background = background
                     self.addSubview(background)
                     background.contentView.addSubview(pill.itemsContainer)
-                    background.update(size: frame.size, cornerRadius: pillCornerRadius, isDark: isDark, tintColor: tintColor, isInteractive: true, isVisible: false, transition: .immediate)
+                    // OldGram: not interactive (`navigationBarCapsulesAreInteractive`): the button's own highlight is the press.
+                    background.update(size: frame.size, cornerRadius: pillCornerRadius, isDark: isDark, tintColor: tintColor, isInteractive: navigationBarCapsulesAreInteractive, isVisible: false, transition: .immediate)
                 }
                 // A pill that comes grows out of the nearest previous pill nearer the edge (UIKit's sections are
                 // contiguous, so that is every one).
@@ -998,7 +1019,8 @@ public final class NavigationBarComponent: Component {
                     self.retargetInPlace(inPlace, frame: frame, tintColor: tintColor, isDark: isDark, transition: transition)
                 } else {
                     backgroundTransition.setFrame(view: background, frame: frame)
-                    background.update(size: frame.size, cornerRadius: pillCornerRadius, isDark: isDark, tintColor: tintColor, isInteractive: true, transition: transition)
+                    // OldGram: not interactive (`navigationBarCapsulesAreInteractive`): the button's own highlight is the press.
+                    background.update(size: frame.size, cornerRadius: pillCornerRadius, isDark: isDark, tintColor: tintColor, isInteractive: navigationBarCapsulesAreInteractive, transition: transition)
                     backgroundTransition.setFrame(view: pill.itemsContainer, frame: CGRect(origin: CGPoint(), size: frame.size))
                 }
                 // A menu from any of its buttons morphs the whole pill, its other buttons with it, and closes back into it:
@@ -1057,7 +1079,8 @@ public final class NavigationBarComponent: Component {
                 // Taken away by a layout that does not animate in place: a merge it is in ends here.
                 self.finishInPlace(of: background)
                 let capsuleRadius = background.bounds.height * 0.5
-                background.update(size: background.bounds.size, cornerRadius: pill.appliedCornerRadius.map { min($0, capsuleRadius) } ?? capsuleRadius, isDark: isDark, tintColor: tintColor, isInteractive: true, isVisible: false, transition: transition)
+                // OldGram: not interactive (`navigationBarCapsulesAreInteractive`): the button's own highlight is the press.
+                background.update(size: background.bounds.size, cornerRadius: pill.appliedCornerRadius.map { min($0, capsuleRadius) } ?? capsuleRadius, isDark: isDark, tintColor: tintColor, isInteractive: navigationBarCapsulesAreInteractive, isVisible: false, transition: transition)
                 transition.attachAnimation(view: background, id: "remove", completion: { [weak background] _ in
                     background?.removeFromSuperview()
                 })
@@ -1114,10 +1137,12 @@ public final class NavigationBarComponent: Component {
                     backBackgroundContainer.contentView.addSubview(self.columnBackContainer)
                     backBackgroundContainer.alpha = 0.0
                     // Alpha does not hide native glass: a new circle materializes through `isVisible`, as the row's pills do.
-                    backBackgroundContainer.update(size: backFrame.size, cornerRadius: backFrame.height * 0.5, isDark: isDark, tintColor: genericTintColor, isInteractive: true, isVisible: false, transition: .immediate)
+                    // OldGram: not interactive (`navigationBarCapsulesAreInteractive`): the button's own highlight is the press.
+                    backBackgroundContainer.update(size: backFrame.size, cornerRadius: backFrame.height * 0.5, isDark: isDark, tintColor: genericTintColor, isInteractive: navigationBarCapsulesAreInteractive, isVisible: false, transition: .immediate)
                 }
                 backTransition.setFrame(view: backBackgroundContainer, frame: backFrame)
-                backBackgroundContainer.update(size: backFrame.size, cornerRadius: backFrame.height * 0.5, isDark: isDark, tintColor: genericTintColor, isInteractive: true, transition: transition)
+                // OldGram: not interactive (`navigationBarCapsulesAreInteractive`): the button's own highlight is the press.
+                backBackgroundContainer.update(size: backFrame.size, cornerRadius: backFrame.height * 0.5, isDark: isDark, tintColor: genericTintColor, isInteractive: navigationBarCapsulesAreInteractive, transition: transition)
                 backTransition.setFrame(view: self.columnBackContainer, frame: backFrame)
                 for (contentView, _) in contents {
                     backTransition.setFrame(view: contentView.columnBackContainer, frame: backFrame)
@@ -1125,7 +1150,8 @@ public final class NavigationBarComponent: Component {
                 transition.setAlpha(view: backBackgroundContainer, alpha: backAlpha)
             } else if let backBackgroundContainer = self.columnBackBackgroundContainer {
                 self.columnBackBackgroundContainer = nil
-                backBackgroundContainer.update(size: backBackgroundContainer.bounds.size, cornerRadius: backBackgroundContainer.bounds.height * 0.5, isDark: isDark, tintColor: genericTintColor, isInteractive: true, isVisible: false, transition: transition)
+                // OldGram: not interactive (`navigationBarCapsulesAreInteractive`): the button's own highlight is the press.
+                backBackgroundContainer.update(size: backBackgroundContainer.bounds.size, cornerRadius: backBackgroundContainer.bounds.height * 0.5, isDark: isDark, tintColor: genericTintColor, isInteractive: navigationBarCapsulesAreInteractive, isVisible: false, transition: transition)
                 transition.setAlpha(view: backBackgroundContainer, alpha: 0.0, completion: { [weak backBackgroundContainer] _ in
                     backBackgroundContainer?.removeFromSuperview()
                 })
@@ -1168,13 +1194,15 @@ public final class NavigationBarComponent: Component {
                     self.sideColumnView.addSubview(capsuleBackgroundContainer)
                     capsuleBackgroundContainer.contentView.addSubview(self.columnButtonsContainer)
                     capsuleBackgroundContainer.alpha = 0.0
-                    capsuleBackgroundContainer.update(size: capsuleFrame.size, cornerRadius: capsuleFrame.width * 0.5, isDark: isDark, tintColor: genericTintColor, isInteractive: true, isVisible: false, transition: .immediate)
+                    // OldGram: not interactive (`navigationBarCapsulesAreInteractive`): the button's own highlight is the press.
+                    capsuleBackgroundContainer.update(size: capsuleFrame.size, cornerRadius: capsuleFrame.width * 0.5, isDark: isDark, tintColor: genericTintColor, isInteractive: navigationBarCapsulesAreInteractive, isVisible: false, transition: .immediate)
                 }
                 capsuleTransition.setFrame(view: capsuleBackgroundContainer, frame: capsuleFrame)
                 // A last button with glass of its own (a forum's square avatar): the capsule's bottom follows its corners,
                 // the capsule being wider than the 44 pt button by as much on each side.
                 let bottomCornerRadius = self.effectiveContentView?.columnLastButtonGlassCornerRadius.flatMap { $0 + max(0.0, capsuleFrame.width - 44.0) * 0.5 }
-                capsuleBackgroundContainer.update(size: capsuleFrame.size, cornerRadius: capsuleFrame.width * 0.5, bottomCornerRadius: bottomCornerRadius, isDark: isDark, tintColor: genericTintColor, isInteractive: true, isVisible: !component.hidesSideColumnButtons, transition: transition)
+                // OldGram: not interactive (`navigationBarCapsulesAreInteractive`): the button's own highlight is the press.
+                capsuleBackgroundContainer.update(size: capsuleFrame.size, cornerRadius: capsuleFrame.width * 0.5, bottomCornerRadius: bottomCornerRadius, isDark: isDark, tintColor: genericTintColor, isInteractive: navigationBarCapsulesAreInteractive, isVisible: !component.hidesSideColumnButtons, transition: transition)
                 capsuleBackgroundContainer.morphsIntoContextMenu = self.effectiveContentView?.columnLayout?.cellFrames.count == 1
                 capsuleTransition.setFrame(view: self.columnButtonsContainer, frame: CGRect(origin: CGPoint(), size: capsuleFrame.size))
                 for (contentView, _) in contents {
@@ -1185,7 +1213,8 @@ public final class NavigationBarComponent: Component {
                 capsuleBackgroundContainer.isUserInteractionEnabled = !component.hidesSideColumnButtons
             } else if let capsuleBackgroundContainer = self.columnButtonsBackgroundContainer {
                 self.columnButtonsBackgroundContainer = nil
-                capsuleBackgroundContainer.update(size: capsuleBackgroundContainer.bounds.size, cornerRadius: capsuleBackgroundContainer.bounds.width * 0.5, isDark: isDark, tintColor: genericTintColor, isInteractive: true, isVisible: false, transition: transition)
+                // OldGram: not interactive (`navigationBarCapsulesAreInteractive`): the button's own highlight is the press.
+                capsuleBackgroundContainer.update(size: capsuleBackgroundContainer.bounds.size, cornerRadius: capsuleBackgroundContainer.bounds.width * 0.5, isDark: isDark, tintColor: genericTintColor, isInteractive: navigationBarCapsulesAreInteractive, isVisible: false, transition: transition)
                 transition.setAlpha(view: capsuleBackgroundContainer, alpha: 0.0, completion: { [weak capsuleBackgroundContainer] _ in
                     capsuleBackgroundContainer?.removeFromSuperview()
                 })
@@ -1216,10 +1245,12 @@ public final class NavigationBarComponent: Component {
                     self.sideColumnView.addSubview(trailingBackgroundContainer)
                     trailingBackgroundContainer.contentView.addSubview(self.columnTrailingContainer)
                     trailingBackgroundContainer.alpha = 0.0
-                    trailingBackgroundContainer.update(size: trailingFrame.size, cornerRadius: trailingFrame.height * 0.5, isDark: isDark, tintColor: navigationBarGlassTintColor(trailingTint, theme: component.theme), isInteractive: true, isVisible: false, transition: .immediate)
+                    // OldGram: not interactive (`navigationBarCapsulesAreInteractive`): the button's own highlight is the press.
+                    trailingBackgroundContainer.update(size: trailingFrame.size, cornerRadius: trailingFrame.height * 0.5, isDark: isDark, tintColor: navigationBarGlassTintColor(trailingTint, theme: component.theme), isInteractive: navigationBarCapsulesAreInteractive, isVisible: false, transition: .immediate)
                 }
                 trailingTransition.setFrame(view: trailingBackgroundContainer, frame: trailingFrame)
-                trailingBackgroundContainer.update(size: trailingFrame.size, cornerRadius: trailingFrame.height * 0.5, isDark: isDark, tintColor: navigationBarGlassTintColor(trailingTint, theme: component.theme), isInteractive: true, isVisible: !component.hidesSideColumnButtons, transition: transition)
+                // OldGram: not interactive (`navigationBarCapsulesAreInteractive`): the button's own highlight is the press.
+                trailingBackgroundContainer.update(size: trailingFrame.size, cornerRadius: trailingFrame.height * 0.5, isDark: isDark, tintColor: navigationBarGlassTintColor(trailingTint, theme: component.theme), isInteractive: navigationBarCapsulesAreInteractive, isVisible: !component.hidesSideColumnButtons, transition: transition)
                 trailingBackgroundContainer.morphsIntoContextMenu = true
                 trailingTransition.setFrame(view: self.columnTrailingContainer, frame: CGRect(origin: CGPoint(), size: trailingFrame.size))
                 for (contentView, _) in contents {
@@ -1229,7 +1260,8 @@ public final class NavigationBarComponent: Component {
                 trailingBackgroundContainer.isUserInteractionEnabled = !component.hidesSideColumnButtons
             } else if let trailingBackgroundContainer = self.columnTrailingBackgroundContainer {
                 self.columnTrailingBackgroundContainer = nil
-                trailingBackgroundContainer.update(size: trailingBackgroundContainer.bounds.size, cornerRadius: trailingBackgroundContainer.bounds.height * 0.5, isDark: isDark, tintColor: trailingBackgroundContainer.glassTintColor ?? genericTintColor, isInteractive: true, isVisible: false, transition: transition)
+                // OldGram: not interactive (`navigationBarCapsulesAreInteractive`): the button's own highlight is the press.
+                trailingBackgroundContainer.update(size: trailingBackgroundContainer.bounds.size, cornerRadius: trailingBackgroundContainer.bounds.height * 0.5, isDark: isDark, tintColor: trailingBackgroundContainer.glassTintColor ?? genericTintColor, isInteractive: navigationBarCapsulesAreInteractive, isVisible: false, transition: transition)
                 transition.setAlpha(view: trailingBackgroundContainer, alpha: 0.0, completion: { [weak trailingBackgroundContainer] _ in
                     trailingBackgroundContainer?.removeFromSuperview()
                 })

@@ -90,6 +90,17 @@ OldGram — неофициальный клиент Telegram для iOS. Он о
   в папку», пункта «Папки с чатами» в настройках и поиске, меню по долгому нажатию на «Чаты», подсказок
   создать папку. Ссылки `t.me/addlist` ничего не открывают. Папки, созданные в официальном приложении,
   остаются на сервере нетронутыми, OldGram их просто не показывает.
+- **Без «жидкого стекла» (Liquid Glass).** Панели, кнопки, меню, вкладки и плашки нарисованы классически:
+  размытый фон с заливкой цвета темы и тонкой линией по краю, а нажатый элемент просто темнеет. Нет
+  преломления, бликов, «капель», подпрыгивания при нажатии, «линзы» во вкладках, монохромных иконок,
+  стеклянного пузыря при записи голосового. Кнопки не перетекают в меню и листы: контекстные меню появляются
+  как раньше, лист вложений выезжает снизу, экраны сменяются обычным сдвигом. Переключатели, ползунки
+  и сегменты свои, в виде iOS 13–18. Иконка приложения и приложение для Apple Watch тоже без стекла.
+  Стеклянными остаются части интерфейса, которые рисует сама iOS: клавиатура, «Поделиться», системные алерты,
+  меню выделения текста, выбор даты, просмотр файлов, системные окна выбора фото, оплаты и почты. С SDK iOS 27
+  их стекло не выключить: ключ `UIDesignRequiresCompatibility` он игнорирует. К иконке на iOS 26+ система
+  всё равно применяет свои режимы (тёмный, тонированный, прозрачный). Расположение элементов осталось
+  от нового Telegram.
 - **Две дизайн-системы, 2к17 и 2к14.** После первого входа на устройстве OldGram спрашивает, какую из них
   использовать; выбор запоминается для всех аккаунтов. У систем нет общих компонентов, у каждой свой модуль.
   Пока обе показывают обычный интерфейс Telegram. Как устроены их модули и какие у них правила —
@@ -197,6 +208,43 @@ GPL требует отмечать изменённые файлы. Каждо�
     `DesignSystem2k17` и `DesignSystem2k14`;
   - `submodules/TelegramUI` (`BUILD`, `AppDelegate.swift`, `OldGramDesignSystems.swift`): пока система
     не выбрана, после входа поверх интерфейса открывается экран выбора; выбранная система получает главный экран.
+
+2026-12-09:
+- Жидкое стекло (Liquid Glass):
+  - `GlassBackgroundComponent`: системное стекло (`UIGlassEffect`) не используется, `GlassBackgroundView` —
+    классическая панель (размытие, заливка цвета темы, линия по краю); нажатие — затемнение без «подъёма»,
+    без бликов и теней стекла, без слияния и перетекания форм;
+  - навигация и меню (`NavigationBarComponent`, `NavigationBarNode`, `NavigationExpansionTransition`, `LensTransition`,
+    `LiquidLens`, `HorizontalTabsComponent`, `TabBarComponent`, `submodules/ContextUI`, `ContextControllerImpl`,
+    `submodules/ReactionSelectionNode`, `submodules/Display` (`ContextContentSourceNode.swift`, `NavigationExpansion.swift`),
+    `submodules/TelegramUI/Sources/AppDelegate.swift`, `ShareExtensionContext`): стеклянные переходы панели навигации
+    и раскрытия экранов не подключаются, контекстное меню не перетекает из кнопки, нет «линзы» во вкладках,
+    у реакций классический фон; удалён отладочный экран `ContextMenuMorphDebugController`;
+  - чат и эффекты (`LiquidGlassShapes`, `submodules/TelegramCallsUI`, `ChatTextInputMediaRecordingButton`,
+    `submodules/AudioBlob`, `ChatTextInputPanelNode`, `ChatInputDictation`, `submodules/TelegramUI/Sources`
+    (`ChatController.swift`, `ChatHistoryListNode.swift`, `ChatHistoryNavigationButtonNode.swift`),
+    `ChatRecentActionsController`, `SpeechToTextSettingsScreen`): нет стеклянных волн, пузыря записи, капель
+    диктовки и «капли» перехода к следующему каналу, чат всегда с панелями темы;
+  - компоненты и экраны (`GlassControls`, `GlassBarButtonComponent`, `ButtonComponent`, `submodules/SolidRoundedButtonNode`,
+    `StaticGlassBackground`, `ChatMessageDateAndStatusNode`, `UnsupportedContentPill`, `ProfileScreen`, `QrStudioScreen`,
+    `WallpaperGalleryScreen`, `submodules/SettingsUI`, `submodules/QrCodeUI`, `CameraScreen`, `MediaEditorScreen`,
+    `ChatMediaEditorScreen`, `Wallet`, `News`, `submodules/AttachmentUI`, `submodules/BrowserUI`,
+    `submodules/BotPaymentsUI` и другие экраны со стеклянными кнопками): классические подложки и одно затемнение
+    при нажатии, без бликов, линз и подпрыгивания; лист вложений выезжает снизу, кнопки камеры не перелетают
+    в редактор; удалено демо `GlassRecordingProof`;
+  - системные элементы (`submodules/Display` (`ClassicSwitchView.swift` — новый, `SwitchNode.swift`),
+    `submodules/SwitchNode`, `submodules/LegacyComponents` (`TGIconSwitchView`), `SwitchComponent`, `SliderComponent`,
+    `SegmentControlComponent`, `AgentComposerEffortSlider.swift`, `CompanionSettingsScreen` и места, где
+    переключатель был `UISwitch`): свои переключатель, ползунок и сегменты вместо стеклянных системных;
+  - платформа (`submodules/Display/Source/UIKitUtils.swift`, `submodules/UIKitRuntimeUtils`, `TelegramUIPreferences`,
+    `DebugSettingsUI`, `SharedAccountContext.swift`): нет монохромных иконок и настроек стекла под стекло,
+    отладочные пункты «Fake glass» и «Force clear glass» убраны;
+  - `Telegram/Telegram-iOS/Telegram.icon/icon.json` (JSON, без комментариев): у слоёв иконки выключены стекло,
+    блик, размытие и цветная тень;
+  - `Telegram/WatchApp`: `.glassEffect` заменён плоским фоном. Это снимок исходников tgwatch: те же правки нужно
+    внести в tgwatch, иначе следующая синхронизация их вернёт;
+  - тесты этих модулей обновлены под классический вид, документация в `docs/` и `prototypes/` — под удалённый
+    отладочный экран.
 
 ## Обновление из Telegram-iOS
 

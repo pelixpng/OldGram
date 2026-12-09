@@ -1546,7 +1546,8 @@ final class WallpaperGalleryItemNode: GalleryItemNode {
         
         // The same glass as the option and apply buttons (`WallpaperControlsGlass`).
         let controlsForegroundColor = WallpaperControlsGlass.foregroundColor(isDark: self.controlsGlassIsDark)
-        let controlsBackground: GlassControlGroupComponent.Background = .color(self.controlsGlassIsDark ? WallpaperControlsGlass.dimColor : .clear)
+        // OldGram: no liquid glass: the light controls take the classic light frosted fill; a clear colour now draws nothing.
+        let controlsBackground: GlassControlGroupComponent.Background = .color(self.controlsGlassIsDark ? WallpaperControlsGlass.dimColor : WallpaperControlsGlass.lightColor)
         let leftControlItems: [GlassControlGroupComponent.Item] = [
             GlassControlGroupComponent.Item(
                 id: AnyHashable("close"),

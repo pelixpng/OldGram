@@ -590,20 +590,31 @@ public final class ButtonComponent: Component {
 
             self.button.highligthedChanged = { [weak self] highlighted in
                 if let self, let component = self.component, component.isEnabled {
+                    // OldGram: no liquid glass: every style has the classic press highlight of `.legacy` (the glass styles
+                    // had the glass's press, a lift and a stretch toward the finger): the background, with its content,
+                    // dims while pressed.
+                    let highlightView: UIView
                     switch component.background.style {
-                    case .legacy:
-                        if highlighted {
-                            self.containerView.layer.removeAnimation(forKey: "opacity")
-                            self.containerView.alpha = 0.7
-                        } else {
-                            self.containerView.alpha = 1.0
-                            self.containerView.layer.animateAlpha(from: 0.7, to: 1.0, duration: 0.2)
-                        }
-                    default:
-                        break
+                    case .legacy, .glass:
+                        highlightView = self.containerView
+                    case .actualGlass:
+                        highlightView = self.glassContainerView ?? self.containerView
+                    }
+                    if highlighted {
+                        highlightView.layer.removeAnimation(forKey: "opacity")
+                        highlightView.alpha = 0.7
+                    } else {
+                        highlightView.alpha = 1.0
+                        highlightView.layer.animateAlpha(from: 0.7, to: 1.0, duration: 0.2)
                     }
                 }
             }
+        }
+        
+        /// OldGram: no liquid glass: the `.glass` style draws no glass of its own (the drop shadow, the press lift and
+        /// stretch, the rim chrome): it is the classic flat fill of `.legacy`, in the same capsule shape.
+        private static var drawsGlassChrome: Bool {
+            return false
         }
 
         required init(coder: NSCoder) {
@@ -823,7 +834,9 @@ public final class ButtonComponent: Component {
                 } else {
                     tintColor = .init(kind: .panel, innerColor: component.background.color, innerInset: 0.0)
                 }
-                glassContainerView.update(size: size, cornerRadius: cornerRadius, isDark: component.background.color.brightness < 0.2, tintColor: tintColor, isInteractive: true, transition: transition)
+                // OldGram: no liquid glass: the classic panel (a clear colour) or the colour's flat fill, not interactive: the
+                // press is the classic highlight above.
+                glassContainerView.update(size: size, cornerRadius: cornerRadius, isDark: component.background.color.brightness < 0.2, tintColor: tintColor, isInteractive: false, transition: transition)
                 contentContainerView = glassContainerView.contentView
                                 
                 transition.setFrame(view: glassContainerView, frame: CGRect(origin: .zero, size: size))
@@ -842,7 +855,8 @@ public final class ButtonComponent: Component {
             
             self.updateGradientBackground(component: component, contentContainerView: contentContainerView, size: size, cornerRadius: cornerRadius, transition: transition)
 
-            if component.background.style == .glass, component.background.color.alpha > 1.0 - .ulpOfOne {
+            // OldGram: no liquid glass: no glass shadow or press stretch (`drawsGlassChrome`).
+            if ButtonComponent.View.drawsGlassChrome, component.background.style == .glass, component.background.color.alpha > 1.0 - .ulpOfOne {
                 self.updateGlassEffect(component: component, size: size, cornerRadius: cornerRadius, transition: transition)
             } else {
                 self.removeGlassEffect(transition: transition)
@@ -936,7 +950,8 @@ public final class ButtonComponent: Component {
                 })
             }
             
-            if component.background.style == .glass, component.background.color.alpha > 0.9 {
+            // OldGram: no liquid glass: no rim chrome over the fill (`drawsGlassChrome`).
+            if ButtonComponent.View.drawsGlassChrome, component.background.style == .glass, component.background.color.alpha > 0.9 {
                 let chromeView: UIImageView
                 var chromeTransition = transition
                 if let current = self.chromeView {

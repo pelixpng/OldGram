@@ -1,5 +1,7 @@
 import Foundation
 import UIKit
+// OldGram: no liquid glass: Display for the app's classic switch (`ClassicSwitchView`).
+import Display
 import CoreList
 import ProfileModel
 
@@ -323,7 +325,9 @@ final class ProfilePageScroller: UIView {
         let host = self.engine.contentHost
         var view = host.hitTest(point, with: nil)
         while let current = view, current !== host {
-            if current is UISwitch || current is UISlider {
+            // OldGram: no liquid glass: the app's switches are the classic switch (`ClassicSwitchView`, a `UIControl` that
+            // follows its touches itself, so `isTracking` stays false), not a UISwitch.
+            if current is UISwitch || current is ClassicSwitchView || current is UISlider {
                 return true
             }
             view = current.superview

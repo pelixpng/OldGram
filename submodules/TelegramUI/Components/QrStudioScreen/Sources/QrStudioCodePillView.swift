@@ -259,7 +259,7 @@ final class QrStudioCodePillView: UIView {
     override init(frame: CGRect) {
         super.init(frame: frame)
 
-        self.glass.morphsIntoContextMenu = true
+        // OldGram: no liquid glass: the panel does not morph into the menu it opens.
         self.addSubview(self.glass)
 
         self.glass.contentView.addSubview(self.glyphLabel)

@@ -10,7 +10,8 @@ import TelegramCore
 /// The effort slider at the bottom of the agent composer's menu (Figma "Menu Slider · Effort"): a separator
 /// line, "Effort" with the chosen step's title, and a 30 pt track of five steps filled up to its knob.
 ///
-/// The knob is the system slider's, a liquid glass drop while it is dragged. The fill shows the effort: its colors warm
+/// The knob is a round white knob drawn by the app (OldGram: no liquid glass; it was the system slider's, a liquid glass
+/// drop while dragged). The fill shows the effort: its colors warm
 /// from the Figma blue at Low to violet and pink at Max, and above Low particles stream through it towards the knob,
 /// faster and denser with every step. Max adds the agent's light: a flowing aurora in the fill, a glow under the track,
 /// light spiralling into the knob as into a black hole, and a physical push when the knob gets there.
@@ -255,33 +256,112 @@ private final class AccretionDisk {
     }
 }
 
-/// The system slider (iOS 26 and later): its knob turns into a liquid glass drop while it is dragged. Its own track is
-/// clear; the fill under it is drawn by the node.
-private final class EffortSystemSlider: UISlider {
-    /// The finger lifted. On iOS 26 the slider keeps tracking for about 0.4 s after that, while the glass drop settles
-    /// back into the knob, and sends its touch-up events only then: a knob moved to its step from there first lands
-    /// where the finger let go and then slides over.
-    var fingerLifted: (() -> Void)?
-    var fingerDown: (() -> Void)?
+/// OldGram: no liquid glass: the slider's knob, drawn by the app: the classic round white knob with a soft shadow, 3 pt
+/// inside the 30 pt track (the fill drawn by the node rings it). It replaces a UISlider, whose knob is a liquid glass drop
+/// on iOS 26 and later. As UISlider's, the knob moves only by a drag that starts on it, sending `.valueChanged` as it
+/// moves and the touch-up events when the finger lifts; a tap elsewhere on the track is the node's. Setting `value`
+/// sends nothing. For VoiceOver it is an adjustable element that steps through the node.
+private final class EffortSlider: UIControl {
+    private static let knobSize: CGFloat = 24.0
 
-    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        self.fingerDown?()
-        super.touchesBegan(touches, with: event)
+    var minimumValue: Float = 0.0
+    var maximumValue: Float = 1.0
+    var value: Float = 0.0 {
+        didSet {
+            self.updateKnob()
+        }
+    }
+    /// VoiceOver's increment (1) or decrement (-1).
+    var accessibilityStep: ((Int) -> Void)?
+
+    private let knobView = UIView()
+    private var trackingOffset: CGFloat = 0.0
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+
+        self.knobView.isUserInteractionEnabled = false
+        self.knobView.backgroundColor = .white
+        self.knobView.layer.cornerRadius = EffortSlider.knobSize * 0.5
+        self.knobView.layer.shadowColor = UIColor.black.cgColor
+        self.knobView.layer.shadowOpacity = 0.18
+        self.knobView.layer.shadowRadius = 3.0
+        self.knobView.layer.shadowOffset = CGSize(width: 0.0, height: 2.0)
+        self.knobView.layer.shadowPath = UIBezierPath(ovalIn: CGRect(origin: CGPoint(), size: CGSize(width: EffortSlider.knobSize, height: EffortSlider.knobSize))).cgPath
+        self.addSubview(self.knobView)
+
+        self.isAccessibilityElement = true
+        self.accessibilityTraits = .adjustable
     }
 
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
-        self.fingerLifted?()
-        super.touchesEnded(touches, with: event)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
     }
 
-    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
-        self.fingerLifted?()
-        super.touchesCancelled(touches, with: event)
+    func trackRect(forBounds bounds: CGRect) -> CGRect {
+        return CGRect(x: bounds.minX, y: bounds.midY - 2.0, width: bounds.width, height: 4.0)
     }
 
-    override func trackRect(forBounds bounds: CGRect) -> CGRect {
-        let rect = super.trackRect(forBounds: bounds)
-        return CGRect(x: bounds.minX, y: rect.minY, width: bounds.width, height: rect.height)
+    func thumbRect(forBounds bounds: CGRect, trackRect rect: CGRect, value: Float) -> CGRect {
+        let range = self.maximumValue - self.minimumValue
+        let fraction: CGFloat = range > 0.0 ? CGFloat(max(0.0, min(1.0, (value - self.minimumValue) / range))) : 0.0
+        let size = EffortSlider.knobSize
+        return CGRect(x: rect.minX + (rect.width - size) * fraction, y: bounds.midY - size * 0.5, width: size, height: size)
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+
+        self.updateKnob()
+    }
+
+    private func updateKnob() {
+        let bounds = self.bounds
+        self.knobView.frame = self.thumbRect(forBounds: bounds, trackRect: self.trackRect(forBounds: bounds), value: self.value)
+    }
+
+    override func beginTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
+        let location = touch.location(in: self)
+        let knobFrame = self.knobView.frame
+        guard knobFrame.insetBy(dx: -10.0, dy: -10.0).contains(location) else {
+            return false
+        }
+        self.trackingOffset = location.x - knobFrame.midX
+        return true
+    }
+
+    override func continueTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
+        let bounds = self.bounds
+        let trackRect = self.trackRect(forBounds: bounds)
+        let travel = trackRect.width - EffortSlider.knobSize
+        guard travel > 0.0 else {
+            return true
+        }
+        let knobCenter = touch.location(in: self).x - self.trackingOffset
+        let fraction = max(0.0, min(1.0, (knobCenter - trackRect.minX - EffortSlider.knobSize * 0.5) / travel))
+        let value = self.minimumValue + Float(fraction) * (self.maximumValue - self.minimumValue)
+        if value != self.value {
+            self.value = value
+            self.sendActions(for: .valueChanged)
+        }
+        return true
+    }
+
+    /// As UISlider's: a drag that started on the knob is the knob's, not a pan's around it; a tap on the track is the
+    /// node's.
+    override func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+        if gestureRecognizer.view !== self {
+            return !(self.isTracking && gestureRecognizer is UIPanGestureRecognizer)
+        }
+        return super.gestureRecognizerShouldBegin(gestureRecognizer)
+    }
+
+    override func accessibilityIncrement() {
+        self.accessibilityStep?(1)
+    }
+
+    override func accessibilityDecrement() {
+        self.accessibilityStep?(-1)
     }
 }
 
@@ -323,7 +403,7 @@ private final class AgentComposerEffortSliderNode: ASDisplayNode, ContextMenuCus
     private let accretionDisk = AccretionDisk(count: 56)
     private var accretionAnimator: ConstantDisplayLinkAnimator?
     private var accretionFrameTime: Double?
-    /// Everything that takes the push at Max: the glow, the track, the system slider and the motes in front of it.
+    /// Everything that takes the push at Max: the glow, the track, the slider and the motes in front of it.
     private let stageView = UIView()
     private let burstLayer = CAEmitterLayer()
     /// Reaching Max: a burst of light out of the knob and a soft pressure wave, both light rather than lines.
@@ -333,12 +413,9 @@ private final class AgentComposerEffortSliderNode: ASDisplayNode, ContextMenuCus
     private let trackGlowView = AgentComposerContourGlowView()
     /// At Max, a ripple of the same light runs around the whole menu.
     private var menuGlowView: AgentComposerContourGlowView?
-    /// The system's glass drop while the knob is dragged (`_UILiquidLensView`), drawn larger so the glass bends
-    /// what is under it more.
-    private weak var dropLensView: UIView?
     private let waveLayer = CAGradientLayer()
     private let flashView = UIView()
-    private let slider = EffortSystemSlider()
+    private let slider = EffortSlider()
 
     private let hapticFeedback = HapticFeedback()
     private var animator: ConstantDisplayLinkAnimator?
@@ -350,7 +427,6 @@ private final class AgentComposerEffortSliderNode: ASDisplayNode, ContextMenuCus
     private var targetKnobPosition: CGFloat
     private var velocity: CGFloat = 0.0
     private var isDragging = false
-    private var isFingerLifted = false
     private var lastFrameTime: Double?
 
     var needsSeparator: Bool {
@@ -513,15 +589,16 @@ private final class AgentComposerEffortSliderNode: ASDisplayNode, ContextMenuCus
         self.slider.minimumValue = 0.0
         self.slider.maximumValue = Float(self.lastStep)
         self.slider.value = Float(self.knobPosition)
-        self.slider.minimumTrackTintColor = .clear
-        self.slider.maximumTrackTintColor = .clear
         self.slider.addTarget(self, action: #selector(self.sliderValueChanged), for: .valueChanged)
         self.slider.addTarget(self, action: #selector(self.sliderReleased), for: [.touchUpInside, .touchUpOutside, .touchCancel])
-        self.slider.fingerDown = { [weak self] in
-            self?.isFingerLifted = false
-        }
-        self.slider.fingerLifted = { [weak self] in
-            self?.sliderReleased()
+        // OldGram: no liquid glass: VoiceOver steps the effort, as a tap on a step does.
+        self.slider.accessibilityLabel = presentationData.strings.Agent_Effort
+        self.slider.accessibilityValue = effort.title
+        self.slider.accessibilityStep = { [weak self] direction in
+            guard let self else {
+                return
+            }
+            self.settle(on: max(0.0, min(self.lastStep, self.targetKnobPosition.rounded() + CGFloat(direction))))
         }
 
         self.updateColors()
@@ -688,7 +765,7 @@ private final class AgentComposerEffortSliderNode: ASDisplayNode, ContextMenuCus
         })
     }
 
-    /// The knob's center on the track for a position, where the system slider puts its knob.
+    /// The knob's center on the track for a position, where the slider puts its knob.
     private func knobX(position: CGFloat) -> CGFloat {
         let bounds = self.slider.bounds
         guard bounds.width > 0.0 else {
@@ -867,6 +944,8 @@ private final class AgentComposerEffortSliderNode: ASDisplayNode, ContextMenuCus
         }
         let previous = self.effort
         self.effort = effort
+        // OldGram: no liquid glass: VoiceOver reads the drawn slider's step by its title.
+        self.slider.accessibilityValue = effort.title
         if effort.isMax {
             self.hapticFeedback.impact(.heavy)
             self.burst()
@@ -936,17 +1015,10 @@ private final class AgentComposerEffortSliderNode: ASDisplayNode, ContextMenuCus
     }
 
     @objc private func sliderValueChanged() {
-        // After the finger lifts the slider still tracks for a while and settles the drop back where the finger was;
-        // the spring that carries the knob to its step wins.
-        if self.isFingerLifted {
-            self.slider.value = Float(self.knobPosition)
-            return
-        }
         guard self.slider.isTracking else {
             return
         }
         self.isDragging = true
-        self.updateDropMagnification(isDragging: true)
         self.animator?.isPaused = true
         self.velocity = 0.0
         self.knobPosition = CGFloat(self.slider.value)
@@ -955,52 +1027,13 @@ private final class AgentComposerEffortSliderNode: ASDisplayNode, ContextMenuCus
         self.applyPosition()
     }
 
-    private func updateDropMagnification(isDragging: Bool) {
-        if isDragging && self.dropLensView == nil {
-            func find(_ view: UIView) -> UIView? {
-                if String(describing: type(of: view)).contains("LiquidLens") {
-                    return view
-                }
-                for subview in view.subviews {
-                    if let result = find(subview) {
-                        return result
-                    }
-                }
-                return nil
-            }
-            self.dropLensView = find(self.slider)
-        }
-        guard let layer = self.dropLensView?.layer else {
-            return
-        }
-        let scale: CGFloat = isDragging ? 1.28 : 1.0
-        let target = CATransform3DMakeScale(scale, scale, 1.0)
-        if CATransform3DEqualToTransform(layer.sublayerTransform, target) {
-            return
-        }
-        let animation = CASpringAnimation(keyPath: "sublayerTransform")
-        animation.fromValue = NSValue(caTransform3D: layer.presentation()?.sublayerTransform ?? layer.sublayerTransform)
-        animation.toValue = NSValue(caTransform3D: target)
-        animation.mass = 1.0
-        animation.stiffness = 420.0
-        animation.damping = 22.0
-        animation.duration = animation.settlingDuration
-        layer.sublayerTransform = target
-        layer.add(animation, forKey: "agentDropScale")
-        if !isDragging {
-            self.dropLensView = nil
-        }
-    }
-    
     @objc private func sliderReleased() {
-        // Comes twice: when the finger lifts and again with the late touch-up.
+        // OldGram: no liquid glass: the drawn knob sends its touch-up as the finger lifts (the glass drop sent it about
+        // 0.4 s later, once it had settled, and was magnified while dragged).
         guard self.isDragging else {
-            self.isFingerLifted = false
             return
         }
         self.isDragging = false
-        self.isFingerLifted = self.slider.isTracking
-        self.updateDropMagnification(isDragging: false)
         self.knobPosition = CGFloat(self.slider.value)
         self.settle(on: self.knobPosition)
     }

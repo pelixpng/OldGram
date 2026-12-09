@@ -80,21 +80,23 @@ private final class BackdropLayerDelegate: NSObject, CALayerDelegate {
     }
 }
 
+/// OldGram: no liquid glass: the classic panel, the tint's flat fill over the classic frosted blur (Display's
+/// NavigationBackgroundView: a blur only under a translucent fill, none under Reduce Transparency) with a hairline
+/// outline, clipped to the shape. No saturation-boosting colour matrix, no refraction mesh.
 final class LegacyGlassView: UIView {
-    enum Style {
-        case normal
-        case clear
-    }
-    
     private struct Params: Equatable {
         let size: CGSize
         let shape: GlassBackgroundView.Shape
-        let style: Style
+        let fillColor: UIColor
+        let outlineColor: UIColor?
+        let isReduceTransparencyEnabled: Bool
         
-        init(size: CGSize, shape: GlassBackgroundView.Shape, style: Style) {
+        init(size: CGSize, shape: GlassBackgroundView.Shape, fillColor: UIColor, outlineColor: UIColor?, isReduceTransparencyEnabled: Bool) {
             self.size = size
             self.shape = shape
-            self.style = style
+            self.fillColor = fillColor
+            self.outlineColor = outlineColor
+            self.isReduceTransparencyEnabled = isReduceTransparencyEnabled
         }
     }
     
@@ -103,10 +105,23 @@ final class LegacyGlassView: UIView {
     
     private let backdropLayer: CALayer?
     private let backdropLayerDelegate: BackdropLayerDelegate
+    /// OldGram: the panel's fill, over the blur (internal for the tests).
+    let fillLayer: SimpleLayer
+    
+    /// OldGram: the layers laid out by the panel's size, for `GlassBackgroundView.animateShape`'s keyframes.
+    var shapeLayers: [CALayer] {
+        var result: [CALayer] = []
+        if let backdropLayer = self.backdropLayer {
+            result.append(backdropLayer)
+        }
+        result.append(self.fillLayer)
+        return result
+    }
     
     override init(frame: CGRect) {
         self.backdropLayerDelegate = BackdropLayerDelegate()
         self.backdropLayer = createBackdropLayer()
+        self.fillLayer = SimpleLayer()
         
         super.init(frame: frame)
         
@@ -117,116 +132,89 @@ final class LegacyGlassView: UIView {
             self.layer.addSublayer(backdropLayer)
             backdropLayer.delegate = self.backdropLayerDelegate
             
-            invokeBackdropLayerSetScaleMethod(object: backdropLayer, scale: 1.0)
+            // OldGram: the classic frosted blur, sampled at half scale as Telegram's VariableBlurView does (the glass
+            // sampled at full scale for its refraction), shown by `update` only under a translucent fill.
+            invokeBackdropLayerSetScaleMethod(object: backdropLayer, scale: 0.5)
             backdropLayer.rasterizationScale = 1.0
+            if let blurFilter = CALayer.blur() {
+                blurFilter.setValue(20.0 as NSNumber, forKey: "inputRadius")
+                backdropLayer.filters = [blurFilter]
+            }
+            backdropLayer.isHidden = true
         }
+        self.layer.addSublayer(self.fillLayer)
     }
     
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
     
-    func update(size: CGSize, cornerRadius: CGFloat, style: Style, transition: ComponentTransition) {
-        self.update(size: size, shape: .roundedRect(cornerRadius: cornerRadius), style: style, transition: transition)
+    func update(size: CGSize, cornerRadius: CGFloat, fillColor: UIColor, outlineColor: UIColor?, transition: ComponentTransition) {
+        self.update(size: size, shape: .roundedRect(cornerRadius: cornerRadius), fillColor: fillColor, outlineColor: outlineColor, transition: transition)
     }
 
-    func update(size: CGSize, shape: GlassBackgroundView.Shape, style: Style, transition: ComponentTransition) {
-        let params = Params(size: size, shape: shape, style: style)
+    func update(size: CGSize, shape: GlassBackgroundView.Shape, fillColor: UIColor, outlineColor: UIColor?, transition: ComponentTransition) {
+        let params = Params(size: size, shape: shape, fillColor: fillColor, outlineColor: outlineColor, isReduceTransparencyEnabled: UIAccessibility.isReduceTransparencyEnabled)
         let previousParams = self.params
-        if self.params == params {
+        if previousParams == params {
             return
         }
         self.params = params
         
-        guard let backdropLayer = self.backdropLayer else {
-            return
+        // OldGram: as NavigationBackgroundView: a translucent fill is frosted, and a bar fill (mostly opaque already) is
+        // made opaque under Reduce Transparency. A light veil or dim (the clear kind, a custom tint) keeps its colour
+        // there, unblurred: made opaque it would hide the content drawn for it (white digits on a white veil).
+        // The first fill is set at once, so a panel made inside an animated update does not fade in.
+        let fillAlpha = fillColor.alpha
+        let colorTransition: ComponentTransition = previousParams == nil ? .immediate : transition
+        if params.isReduceTransparencyEnabled && fillAlpha >= 0.5 {
+            colorTransition.setBackgroundColor(layer: self.fillLayer, color: fillColor.withAlphaComponent(1.0))
+        } else {
+            colorTransition.setBackgroundColor(layer: self.fillLayer, color: fillColor)
+        }
+        // OldGram: the classic hairline (the theme's separator colour), drawn over the fill along the shape.
+        if let outlineColor {
+            self.layer.borderColor = outlineColor.cgColor
+            self.layer.borderWidth = UIScreenPixel
+        } else {
+            self.layer.borderWidth = 0.0
         }
         
-        if previousParams?.style != style {
-            if let blurFilter = CALayer.blur(), let colorMatrixFilter = CALayer.colorMatrix() {
-                switch style {
-                case .clear:
-                    if #available(iOS 17.0, *), DeviceMetrics.performance.isGraphicallyCapable {
-                        blurFilter.setValue(2.0 as NSNumber, forKey: "inputRadius")
-                    } else {
-                        blurFilter.setValue(6.0 as NSNumber, forKey: "inputRadius")
-                    }
-                case .normal:
-                    blurFilter.setValue(2.0 as NSNumber, forKey: "inputRadius")
-                }
-                
-                var matrix: [Float32] = [
-                    2.6705, -1.1087999, -0.1117, 0.0, 0.049999997,
-                    -0.3295, 1.8914, -0.111899994, 0.0, 0.049999997,
-                    -0.3297, -1.1084, 2.8881, 0.0, 0.049999997,
-                    0.0, 0.0, 0.0, 1.0, 0.0
-                ]
-                colorMatrixFilter.setValue(NSValue(bytes: &matrix, objCType: "{CAColorMatrix=ffffffffffffffffffff}"), forKey: "inputColorMatrix")
-                colorMatrixFilter.setValue(true as NSNumber, forKey: "inputBackdropAware")
-                
-                switch style {
-                case .clear:
-                    backdropLayer.filters = [blurFilter]
-                case .normal:
-                    backdropLayer.filters = [colorMatrixFilter, blurFilter]
-                }
-            }
+        if let backdropLayer = self.backdropLayer {
+            backdropLayer.isHidden = params.isReduceTransparencyEnabled || fillAlpha <= .ulpOfOne || fillAlpha >= 0.95
+            transition.setFrame(layer: backdropLayer, frame: CGRect(origin: CGPoint(), size: size))
         }
+        transition.setFrame(layer: self.fillLayer, frame: CGRect(origin: CGPoint(), size: size))
         
         switch shape {
         case let .roundedRect(cornerRadius):
             self.maskLayer = nil
             self.layer.mask = nil
+            // OldGram: undoes the per-corner radii a custom shape left.
+            _ = self.layer.applyCornerRadiiIfNeeded(nil)
             transition.setCornerRadius(layer: self.layer, cornerRadius: cornerRadius)
         case let .customRoundedRect(cornerRadii):
-            transition.setCornerRadius(layer: self.layer, cornerRadius: 0.0)
-
-            let maskLayer: CAShapeLayer
-            if let current = self.maskLayer {
-                maskLayer = current
+            if CALayer.cornerRadiiSupported {
+                // OldGram: the layer's own per-corner radii, where the OS has them: they clip the fill and the blur, round
+                // the outline, and take `animateShape`'s keyframes.
+                self.maskLayer = nil
+                self.layer.mask = nil
+                let radii = GlassBackgroundView.clampedCornerRadii(size: size, cornerRadii: cornerRadii)
+                transition.setCornerRadii(layer: self.layer, cornerRadii: CornerRadii(topLeft: radii.topLeft, topRight: radii.topRight, bottomLeft: radii.bottomLeft, bottomRight: radii.bottomRight))
             } else {
-                maskLayer = CAShapeLayer()
-                maskLayer.fillColor = UIColor.black.cgColor
-                self.maskLayer = maskLayer
-                self.layer.mask = maskLayer
-            }
-            transition.setFrame(layer: maskLayer, frame: CGRect(origin: CGPoint(), size: size))
-            transition.setShapeLayerPath(layer: maskLayer, path: GlassBackgroundView.generateRoundedRectPath(size: size, cornerRadii: cornerRadii))
-        }
-        transition.setFrame(layer: backdropLayer, frame: CGRect(origin: CGPoint(), size: size))
-        
-        if #available(iOS 17.0, *), DeviceMetrics.performance.isGraphicallyCapable {
-            let size = CGSize(width: max(1.0, size.width), height: max(1.0, size.height))
-            let cornerRadius = min(min(size.width, size.height) * 0.5, shape.maximumCornerRadius(for: size))
-            let displacementMagnitudePoints: CGFloat = 20.0
-            let displacementMagnitudeU = displacementMagnitudePoints / size.width
-            let displacementMagnitudeV = displacementMagnitudePoints / size.height
-            let outerEdgeDistance = 2.0
-            
-            let meshTransform = generateGlassMesh(
-                size: size,
-                cornerRadius: cornerRadius,
-                edgeDistance: min(12.0, cornerRadius),
-                displacementMagnitudeU: displacementMagnitudeU,
-                displacementMagnitudeV: displacementMagnitudeV,
-                cornerResolution: 12,
-                outerEdgeDistance: outerEdgeDistance,
-                bezier: DisplacementBezier(
-                    x1: 0.816137566137566,
-                    y1: 0.20502645502645533,
-                    x2: 0.5806878306878306,
-                    y2: 0.873015873015873
-                )
-            ).mesh.makeValue()
+                transition.setCornerRadius(layer: self.layer, cornerRadius: 0.0)
 
-            if let meshTransform {
-                if !transition.animation.isImmediate, let previousTransform = backdropLayer.value(forKey: "meshTransform") as? NSObject {
-                    backdropLayer.removeAnimation(forKey: "meshTransform")
-                    backdropLayer.setValue(meshTransform, forKey: "meshTransform")
-                    transition.animateMeshTransform(layer: backdropLayer, from: previousTransform, to: meshTransform)
+                let maskLayer: CAShapeLayer
+                if let current = self.maskLayer {
+                    maskLayer = current
                 } else {
-                    backdropLayer.setValue(meshTransform, forKey: "meshTransform")
+                    maskLayer = CAShapeLayer()
+                    maskLayer.fillColor = UIColor.black.cgColor
+                    self.maskLayer = maskLayer
+                    self.layer.mask = maskLayer
                 }
+                transition.setFrame(layer: maskLayer, frame: CGRect(origin: CGPoint(), size: size))
+                transition.setShapeLayerPath(layer: maskLayer, path: GlassBackgroundView.generateRoundedRectPath(size: size, cornerRadii: cornerRadii))
             }
         }
     }

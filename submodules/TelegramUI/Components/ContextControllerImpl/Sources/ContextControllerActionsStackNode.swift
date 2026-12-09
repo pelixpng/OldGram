@@ -1610,7 +1610,9 @@ public final class ContextControllerActionsStackNodeImpl: ASDisplayNode, Context
             transition.setBounds(view: self.contentContainer, bounds: CGRect(origin: CGPoint(), size: size))
             self.backgroundContainer.nativeBlurRadius = glassBlurRadius
             self.contentContainer.nativeBlurRadius = glassBlurRadius
-            self.contentContainer.update(size: size, cornerRadius: min(30.0, size.height * 0.5), isDark: presentationData.theme.overallDarkAppearance, tintColor: GlassBackgroundView.TintColor(kind: usesClearGlass ? .custom(style: .clear, color: .clear) : .panel), transition: transition)
+            // OldGram: no liquid glass: the menu is always the classic theme panel. A clear custom tint
+            // (`usesClearGlass`) now draws nothing, so it is no longer chosen.
+            self.contentContainer.update(size: size, cornerRadius: min(30.0, size.height * 0.5), isDark: presentationData.theme.overallDarkAppearance, tintColor: GlassBackgroundView.TintColor(kind: .panel), transition: transition)
         }
     }
     
@@ -2343,7 +2345,8 @@ public final class ContextControllerActionsStackNodeImpl: ASDisplayNode, Context
     }
     
     static var supportsLiquidMorph: Bool {
-        return LensTransitionContainer.isMorphSupported
+        // OldGram: no liquid glass: a context menu never morphs out of its source; it fades in and out.
+        return false
     }
 
     func animateIn(from sourceView: UIView, sourceRect: CGRect, sourcePath: UIBezierPath?, alongsideAnimations: @escaping () -> Void) {

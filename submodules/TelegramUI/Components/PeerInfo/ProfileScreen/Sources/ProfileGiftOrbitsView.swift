@@ -994,7 +994,8 @@ final class ProfileGiftOrbitsView {
         self.arrange(backOrder, in: self.backContainer)
         self.arrange(frontOrder, in: self.frontContainer)
         // No rim or glints until the live orbit takes over (they would light up before the drops grow in).
-        self.layoutLights(self.intro.phase == .live ? lights : [], inputs: inputs)
+        // OldGram: no liquid glass: never (`drawsGlassLights`).
+        self.layoutLights(ProfileGiftOrbitsView.drawsGlassLights && self.intro.phase == .live ? lights : [], inputs: inputs)
         var clubLights: [Float] = []
         for light in lights where light.alpha > 0.01 && light.radius > 0.5 {
             clubLights.append(contentsOf: [Float(light.position.x), Float(light.position.y), Float(light.radius * light.alpha), light.color.0, light.color.1, light.color.2, Float(light.glow)])
@@ -1025,6 +1026,11 @@ final class ProfileGiftOrbitsView {
         }
     }
 
+    /// OldGram: no liquid glass: the drops light no glass, neither the avatar's rim nor glints on the buttons.
+    private static var drawsGlassLights: Bool {
+        return false
+    }
+    
     /// The drops' light on the round avatar's rim and on the glass buttons (F §2.8; `GiftsLayer.swift:582-605`,
     /// `Glints.swift`): drops behind the avatar light at 0.55, melting ones fade.
     private func layoutLights(_ lights: [Light], inputs: Inputs) {

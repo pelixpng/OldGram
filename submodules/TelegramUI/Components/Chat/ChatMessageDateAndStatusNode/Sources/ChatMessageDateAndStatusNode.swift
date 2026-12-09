@@ -328,6 +328,12 @@ public class ChatMessageDateAndStatusNode: ASDisplayNode {
     private var blurredBackgroundNode: NavigationBackgroundNode?
     // Bubble mode off: the time's plate drawn from glass images (`staticGlassPlate` in the layout).
     private var staticGlassView: StaticGlassBackgroundView?
+    
+    /// OldGram: no liquid glass: the time's plate is the classic one in every mode, the media plate image over a picture
+    /// and the frosted date fill (`blurredBackgroundNode`) elsewhere, never glass drawn from images.
+    private static var drawsStaticGlassPlate: Bool {
+        return false
+    }
     private var checkSentNode: ASImageNode?
     private var checkReadNode: ASImageNode?
     private var clockFrameNode: ASImageNode?
@@ -1132,7 +1138,8 @@ public class ChatMessageDateAndStatusNode: ASDisplayNode {
                         // Bubble mode off: the time's plate is glass drawn from images: over media the dark media glass (the
                         // time and checks over a picture are white), under stickers and round videos the page's glass.
                         var staticGlassPlate: (tint: StaticGlassTint, isDark: Bool)?
-                        if !arguments.presentationData.chatBubbleCorners.bubbleMode {
+                        // OldGram: no liquid glass: no glass plate (`drawsStaticGlassPlate`).
+                        if ChatMessageDateAndStatusNode.drawsStaticGlassPlate, !arguments.presentationData.chatBubbleCorners.bubbleMode {
                             if backgroundImage != nil {
                                 staticGlassPlate = (.media, true)
                             } else if blurredBackgroundColor != nil {

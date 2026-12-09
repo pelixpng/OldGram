@@ -191,18 +191,16 @@ final class StarReactionButtonComponent: Component {
                 guard let self else {
                     return
                 }
-                
-                let currentTransform: CATransform3D
-                if self.containerView.layer.animation(forKey: "transform") != nil || self.containerView.layer.animation(forKey: "transform.scale") != nil {
-                    currentTransform = self.containerView.layer.presentation()?.transform ?? layer.transform
-                } else {
-                    currentTransform = self.containerView.layer.transform
+
+                // OldGram: no liquid glass: the classic press highlight (the button, with its badge, dims while pressed and
+                // fades back on release), not the glass-style springy scale-up to 1.35.
+                if point != nil {
+                    self.containerView.layer.removeAnimation(forKey: "opacity")
+                    self.containerView.alpha = 0.4
+                } else if self.containerView.alpha != 1.0 {
+                    self.containerView.alpha = 1.0
+                    self.containerView.layer.animateAlpha(from: 0.4, to: 1.0, duration: 0.2)
                 }
-                let currentScale = sqrt((currentTransform.m11 * currentTransform.m11) + (currentTransform.m12 * currentTransform.m12) + (currentTransform.m13 * currentTransform.m13))
-                let updatedScale: CGFloat = point != nil ? 1.35 : 1.0
-                
-                self.containerView.layer.transform = CATransform3DMakeScale(updatedScale, updatedScale, 1.0)
-                self.containerView.layer.animateSpring(from: currentScale as NSNumber, to: updatedScale as NSNumber, keyPath: "transform.scale", duration: point != nil ? 0.4 : 0.8, damping: 70.0)
             }
             self.longTapRecognizer = longTapRecognizer
             self.backgroundView.contentView.addGestureRecognizer(longTapRecognizer)

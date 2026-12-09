@@ -64,6 +64,11 @@ final class UnsupportedContentPillOutlinedTests: XCTestCase {
         let button = view.subviews.compactMap({ $0 as? HighlightTrackingButton }).first
         XCTAssertEqual(button?.backgroundColor, .clear)
         XCTAssertEqual(glassViews.last?.frame, button?.frame)
+        // OldGram: no liquid glass: the "glass" is a classic flat plate, the accent under the badge and white at 0.8 under
+        // the button, with no glass image.
+        XCTAssertEqual(glassViews.first?.subviews.first?.backgroundColor, accent)
+        XCTAssertEqual(glassViews.last?.subviews.first?.backgroundColor, UIColor(white: 1.0, alpha: 0.8))
+        XCTAssertTrue(glassViews.allSatisfy { $0.subviews.allSatisfy { !($0 is UIImageView) } })
     }
     
     // Back to a plate, the glass goes.

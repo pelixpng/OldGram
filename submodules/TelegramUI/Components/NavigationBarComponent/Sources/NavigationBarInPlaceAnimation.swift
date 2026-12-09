@@ -445,7 +445,8 @@ extension NavigationBarComponent.View {
         capsule.tintColor = tintColor
         let glassTransition = tintByHand ? .immediate : NavigationBarGlassSettings.uikitTransition(for: isNew ? NavigationBarGlassSettings.materialize : NavigationBarGlassSettings.inPlaceTint)
         let currentFrame = capsule.frame(at: self.inPlaceTime)
-        container.update(size: currentFrame.size, cornerRadius: self.inPlaceGlassCornerRadius(capsule, capsule: currentFrame.height * 0.5), isDark: isDark, tintColor: capsule.glassTint(at: self.inPlaceTime), isInteractive: true, isVisible: true, transition: glassTransition)
+        // OldGram: not interactive (`navigationBarCapsulesAreInteractive`): the button's own highlight is the press.
+        container.update(size: currentFrame.size, cornerRadius: self.inPlaceGlassCornerRadius(capsule, capsule: currentFrame.height * 0.5), isDark: isDark, tintColor: capsule.glassTint(at: self.inPlaceTime), isInteractive: navigationBarCapsulesAreInteractive, isVisible: true, transition: glassTransition)
 
         self.applyInPlace(capsule)
         self.startInPlaceLinkIfNeeded()
@@ -504,7 +505,8 @@ extension NavigationBarComponent.View {
             }
         }
         let currentFrame = capsule.frame(at: self.inPlaceTime)
-        container.update(size: currentFrame.size, cornerRadius: self.inPlaceGlassCornerRadius(capsule, capsule: currentFrame.height * 0.5), isDark: capsule.isDark, tintColor: capsule.tintColor, isInteractive: true, isVisible: false, transition: NavigationBarGlassSettings.uikitTransition(for: NavigationBarGlassSettings.materialize))
+        // OldGram: not interactive (`navigationBarCapsulesAreInteractive`): the button's own highlight is the press.
+        container.update(size: currentFrame.size, cornerRadius: self.inPlaceGlassCornerRadius(capsule, capsule: currentFrame.height * 0.5), isDark: capsule.isDark, tintColor: capsule.tintColor, isInteractive: navigationBarCapsulesAreInteractive, isVisible: false, transition: NavigationBarGlassSettings.uikitTransition(for: NavigationBarGlassSettings.materialize))
 
         self.applyInPlace(capsule)
         self.startInPlaceLinkIfNeeded()
@@ -535,7 +537,8 @@ extension NavigationBarComponent.View {
             capsule.tintColor = tintColor
             capsule.isDark = isDark
             let currentFrame = capsule.frame(at: self.inPlaceTime)
-            capsule.container.update(size: currentFrame.size, cornerRadius: self.inPlaceGlassCornerRadius(capsule, capsule: currentFrame.height * 0.5), isDark: isDark, tintColor: capsule.glassTint(at: self.inPlaceTime), isInteractive: true, isVisible: !capsule.isRemoved, transition: (transition.animation.isImmediate || tintByHand) ? .immediate : NavigationBarGlassSettings.uikitTransition(for: NavigationBarGlassSettings.inPlaceTint))
+            // OldGram: not interactive (`navigationBarCapsulesAreInteractive`): the button's own highlight is the press.
+            capsule.container.update(size: currentFrame.size, cornerRadius: self.inPlaceGlassCornerRadius(capsule, capsule: currentFrame.height * 0.5), isDark: isDark, tintColor: capsule.glassTint(at: self.inPlaceTime), isInteractive: navigationBarCapsulesAreInteractive, isVisible: !capsule.isRemoved, transition: (transition.animation.isImmediate || tintByHand) ? .immediate : NavigationBarGlassSettings.uikitTransition(for: NavigationBarGlassSettings.inPlaceTint))
         }
         self.applyInPlace(capsule)
     }
@@ -623,11 +626,13 @@ extension NavigationBarComponent.View {
                 capsule.tintFade = nil
             }
             capsule.tintColor = partnerTintColor
-            container.update(size: current.size, cornerRadius: self.inPlaceGlassCornerRadius(capsule, capsule: current.height * 0.5), isDark: isDark, tintColor: capsule.glassTint(at: time), isInteractive: true, isVisible: merges, transition: merges ? .immediate : NavigationBarGlassSettings.uikitTransition(for: NavigationBarGlassSettings.materialize))
+            // OldGram: not interactive (`navigationBarCapsulesAreInteractive`): the button's own highlight is the press.
+            container.update(size: current.size, cornerRadius: self.inPlaceGlassCornerRadius(capsule, capsule: current.height * 0.5), isDark: isDark, tintColor: capsule.glassTint(at: time), isInteractive: navigationBarCapsulesAreInteractive, isVisible: merges, transition: merges ? .immediate : NavigationBarGlassSettings.uikitTransition(for: NavigationBarGlassSettings.materialize))
         } else {
             if insertionSource == nil {
                 // A new pill starts as part of its partner: in the partner's tint, its glass already there when merging.
-                container.update(size: current.size, cornerRadius: self.inPlaceGlassCornerRadius(capsule, capsule: current.height * 0.5), isDark: isDark, tintColor: partnerTintColor, isInteractive: true, isVisible: merges, transition: .immediate)
+                // OldGram: not interactive (`navigationBarCapsulesAreInteractive`): the button's own highlight is the press.
+                container.update(size: current.size, cornerRadius: self.inPlaceGlassCornerRadius(capsule, capsule: current.height * 0.5), isDark: isDark, tintColor: partnerTintColor, isInteractive: navigationBarCapsulesAreInteractive, isVisible: merges, transition: .immediate)
             }
             if merges {
                 self.startInPlaceTintFade(capsule, to: tintColor)
@@ -635,7 +640,8 @@ extension NavigationBarComponent.View {
                 capsule.tintFade = nil
             }
             capsule.tintColor = tintColor
-            container.update(size: current.size, cornerRadius: self.inPlaceGlassCornerRadius(capsule, capsule: current.height * 0.5), isDark: isDark, tintColor: capsule.glassTint(at: time), isInteractive: true, isVisible: true, transition: merges ? .immediate : NavigationBarGlassSettings.uikitTransition(for: NavigationBarGlassSettings.materialize))
+            // OldGram: not interactive (`navigationBarCapsulesAreInteractive`): the button's own highlight is the press.
+            container.update(size: current.size, cornerRadius: self.inPlaceGlassCornerRadius(capsule, capsule: current.height * 0.5), isDark: isDark, tintColor: capsule.glassTint(at: time), isInteractive: navigationBarCapsulesAreInteractive, isVisible: true, transition: merges ? .immediate : NavigationBarGlassSettings.uikitTransition(for: NavigationBarGlassSettings.materialize))
         }
         self.applyInPlace(capsule)
         self.applyInPlace(partnerCapsule)
@@ -776,7 +782,8 @@ extension NavigationBarComponent.View {
         let frame = capsule.targetFrame
         capsule.container.transform = .identity
         capsule.container.frame = frame
-        capsule.container.update(size: frame.size, cornerRadius: self.inPlaceGlassCornerRadius(capsule, capsule: frame.height * 0.5), isDark: capsule.isDark, tintColor: capsule.tintColor, isInteractive: true, isVisible: true, transition: .immediate)
+        // OldGram: not interactive (`navigationBarCapsulesAreInteractive`): the button's own highlight is the press.
+        capsule.container.update(size: frame.size, cornerRadius: self.inPlaceGlassCornerRadius(capsule, capsule: frame.height * 0.5), isDark: capsule.isDark, tintColor: capsule.tintColor, isInteractive: navigationBarCapsulesAreInteractive, isVisible: true, transition: .immediate)
         if let items = capsule.items {
             Self.resetInPlaceItems(items.view, size: frame.size)
         }
@@ -833,7 +840,8 @@ extension NavigationBarComponent.View {
             let progress = max(0.0, min(1.0, capsule.fade.value / 0.85))
             fadeContainer.alpha = 1.0 - progress * progress * (3.0 - 2.0 * progress)
         }
-        container.update(size: shapeSize, cornerRadius: self.inPlaceGlassCornerRadius(capsule, capsule: min(shapeSize.width, shapeSize.height) * 0.5), isDark: capsule.isDark, tintColor: capsule.glassTint(at: time), isInteractive: true, isVisible: isVisible, transition: .immediate)
+        // OldGram: not interactive (`navigationBarCapsulesAreInteractive`): the button's own highlight is the press.
+        container.update(size: shapeSize, cornerRadius: self.inPlaceGlassCornerRadius(capsule, capsule: min(shapeSize.width, shapeSize.height) * 0.5), isDark: capsule.isDark, tintColor: capsule.glassTint(at: time), isInteractive: navigationBarCapsulesAreInteractive, isVisible: isVisible, transition: .immediate)
         var allItems = capsule.leaving
         if let items = capsule.items {
             allItems.append(items)

@@ -17,6 +17,6 @@ The generated Xcode project is ignored by the repository; `project.yml` is the s
 
 Implementation evidence and validation are in `docs/context-menu-liquid-morph.md`.
 
-The production Telegram gallery also accepts `--context-menu-morph-overlap` (together with `--context-menu-morph-gallery`) to reopen one profile-style composite source 150 ms into dismissal. It verifies that an older menu cannot reveal the new menu's backdrop and that the final dismissal restores it.
+The production Telegram gallery (removed in OldGram, with `ContextMenuMorphDebugController`) also accepted `--context-menu-morph-overlap` (together with `--context-menu-morph-gallery`) to reopen one profile-style composite source 150 ms into dismissal. It verifies that an older menu cannot reveal the new menu's backdrop and that the final dismissal restores it.
 
-Profile sources now lease live foreground views and a matching live backdrop instead of capturing UIImage previews. The current-content pixel regression verifies that updates while open remain visible at full brightness; extraction is shared across overlapping menus. Production gallery cases additionally exercise ASDisplayNode reparenting and verify foreground restoration.
+Profile sources now lease live foreground views and a matching live backdrop instead of capturing UIImage previews. The current-content pixel regression verifies that updates while open remain visible at full brightness; extraction is shared across overlapping menus. Production gallery cases (removed in OldGram) additionally exercise ASDisplayNode reparenting and verify foreground restoration.

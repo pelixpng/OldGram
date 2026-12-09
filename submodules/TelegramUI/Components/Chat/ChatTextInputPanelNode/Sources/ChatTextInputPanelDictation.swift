@@ -49,6 +49,14 @@ final class ChatTextInputPanelDictation {
         return speechSettings.liveText
     }
 
+    /// OldGram: no liquid glass: nothing comes out of the composer as a drop of its glass that swells, merges with a
+    /// field and pinches off (the live card rising out of the input field, Enhance out of the attachment button's island,
+    /// the dictation target's circle onto the stop button): each takes the way it already had where a drop cannot be
+    /// done (it appears where it is, or grows in).
+    static var movesByGlassDrops: Bool {
+        return false
+    }
+
     enum Phase {
         case starting
         case listening
@@ -824,8 +832,10 @@ final class ChatTextInputPanelDictation {
         }
         // The target the drag reached has turned into the stop square: its circle drops onto the stop button, merging
         // with the field's glass on the way (they share a glass container), and the button takes the square over.
+        // OldGram: no liquid glass: no drop island (`movesByGlassDrops`): the stop button comes in as it does without a
+        // target, and a target goes with the recording's UI.
         let glassContainer = panel.glassBackgroundContainer.contentView
-        if let stopButton = self.stopButton, let target = micButton.takeDictationTarget(in: glassContainer) {
+        if ChatTextInputPanelDictation.movesByGlassDrops, let stopButton = self.stopButton, let target = micButton.takeDictationTarget(in: glassContainer) {
             stopButton.isGlyphHidden = true
             self.isHoldingText = true
             Queue.mainQueue().after(1.2, { [weak self] in

@@ -87,6 +87,11 @@ final class NavigationBarPlatterTransitionViewTests: XCTestCase {
 
     private func makeView(bottom: NavigationBarPlatterTransitionView.Side, top: NavigationBarPlatterTransitionView.Side) -> NavigationBarPlatterTransitionView {
         let view = NavigationBarPlatterTransitionView(frame: CGRect(x: 0.0, y: 0.0, width: 390.0, height: 88.0))
+        // OldGram: no liquid glass: the app installs no platter transition (`defaultNavigationBarTransitionRenderer`), and
+        // platters no longer merge (`glassMergesShapes` defaults to false, as `GlassBackgroundContainerView.mergesShapes`
+        // is). These tests drive the transition on its own, as written, with merging containers, so the code it keeps
+        // compiling stays checked.
+        view.glassMergesShapes = { true }
         view.setSides(bottom: bottom, top: top)
         return view
     }
@@ -190,11 +195,12 @@ final class NavigationBarPlatterTransitionViewTests: XCTestCase {
         XCTAssertNil(view.platterStateForTesting(.trailing(1)))
     }
 
-    // The press UIKit was drawing on the capsule beside the circle carries on, on the inner platter.
-    func test_innerCapsulePress_isCarriedOn() {
+    // The press UIKit was drawing on the capsule beside the circle carried on, on the inner platter. OldGram: no liquid
+    // glass: no press is carried into a transition (`navigationBarReadsUIKitPress`): a press handed over starts at rest.
+    func test_innerCapsulePress_isNotCarriedOn() {
         let view = self.makeView(bottom: self.chatsSide(innerPressScale: 1.3), top: self.chatSide())
         view.beginTransition(isInteractive: false, toTop: true)
-        XCTAssertEqual(view.platterStateForTesting(.trailing(1))?.press ?? 0.0, 1.3, accuracy: 0.0001)
+        XCTAssertEqual(view.platterStateForTesting(.trailing(1))?.press ?? 0.0, 1.0, accuracy: 0.0001)
         XCTAssertEqual(view.platterStateForTesting(.trailing(0))?.press ?? 0.0, 1.0, accuracy: 0.0001)
     }
 
@@ -962,45 +968,40 @@ final class NavigationBarPlatterTransitionViewTests: XCTestCase {
         XCTAssertEqual(view.platterStateForTesting(.trailing(0))?.frame.width ?? 0.0, 44.0, accuracy: 0.01)
     }
 
-    // A push or pop started from a bar button: UIKit is still drawing the press on that capsule (at most 16 pt larger,
-    // here a 44 pt circle at 60 pt). The transition's capsule takes it over and releases it on UIKit's own spring, damping
-    // 0.375 and response 0.4 (read from `_UIFlexInteraction` at run time), instead of snapping to rest: a 0.28 undershoot
-    // at ~0.22 s, then rest. Native's capsule is the same glass entry throughout, so its release simply goes on.
-    func test_pressedCapsule_releasesOnUIKitsSpring() {
-        var bottom = self.side(right: [])
-        bottom.leadingPressScale = 60.0 / 44.0
+    // A push or pop started from a bar button: UIKit was still drawing the press on that capsule (at most 16 pt larger,
+    // here a 44 pt circle at 60 pt), and the transition's capsule took it over and released it on UIKit's own spring.
+    // OldGram: no liquid glass: no press is carried into a transition (`navigationBarReadsUIKitPress`): the capsule starts
+    // at rest and stays there, with no scale-up and no undershoot.
+    func test_pressedCapsule_isNotCarriedIntoTheTransition() {
         let view = self.makeView(bottom: self.side(right: []), top: self.side(right: []))
         view.setSides(bottom: self.side(right: []), top: { var top = self.side(right: []); top.leadingPressScale = 60.0 / 44.0; return top }())
         view.beginTransition(isInteractive: false, toTop: false)
-        XCTAssertEqual(view.platterStateForTesting(.leading)?.press ?? 0.0, 60.0 / 44.0, accuracy: 1e-6)
+        XCTAssertEqual(view.platterStateForTesting(.leading)?.press ?? 0.0, 1.0, accuracy: 1e-6)
         var minPress: CGFloat = 2.0
-        var timeOfMin: CGFloat = 0.0
-        self.run(view, seconds: 1.5, sample: { time in
+        var maxPress: CGFloat = 0.0
+        self.run(view, seconds: 1.5, sample: { _ in
             let press = view.platterStateForTesting(.leading)?.press ?? 1.0
-            if press < minPress {
-                minPress = press
-                timeOfMin = time
-            }
+            minPress = min(minPress, press)
+            maxPress = max(maxPress, press)
         })
-        XCTAssertEqual(minPress, 1.0 - (60.0 / 44.0 - 1.0) * 0.28, accuracy: 0.01)
-        XCTAssertEqual(timeOfMin, 0.216, accuracy: 0.02)
+        XCTAssertEqual(minPress, 1.0, accuracy: 1e-6)
+        XCTAssertEqual(maxPress, 1.0, accuracy: 1e-6)
         XCTAssertEqual(view.platterStateForTesting(.leading)?.press ?? 0.0, 1.0, accuracy: 0.001)
-        let _ = bottom
     }
 
-    // UIKit's press glow on the capsule that started the transition goes on in the transition's capsule, fading as
-    // UIKit's does after release: a critically damped spring with a 0.5 s response (fit to the native BigGlow's opacity
-    // within ±0.005 per 60 Hz frame, 2026-10-14).
-    func test_pressedCapsule_carriesUIKitsGlow_andFadesIt() {
+    // UIKit's press glow on the capsule that started the transition went on in the transition's capsule, fading as
+    // UIKit's does after release. OldGram: no liquid glass: no press glow is drawn (`NavigationBarPressGlowView` is never
+    // available), so a glow handed over reads 0 from the start and no glow view is made.
+    func test_pressedCapsule_drawsNoGlow() {
         var top = self.side(right: [])
         top.leadingPressScale = 60.0 / 44.0
         top.leadingPressGlow = 1.0
         let view = self.makeView(bottom: self.side(right: []), top: top)
         view.beginTransition(isInteractive: false, toTop: false)
-        XCTAssertEqual(view.platterStateForTesting(.leading)?.glow ?? 0.0, 1.0, accuracy: 1e-6)
+        XCTAssertFalse(NavigationBarPressGlowView.isAvailable)
+        XCTAssertEqual(view.platterStateForTesting(.leading)?.glow ?? 1.0, 0.0, accuracy: 1e-6)
         self.run(view, seconds: 0.15)
-        let omegaT: CGFloat = 2.0 * .pi / 0.5 * 0.15
-        XCTAssertEqual(view.platterStateForTesting(.leading)?.glow ?? 0.0, (1.0 + omegaT) * exp(-omegaT), accuracy: 0.002)
+        XCTAssertEqual(view.platterStateForTesting(.leading)?.glow ?? 1.0, 0.0, accuracy: 1e-6)
         self.run(view, seconds: 2.0)
         XCTAssertEqual(view.platterStateForTesting(.leading)?.glow ?? 1.0, 0.0, accuracy: 0.001)
         XCTAssertFalse(view.isAnimating)
@@ -1166,16 +1167,17 @@ final class NavigationBarPlatterTransitionViewTests: XCTestCase {
     }
 
     // A push started from a button that stays in the row beside an iPhone Duo column: only the row's trailing capsule
-    // carries UIKit's press and glow; the bar measures none for the column's capsules.
-    func test_rowPress_staysOnTheRowCapsule_besideAColumn() {
+    // carried the press; the bar measures none for the column's capsules. OldGram: no liquid glass: no capsule carries a
+    // press into the transition (`navigationBarReadsUIKitPress`) or draws a glow, the row's included.
+    func test_rowPress_isNotCarriedOn_besideAColumn() {
         let done = NavigationBarComponent.Button(id: "done", content: .text(title: "Done", isBold: true), action: { _ in })
         var bottom = self.duoSide(right: [done, self.iconButton("search")])
         bottom.trailingPressScales = [60.0 / 44.0]
         bottom.trailingPressGlows = [1.0]
         let view = self.makeView(bottom: bottom, top: self.duoSide(right: []))
         view.beginTransition(isInteractive: false, toTop: true)
-        XCTAssertEqual(view.platterStateForTesting(.trailing(0))?.press ?? 0.0, 60.0 / 44.0, accuracy: 1e-6)
-        XCTAssertEqual(view.platterStateForTesting(.trailing(0))?.glow ?? 0.0, 1.0, accuracy: 1e-6)
+        XCTAssertEqual(view.platterStateForTesting(.trailing(0))?.press ?? 0.0, 1.0, accuracy: 1e-6)
+        XCTAssertEqual(view.platterStateForTesting(.trailing(0))?.glow ?? 1.0, 0.0, accuracy: 1e-6)
         XCTAssertEqual(view.platterStateForTesting(.column(1))?.press ?? 0.0, 1.0)
         XCTAssertEqual(view.platterStateForTesting(.column(1))?.glow ?? 1.0, 0.0)
         XCTAssertEqual(view.platterStateForTesting(.column(0))?.press ?? 0.0, 1.0)

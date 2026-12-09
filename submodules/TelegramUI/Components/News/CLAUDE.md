@@ -281,7 +281,8 @@ instead (design: `docs/superpowers/specs/2026-11-20-news-keyframe-scrolling-desi
   stays on at every vertex** (`newsRefreshDropGlassIsOn`): the effect is no layer property, and a bounce ends with the
   drop gone, so written off at the last vertex it was off for the whole bounce; the recording's end turns it off. The
   refresh controller leaves the idle drop to it (`newsRefreshPoseIsWritten`). The CoreList demo's
-  `-glassRecordingProof -glassProofRoundedRect` shows such a drop recorded and played with the main thread blocked.
+  `-glassRecordingProof -glassProofRoundedRect` showed such a drop recorded and played with the main thread blocked
+  (removed in OldGram, with `GlassRecordingProof.swift`).
 - **The floating avatars' stick line** is CoreList's (`.followsFirstRow(minimum:)`, the folded header's bottom edge,
   `newsFloatingDisplayTopMinimum`, set per layout): it rides the top row through the fold and holds, in the solve and
   the flight tracks alike. Every run starts at or below the top row, so this places the avatars as a display top fixed

@@ -48,6 +48,9 @@ Commands used below:
 
 ### Task 1: Prove that recorded keyframes drive glass (CoreList demo)
 
+(Removed in OldGram: `GlassRecordingProof.swift` and its `-glassRecordingProof` launch argument are deleted, as OldGram
+has no liquid glass. This task records the upstream plan.)
+
 The design's gate. If the shape or the container's merge does not follow the keyframes, stop and report to the user.
 
 **Files:**

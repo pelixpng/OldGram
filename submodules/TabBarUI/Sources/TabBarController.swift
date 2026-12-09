@@ -119,7 +119,8 @@ private func tabSwipeIsRefused(by view: UIView, at point: CGPoint) -> Bool {
     if let test = view.interactiveTransitionGestureRecognizerTest, test(point) {
         return true
     }
-    if view is UISlider || view is UISwitch || view is UITextField || view is UITextView {
+    // OldGram: no liquid glass: the app's switches are the classic switch (`ClassicSwitchView`), not a UISwitch.
+    if view is UISlider || view is UISwitch || view is ClassicSwitchView || view is UITextField || view is UITextView {
         return true
     }
     if let scrollView = view as? UIScrollView, scrollView.isScrollEnabled, scrollView.contentSize.width > scrollView.bounds.width + 1.0 {

@@ -160,6 +160,7 @@ public final class SpeechToTextAnimationComponent: Component {
 
         /// The button over the blob's centre: the accent, with a faint glass rim.
         private let buttonFill = CAShapeLayer()
+        // OldGram: no liquid glass: the rim is never attached (see `update(component:availableSize:)`).
         private let buttonRim = CAShapeLayer()
         /// How much the button is gulping (0...1), eased towards the dust reaching it.
         private var gulp: CGFloat = 0.0
@@ -260,7 +261,8 @@ public final class SpeechToTextAnimationComponent: Component {
                     self.addSubview(blobView)
                 }
                 self.layer.addSublayer(self.buttonFill)
-                self.layer.addSublayer(self.buttonRim)
+                // OldGram: no liquid glass: the button's white glass rim (`buttonRim`) is not attached; the button is a
+                // flat accent disc. The rim layer is still laid out but never shown.
                 self.addSubview(self.micView)
                 self.layer.addSublayer(self.dustContainer)
                 self.layer.addSublayer(self.sparksContainer)

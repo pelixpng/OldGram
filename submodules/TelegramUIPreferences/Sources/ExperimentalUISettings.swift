@@ -43,6 +43,8 @@ public struct ExperimentalUISettings: Codable, Equatable {
     public var enableVoipTcp: Bool
     public var experimentalCompatibility: Bool
     public var enableDebugDataDisplay: Bool
+    // OldGram: no liquid glass: "Fake glass" is no longer in Debug Settings and nothing reads it (GlassBackgroundView
+    // never draws glass). Kept so stored settings round-trip unchanged.
     public var fakeGlass: Bool
     public var compressedEmojiCache: Bool
     public var localTranscription: Bool
@@ -93,6 +95,8 @@ public struct ExperimentalUISettings: Codable, Equatable {
     public var debugRatingLayout: Bool
     public var enableUpdates: Bool
     public var enablePWA: Bool
+    // OldGram: no liquid glass: "Force clear glass" is no longer in Debug Settings and is always false (see init(from:)),
+    // so it never switches a chat to the clear glass type. Kept so the field and its key stay in the format.
     public var forceClearGlass: Bool
     public var debugRipple: Bool
     public var useInputDecEngine: Bool
@@ -432,7 +436,8 @@ public struct ExperimentalUISettings: Codable, Equatable {
         self.debugRatingLayout = try container.decodeIfPresent(Bool.self, forKey: "debugRatingLayout") ?? false
         self.enableUpdates = try container.decodeIfPresent(Bool.self, forKey: "enableUpdates") ?? false
         self.enablePWA = try container.decodeIfPresent(Bool.self, forKey: "enablePWA") ?? false
-        self.forceClearGlass = try container.decodeIfPresent(Bool.self, forKey: "forceClearGlass") ?? false
+        // OldGram: no liquid glass: a stored "forceClearGlass" (the removed "Force clear glass" debug switch) is not read.
+        self.forceClearGlass = false
         self.debugRipple = try container.decodeIfPresent(Bool.self, forKey: "debugRipple") ?? false
         // `?? false` like its neighbours: an existing settings blob predates this key, and a
         // decode failure here would reset every other experimental flag the user has set.

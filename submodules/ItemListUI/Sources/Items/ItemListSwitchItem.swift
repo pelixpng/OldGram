@@ -243,7 +243,8 @@ public class ItemListSwitchItemNode: ListViewItemNode, ItemListItemNode {
     override public func didLoad() {
         super.didLoad()
         
-        (self.switchNode.view as? UISwitch)?.addTarget(self, action: #selector(self.switchValueChanged(_:)), for: .valueChanged)
+        // OldGram: no liquid glass: the switch nodes' view is the app's classic switch, not a UISwitch.
+        (self.switchNode.view as? ClassicSwitchView)?.addTarget(self, action: #selector(self.switchValueChanged(_:)), for: .valueChanged)
         // The row's element (`activateArea`) carries the title, the on/off value and the toggle; the switch itself
         // would be a second, unlabelled element.
         self.switchNode.view.accessibilityElementsHidden = true
@@ -552,7 +553,8 @@ public class ItemListSwitchItemNode: ListViewItemNode, ItemListItemNode {
                         }
                     }
                     
-                    if let switchView = strongSelf.switchNode.view as? UISwitch {
+                    // OldGram: no liquid glass: the switch nodes' view is the app's classic switch, not a UISwitch.
+                    if let switchView = strongSelf.switchNode.view as? ClassicSwitchView {
                         if strongSelf.switchNode.bounds.size.width.isZero {
                             switchView.sizeToFit()
                         }
@@ -598,12 +600,9 @@ public class ItemListSwitchItemNode: ListViewItemNode, ItemListItemNode {
                             let iconOrigin: CGPoint
                             switch item.systemStyle {
                             case .glass:
-                                let offset: CGPoint
-                                if #available(iOS 26.0, *) {
-                                    offset = .zero
-                                } else {
-                                    offset = CGPoint(x: 5.0, y: 1.0)
-                                }
+                                // OldGram: no liquid glass: the lock on the classic 51×31 switch's knob on every iOS
+                                // (it was at .zero offset on iOS 26's glass switch).
+                                let offset = CGPoint(x: 5.0, y: 1.0)
                                 
                                 iconOrigin = CGPoint(x: item.value ? switchFrame.maxX - icon.size.width - 16.0 + UIScreenPixel + offset.x : switchFrame.minX + 16.0 - UIScreenPixel - offset.x, y: switchFrame.minY + 8.0 + offset.y)
                             case .legacy:
@@ -717,7 +716,8 @@ public class ItemListSwitchItemNode: ListViewItemNode, ItemListItemNode {
         self.layer.animateAlpha(from: 1.0, to: 0.0, duration: 0.15, removeOnCompletion: false)
     }
     
-    @objc private func switchValueChanged(_ switchView: UISwitch) {
+    // OldGram: no liquid glass: the sender is the classic switch (`ClassicSwitchView`), not a UISwitch.
+    @objc private func switchValueChanged(_ switchView: ClassicSwitchView) {
         if let item = self.item {
             let value = switchView.isOn
             item.updated(value)
@@ -725,7 +725,8 @@ public class ItemListSwitchItemNode: ListViewItemNode, ItemListItemNode {
     }
     
     @objc private func tapGesture(_ recognizer: UITapGestureRecognizer) {
-        if let item = self.item, let switchView = self.switchNode.view as? UISwitch, case .ended = recognizer.state {
+        // OldGram: no liquid glass: the switch nodes' view is the app's classic switch, not a UISwitch.
+        if let item = self.item, let switchView = self.switchNode.view as? ClassicSwitchView, case .ended = recognizer.state {
             if item.enabled && !item.displayLocked {
                 let value = switchView.isOn
                 item.updated(!value)

@@ -142,7 +142,8 @@ public final class GlassControlPanelComponent: Component {
             return self.rightItemComponent?.view as? GlassControlGroupComponent.View
         }
         
-        /// Glass added here merges with the panel's own while the two touch.
+        /// Panels added here sit with the panel's own.
+        /// OldGram: no liquid glass: they no longer merge with it while the two touch (`GlassBackgroundContainerView`).
         public var glassContentView: UIView {
             return self.glassContainerView.contentView
         }

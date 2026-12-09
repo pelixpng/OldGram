@@ -32,6 +32,8 @@ swift_library(
     ]),
     deps = [
         ":GlassBackgroundComponent",
+        # OldGram: the classic panel's tests drive `animateShape` (Display's keyframe timing).
+        "//submodules/Display",
     ],
 )
 

@@ -5,6 +5,7 @@ load("@build_bazel_rules_apple//apple/testing/default_runner:ios_test_runner.bzl
 # Images captured from iOS 27 glass, in place of live glass where the chat shows it per message (bubble mode off).
 # The assets are submodules/TelegramUI/Resources/StaticGlass/*.bin, made by Tools/make_static_glass.py from captures
 # of Tests/GlassCapture.
+# OldGram: no liquid glass: the view draws a classic flat plate instead and reads none of the assets.
 swift_library(
     name = "StaticGlassBackground",
     module_name = "StaticGlassBackground",

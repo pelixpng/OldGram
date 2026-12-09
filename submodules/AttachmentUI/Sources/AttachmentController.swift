@@ -1199,6 +1199,9 @@ public class AttachmentController: ViewController, MinimizableController {
         private static let glassDismissalScaleDamping: CGFloat = 124.0
         private static let glassDismissalScaleDuration: Double = 0.3
         
+        // OldGram: no liquid glass: the sheet never grows out of (or shrinks back into) the attach button; it slides up and down.
+        private static var morphsFromButton: Bool { return false }
+        
         /// Stops a running glass appearance where it is on screen, for an animated dismissal: its completion no longer
         /// puts the sheet back and the attach button's own glass shows again. Its views hold the sheet until the
         /// dismissal ends (`restoreAfterGlassAppearance`). `elapsed` is how long it has been on screen.
@@ -1312,7 +1315,8 @@ public class AttachmentController: ViewController, MinimizableController {
             } else {
                 ContainedViewLayoutTransition.animated(duration: 0.3, curve: .linear).updateAlpha(node: self.dim, alpha: 1.0)
 
-                if case .glass = controller.style, let attachmentButton = controller.attachmentButton {
+                // OldGram: the glass grow-from-button morph is off (morphsFromButton); the sheet slides up from the bottom (else branch).
+                if case .glass = controller.style, Node.morphsFromButton, let attachmentButton = controller.attachmentButton {
                     let positionTransition: ContainedViewLayoutTransition = .animated(duration: Node.glassAppearancePositionDuration, curve: Node.glassAppearancePositionCurve)
                     let cornersTransition: ContainedViewLayoutTransition = .animated(duration: Node.glassAppearanceCornersDuration, curve: Node.glassAppearanceCornersCurve)
                     let scaleTransition: ContainedViewLayoutTransition = .animated(duration: Node.glassAppearanceScaleDuration, curve: Node.glassAppearanceScaleCurve)
@@ -1430,7 +1434,8 @@ public class AttachmentController: ViewController, MinimizableController {
                 let alphaTransition: ContainedViewLayoutTransition = .animated(duration: 0.25, curve: .easeInOut)
                 alphaTransition.updateAlpha(node: self.dim, alpha: 0.0, beginWithCurrentState: true)
 
-                if case .glass = controller.style, let attachmentButton = controller.attachmentButton, let sourceGlassView = appearanceTransition?.sourceGlassView ?? findParentGlassBackgroundView(attachmentButton), let glassParams = sourceGlassView.params {
+                // OldGram: the shrink-into-button glass morph is off (morphsFromButton); the sheet slides down (else branch).
+                if case .glass = controller.style, Node.morphsFromButton, let attachmentButton = controller.attachmentButton, let sourceGlassView = appearanceTransition?.sourceGlassView ?? findParentGlassBackgroundView(attachmentButton), let glassParams = sourceGlassView.params {
                     // Reversing an appearance goes on with its motion and unblurs the icon from where its blur got to;
                     // otherwise the morph starts at the gesture's velocity from the full sheet.
                     var positionVelocity = initialVelocity ?? 0.0

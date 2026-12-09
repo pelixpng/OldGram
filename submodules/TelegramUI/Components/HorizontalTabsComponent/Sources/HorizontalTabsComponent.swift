@@ -815,8 +815,9 @@ public final class HorizontalTabsComponent: Component {
             if !component.liftWhileSwitching || layoutData.isSelectionHidden {
                 isLifted = false
             }
-            if #available(iOS 26.0, *) {
-            } else {
+            // OldGram: no liquid glass: the selection lifts only with UIKit's lens, which is never made, so it does not
+            // lift on any OS (it used to on iOS 26 and later).
+            if !self.lensView.hasSystemLens {
                 isLifted = false
             }
             let lensSize = layoutData.lensSize

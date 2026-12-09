@@ -1162,7 +1162,9 @@ final class PeerSelectionControllerNode: ASDisplayNode {
                     backgroundTransition = .immediate
                     textInputBackgroundView.frame = CGRect(origin: CGPoint(x: backgroundFrame.minX, y: layout.size.height), size: backgroundSize)
                 }
-                textInputBackgroundView.update(size: backgroundSize, cornerRadius: min(20.0, backgroundSize.height * 0.5), isDark: self.presentationData.theme.overallDarkAppearance, tintColor: .init(kind: .panel), isInteractive: true, transition: backgroundTransition)
+                // OldGram: no liquid glass: not interactive: it is the background of the caption field and the forward panel,
+                // not a control (their buttons give their own feedback), so a touch between them does not dim it.
+                textInputBackgroundView.update(size: backgroundSize, cornerRadius: min(20.0, backgroundSize.height * 0.5), isDark: self.presentationData.theme.overallDarkAppearance, tintColor: .init(kind: .panel), isInteractive: false, transition: backgroundTransition)
                 transition.updateFrame(view: textInputBackgroundView, frame: backgroundFrame)
             }
         }

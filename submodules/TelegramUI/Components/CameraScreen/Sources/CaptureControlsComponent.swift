@@ -317,9 +317,8 @@ private final class ShutterButtonContentComponent: Component {
             }
             
             // Live-stream chrome and text are invisible in photo/video mode.
-            if chromeAlpha > 0.0 && self.chromeView.image == nil {
-                self.chromeView.image = GlassBackgroundView.generateForegroundImage(size: CGSize(width: 52.0, height: 52.0), isDark: false, fillColor: .clear)
-            }
+            // OldGram: no liquid glass: the live-stream pill takes no glass rim (the chrome image stays empty), only its
+            // classic flat fill and label.
             if labelAlpha > 0.0 || self.label.view != nil {
                 let labelSize = self.label.update(
                     transition: .immediate,
@@ -1067,7 +1066,7 @@ final class CaptureControlsComponent: Component {
             
             self.galleryButtonChromeView.layer.compositingFilter = "overlayBlendMode"
             self.galleryButtonChromeView.alpha = 0.8
-            self.galleryButtonChromeView.image = GlassBackgroundView.generateForegroundImage(size: CGSize(width: 48.0, height: 48.0), isDark: false, fillColor: .clear)
+            // OldGram: no liquid glass: the gallery thumbnail takes no glass rim (the chrome image stays empty).
         }
 
         required init?(coder aDecoder: NSCoder) {

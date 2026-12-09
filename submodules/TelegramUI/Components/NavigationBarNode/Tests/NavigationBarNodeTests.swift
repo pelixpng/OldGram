@@ -993,39 +993,40 @@ final class NavigationBarNodeTests: XCTestCase {
         XCTAssertEqual(renderer.platterViewForTesting?.platterStateForTesting(.trailing(0))?.frame.width ?? 0.0, bottom.rowViewForTesting?.primaryRightButtonsWidth ?? -1.0)
     }
 
-    // A tap on Back pops while UIKit is still drawing the back capsule's press: the transition's capsule starts at that
-    // press and releases it, rather than the press vanishing when the bar hands its capsules over.
-    func test_poppingFromAPressedBack_carriesThePressIntoTheTransition() {
+    // A tap on Back pops while UIKit would still be drawing the back capsule's press. OldGram: no liquid glass: the bar
+    // reads no press or glow off its capsules' glass (even a grown, glowing effect view, what UIKit's press drew on native
+    // glass), so the transition's capsule starts at rest, with no glow.
+    func test_poppingFromAPressedBack_carriesNoPressIntoTheTransition() {
         let bottom = self.makeLaidOutNode(title: "Chats")
         let top = self.makeLaidOutNode(title: "Info")
-        guard let capsule = top.rowViewForTesting?.leftButtonsBackgroundContainer, let glass = { () -> UIView? in
-            var current: UIView? = capsule.contentView.superview
-            while let view = current, view !== capsule, !(view is UIVisualEffectView) {
-                current = view.superview
-            }
-            return current as? UIVisualEffectView
-        }() else {
+        guard let capsule = top.rowViewForTesting?.leftButtonsBackgroundContainer else {
             XCTFail("no back capsule")
             return
         }
-        glass.transform = CGAffineTransform(scaleX: 60.0 / 44.0, y: 60.0 / 44.0)
-        let pressGlow = CALayer()
-        pressGlow.name = "_UIFlexInteraction.BigGlow"
-        pressGlow.opacity = 0.8
-        glass.layer.addSublayer(pressGlow)
+        var current: UIView? = capsule.contentView.superview
+        while let view = current, view !== capsule, !(view is UIVisualEffectView) {
+            current = view.superview
+        }
+        if let glass = current as? UIVisualEffectView {
+            glass.transform = CGAffineTransform(scaleX: 60.0 / 44.0, y: 60.0 / 44.0)
+            let pressGlow = CALayer()
+            pressGlow.name = "_UIFlexInteraction.BigGlow"
+            pressGlow.opacity = 0.8
+            glass.layer.addSublayer(pressGlow)
+        }
         guard let renderer = makeNavigationBarTransitionRenderer(bottom: bottom, top: top) as? NavigationBarTransitionRendererImpl else {
             XCTFail("no renderer")
             return
         }
         bottom.updateTransition(role: .bottom, fraction: 1.0, transition: .immediate)
         top.updateTransition(role: .top, fraction: 1.0, transition: .immediate)
-        XCTAssertEqual(top.componentTransitionState?.leadingPressScale ?? 0.0, 60.0 / 44.0, accuracy: 0.001)
+        XCTAssertEqual(top.componentTransitionState?.leadingPressScale ?? 0.0, 1.0, accuracy: 0.001)
         XCTAssertEqual((top.componentTransitionState.map { $0.trailingPressScales.first ?? 1.0 } ?? 0.0), 1.0, accuracy: 0.001)
         renderer.update(size: CGSize(width: 390.0, height: 844.0), fraction: 1.0, bottomFrame: CGRect(x: 0.0, y: 0.0, width: 390.0, height: 107.0), topFrame: CGRect(x: 0.0, y: 0.0, width: 390.0, height: 107.0), transition: .immediate)
         renderer.beginTransition(isInteractive: false, toTop: false)
-        XCTAssertEqual(renderer.platterViewForTesting?.platterStateForTesting(.leading)?.press ?? 0.0, 60.0 / 44.0, accuracy: 0.001)
-        XCTAssertEqual(top.componentTransitionState?.leadingPressGlow ?? 0.0, 0.8, accuracy: 0.001)
-        XCTAssertEqual(renderer.platterViewForTesting?.platterStateForTesting(.leading)?.glow ?? 0.0, 0.8, accuracy: 0.001)
+        XCTAssertEqual(renderer.platterViewForTesting?.platterStateForTesting(.leading)?.press ?? 0.0, 1.0, accuracy: 0.001)
+        XCTAssertEqual(top.componentTransitionState?.leadingPressGlow ?? 1.0, 0.0, accuracy: 0.001)
+        XCTAssertEqual(renderer.platterViewForTesting?.platterStateForTesting(.leading)?.glow ?? 1.0, 0.0, accuracy: 0.001)
     }
 
     // A finger dragging a swipe back does not move the capsules (measured on native, 2026-10-14): they stay the top
@@ -1166,9 +1167,10 @@ final class NavigationBarNodeTests: XCTestCase {
         XCTAssertEqual(texts(in: renderer.rowView), [])
     }
 
-    // An animated in-place change of a capsule's items (Edit -> Done) runs iOS 27's capsule animation (morph, item
-    // swap, scale pulse, tint cross-fade) on the bar's own capsule, which stays in the hierarchy throughout.
-    func test_animatedItemChange_runsTheNativeCapsuleAnimation() {
+    // An animated in-place change of a capsule's items (Edit -> Done) runs the capsule animation (move, item swap, tint
+    // cross-fade) on the bar's own capsule, which stays in the hierarchy throughout. OldGram: no liquid glass: with no
+    // scale pulse (iOS 27's glass pulsed).
+    func test_animatedItemChange_runsThePlainCapsuleAnimation() {
         let item = UINavigationItem(title: "Text Replacement")
         item.rightBarButtonItem = UIBarButtonItem(title: "Edit", style: .plain, target: nil, action: nil)
         let node = self.makeNode()
@@ -1188,7 +1190,8 @@ final class NavigationBarNodeTests: XCTestCase {
         XCTAssertTrue(rowView.rightPillBackgroundContainer(at: 0) === capsule)
         XCTAssertTrue(capsule?.superview === rowView)
         rowView.inPlaceTickForTesting(dt: 0.05)
-        XCTAssertGreaterThan(rowView.inPlaceStateForTesting(isLeft: false)?.pulse.height ?? 1.0, 1.0)
+        XCTAssertNotNil(rowView.inPlaceStateForTesting(isLeft: false))
+        XCTAssertEqual(rowView.inPlaceStateForTesting(isLeft: false)?.pulse.height ?? 0.0, 1.0)
         for _ in 0 ..< 240 {
             rowView.inPlaceTickForTesting(dt: 1.0 / 120.0)
         }

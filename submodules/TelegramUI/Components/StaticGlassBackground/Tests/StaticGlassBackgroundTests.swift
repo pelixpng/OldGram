@@ -140,4 +140,22 @@ final class StaticGlassBackgroundTests: XCTestCase {
         XCTAssertEqual(choice, StaticGlassAssetChoice(shape: .verticalCapsuleR15, scale: 37.0 / 30.0))
         XCTAssertTrue(staticGlassNeedsCutting(shapeWidth: 42.0 / choice.scale, assetFrameWidth: 165, scale: 3))
     }
+    
+    // OldGram: no liquid glass: a plate is the classic flat fill of its tint (the bar colour of the theme on the page, the
+    // media plate over media, a styled tint as it is), the shape's own size and radius, with no glass image.
+    func testPlatesAreClassicFlatFills() {
+        XCTAssertEqual(staticGlassClassicFillColor(tint: .panel, isDark: false), UIColor(red: 242.0 / 255.0, green: 242.0 / 255.0, blue: 242.0 / 255.0, alpha: 0.9))
+        XCTAssertEqual(staticGlassClassicFillColor(tint: .panel, isDark: true), UIColor(red: 29.0 / 255.0, green: 29.0 / 255.0, blue: 29.0 / 255.0, alpha: 0.9))
+        XCTAssertEqual(staticGlassClassicFillColor(tint: .media, isDark: false), UIColor(white: 0.0, alpha: 0.3))
+        XCTAssertEqual(staticGlassClassicFillColor(tint: .color(.red), isDark: true), .red)
+        
+        let view = StaticGlassBackgroundView()
+        view.update(size: CGSize(width: 60.0, height: 30.0), cornerRadius: 15.0, isDark: false, tint: .media)
+        XCTAssertTrue(view.subviews.allSatisfy { !($0 is UIImageView) })
+        let plate = view.subviews.first
+        XCTAssertEqual(plate?.frame, CGRect(x: 0.0, y: 0.0, width: 60.0, height: 30.0))
+        XCTAssertEqual(plate?.layer.cornerRadius, 15.0)
+        XCTAssertEqual(plate?.backgroundColor, UIColor(white: 0.0, alpha: 0.3))
+        XCTAssertEqual(view.contentView.frame, CGRect(x: 0.0, y: 0.0, width: 60.0, height: 30.0))
+    }
 }

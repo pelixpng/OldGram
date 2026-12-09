@@ -9,6 +9,25 @@ public enum StaticGlassTint: Equatable {
     case media
 }
 
+/// OldGram: no liquid glass: the classic flat colour a plate of this tint is filled with (`StaticGlassBackgroundView`):
+/// the theme's translucent bar colour (`theme.rootController.navigationBar.blurredBackgroundColor` of the day and the
+/// night theme) on the page, the classic media plate (`theme.chat.message.mediaDateAndStatusFillColor`, the same in both)
+/// over media, and a styled tint as it is.
+public func staticGlassClassicFillColor(tint: StaticGlassTint, isDark: Bool) -> UIColor {
+    switch tint {
+    case .panel:
+        if isDark {
+            return UIColor(red: 29.0 / 255.0, green: 29.0 / 255.0, blue: 29.0 / 255.0, alpha: 0.9)
+        } else {
+            return UIColor(red: 242.0 / 255.0, green: 242.0 / 255.0, blue: 242.0 / 255.0, alpha: 0.9)
+        }
+    case let .color(color):
+        return color
+    case .media:
+        return UIColor(white: 0.0, alpha: 0.3)
+    }
+}
+
 public enum StaticGlassAssetShape: String {
     case capsuleR10 = "capsule-r10"
     case capsuleR15 = "capsule-r15"

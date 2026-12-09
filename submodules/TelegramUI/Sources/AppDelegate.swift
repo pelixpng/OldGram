@@ -365,12 +365,9 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         defaultNavigationBarImpl = { presentationData in
             return NavigationBarNode(presentationData: presentationData)
         }
-        defaultNavigationBarTransitionRenderer = { bottom, top in
-            return makeNavigationBarTransitionRenderer(bottom: bottom, top: top)
-        }
-        defaultNavigationExpansionRenderer = { source, destination, operation in
-            return NavigationExpansionRendererImpl.make(source: source, destination: destination, operation: operation)
-        }
+        // OldGram: no liquid glass: neither the glass platter renderer (`defaultNavigationBarTransitionRenderer`) nor the
+        // glass expansion renderer (`defaultNavigationExpansionRenderer`) is installed. Left nil, a push or pop slides the
+        // bars with their screens and a profile opens with the ordinary push, as before glass.
         makeContextControllerImpl = { context, presentationData, configuration, recognizer, gesture, workaroundUseLegacyImplementation, disableScreenshots, hideReactionPanelTail in
             return ContextControllerImpl(
                 context: context,
@@ -1184,13 +1181,7 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
             }
             
             presentationDataPromise.set(sharedContext.presentationData)
-            #if targetEnvironment(simulator)
-            if CommandLine.arguments.contains("--context-menu-morph-gallery") {
-                DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
-                    self?.mainWindow.present(ContextMenuMorphDebugController(), on: .root)
-                }
-            }
-            #endif
+            // OldGram: no liquid glass: the simulator's context menu morph gallery (`--context-menu-morph-gallery`) is gone.
             #if DEBUG
             // The message widget runtime extension's self-test (Debug Settings ▸ "Widget extension self-test"), run at
             // launch and printed, for a check from the command line: `simctl launch --console-pty … -widget-extension-self-test`.
