@@ -206,6 +206,27 @@ open class TabBarControllerImpl: ViewController, TabBarController {
     /// camera's, as before the swipe) and loads no tab ahead of time beside the selected one.
     public var swipesBetweenTabsDisabled: () -> Bool = { false }
     
+    /// OldGram: a design system's own tab bar (`TabBarControllerCustomBar`), settable at any time. While it is set it
+    /// takes the place of Telegram's floating bar: docked at the bottom across the full width in every layout (no side
+    /// placement), the current tab's bottom inset its height, tabs switched by taps on it only (no swipes between tabs).
+    /// Setting it back to nil brings Telegram's bar back.
+    public var customBar: TabBarControllerCustomBar? {
+        get {
+            if !self.isNodeLoaded {
+                return nil
+            }
+            return self.tabBarControllerNode.customBar
+        }
+        set {
+            // A swipe between tabs ends where it is: the custom bar takes none.
+            self.finishTabSwipeImmediately()
+            self.tabBarControllerNode.customBar = newValue
+            if let layout = self.validLayout {
+                self.containerLayoutUpdated(layout, transition: .immediate)
+            }
+        }
+    }
+    
     private var theme: PresentationTheme
     private var strings: PresentationStrings
     
@@ -302,7 +323,10 @@ open class TabBarControllerImpl: ViewController, TabBarController {
                 if let validLayout = strongSelf.validLayout {
                     var updatedLayout = validLayout
                     
-                    if strongSelf.tabBarControllerNode.sidePlacement(for: validLayout) == nil {
+                    // OldGram: under the design system's own bar, its height.
+                    if let customBarHeight = strongSelf.tabBarControllerNode.customBarHeight {
+                        updatedLayout.intrinsicInsets.bottom = customBarHeight
+                    } else if strongSelf.tabBarControllerNode.sidePlacement(for: validLayout) == nil {
                         var tabBarHeight: CGFloat
                         var options: ContainerViewLayoutInsetOptions = []
                         if validLayout.metrics.widthClass == .regular {
@@ -404,6 +428,8 @@ open class TabBarControllerImpl: ViewController, TabBarController {
     }
     
     public func updateBackgroundAlpha(_ alpha: CGFloat, transition: ContainedViewLayoutTransition) {
+        // OldGram: the design system's own bar (`customBar`) keeps its background as well: an opaque docked bar, whose
+        // protocol has no separate background to fade (fading its view would take the icons away with it).
     }
     
     private func updateSelectedIndex(animated: Bool = false) {
@@ -416,6 +442,12 @@ open class TabBarControllerImpl: ViewController, TabBarController {
         
         var animated = animated
         if let layout = self.validLayout, case .regular = layout.metrics.widthClass {
+            animated = false
+        }
+        // OldGram: nor before the first layout, off screen: the tabs' views have no size yet, which makes the scale
+        // below infinite. A design system's tabs (`customBar`) go in before the root is shown, often at a new index
+        // (Settings restored after an account switch).
+        if self.validLayout == nil {
             animated = false
         }
         
@@ -512,6 +544,10 @@ open class TabBarControllerImpl: ViewController, TabBarController {
     
     public var takesSwipesBetweenTabs: Bool {
         if self.swipesBetweenTabsDisabled() {
+            return false
+        }
+        // OldGram: the design system's own bar switches tabs by taps only (`customBar` loads no node to answer).
+        if self.customBar != nil {
             return false
         }
         guard let layout = self.validLayout, layout.metrics.widthClass == .compact else {
@@ -935,7 +971,8 @@ open class TabBarControllerImpl: ViewController, TabBarController {
     }
     
     private func preloadNeighbour() {
-        guard self.isNodeLoaded, self.tabSwipe == nil, !self.swipesBetweenTabsDisabled(), let layout = self.validLayout, layout.metrics.widthClass == .compact, self.tabBarControllerNode.sidePlacement(for: layout) == nil else {
+        // OldGram: nor under the design system's own bar (`customBar`), which takes no swipes.
+        guard self.isNodeLoaded, self.tabSwipe == nil, !self.swipesBetweenTabsDisabled(), self.tabBarControllerNode.customBar == nil, let layout = self.validLayout, layout.metrics.widthClass == .compact, self.tabBarControllerNode.sidePlacement(for: layout) == nil else {
             return
         }
         guard let currentController = self.currentController, let selectedIndex = self.controllers.firstIndex(where: { $0 === currentController }) else {
@@ -1025,7 +1062,8 @@ open class TabBarControllerImpl: ViewController, TabBarController {
                 tabBarHeight = 49.0 + bottomInset
             }
             if !self.tabBarControllerNode.tabBarHidden && self.tabBarControllerNode.sidePlacement(for: layout) == nil {
-                updatedLayout.intrinsicInsets.bottom = tabBarHeight
+                // OldGram: under the design system's own bar, its height.
+                updatedLayout.intrinsicInsets.bottom = self.tabBarControllerNode.customBarHeight ?? tabBarHeight
             }
             
             currentController.containerLayoutUpdated(updatedLayout, transition: .immediate)

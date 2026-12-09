@@ -3643,6 +3643,8 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
                 return
             }
             storage.selected = designSystem
+            // OldGram: the chosen system's tabs come in on Telegram's root, under the fading picker.
+            context.rootController.oldGramApplyDesignSystem(designSystem)
             self.oldGramDismissDesignSystemPicker(finally: true)
             if let designSystemRootController = oldGramDesignSystemEntry(designSystem).makeRootController(context: context.context) {
                 self.mainWindow.viewController = designSystemRootController
@@ -3676,6 +3678,8 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
     
     // OldGram: the chosen system's root screen, or Telegram's while the system has none of its own.
     private func oldGramInstallRootController(context: AuthorizedApplicationContext, designSystem: OldGramDesignSystem, animated: Bool) {
+        // OldGram: the system's own tabs go on Telegram's root before it is put up, so it never shows Telegram's.
+        context.rootController.oldGramApplyDesignSystem(designSystem)
         let rootController: ContainableController
         if let designSystemRootController = oldGramDesignSystemEntry(designSystem).makeRootController(context: context.context) {
             rootController = designSystemRootController
