@@ -2,6 +2,8 @@ import Foundation
 import UIKit
 import Display
 
+/// OldGram: no liquid glass: it only tracks the touch (it never recognizes and cancels nothing) for `TouchEffect`'s flat
+/// press dim: no lift, no stretch, no highlight; `pressedScale` is kept for its owners and has no effect.
 public final class GlassHighlightGestureRecognizer: UIGestureRecognizer, UIGestureRecognizerDelegate {
     public weak var highlightContainerView: UIView?
     
@@ -50,8 +52,25 @@ public final class GlassHighlightGestureRecognizer: UIGestureRecognizer, UIGestu
         self.initialTouchLocation = nil
     }
     
+    /// OldGram: whether the touch is in a text field or text view inside `view` (the chat input's field in its glass).
+    private func isTextInputTouch(_ touch: UITouch, in view: UIView) -> Bool {
+        var current = touch.view
+        while let candidate = current {
+            if candidate is UITextInput {
+                return true
+            }
+            if candidate === view {
+                break
+            }
+            current = candidate.superview
+        }
+        return false
+    }
+
     override public func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
-        if let view = self.touchEffectView ?? self.view, let touch = touches.first {
+        // OldGram: no liquid glass: no press dim for a touch in a text field the glass holds: a classic text field does
+        // not dim while the cursor is placed or text is selected (UIKit's glass flexed there).
+        if let view = self.touchEffectView ?? self.view, let touch = touches.first, !self.isTextInputTouch(touch, in: view) {
             let touchLocation = touch.location(in: view)
             let touchEffect = TouchEffect(view: view, highlightContainerView: self.highlightContainerView)
             touchEffect.setParameters(self.parameters, animated: false)
@@ -84,6 +103,13 @@ public final class GlassHighlightGestureRecognizer: UIGestureRecognizer, UIGestu
               let view = self.touchEffectView ?? self.view,
               let touch = touches.first,
               let initialTouchLocation = self.initialTouchLocation else {
+            return
+        }
+        // OldGram: no liquid glass: the flat press ends once a scroll view takes the touch, as a classic button's
+        // highlight does (its touches are cancelled then), so a pressed panel in a list does not stay dim while it scrolls.
+        if let recognizers = touch.gestureRecognizers, recognizers.contains(where: { ($0.view as? UIScrollView)?.panGestureRecognizer === $0 && ($0.state == .began || $0.state == .changed) }) {
+            touchEffect.setIsTracking(false)
+            self.touchEffect = nil
             return
         }
         let touchLocation = touch.location(in: view)
@@ -178,11 +204,8 @@ final class TouchEffect {
 
     init(view: UIView, highlightContainerView: UIView?) {
         self.view = view
+        // OldGram: no liquid glass: no radial highlight in the container; the press dims (`applyCurrentTransform`).
         self.highlightContainerView = highlightContainerView
-        
-        if let highlightContainerView {
-            highlightContainerView.layer.addSublayer(self.radialHighlightLayer)
-        }
     }
     
     deinit {
@@ -290,38 +313,44 @@ final class TouchEffect {
         }
     }
 
+    /// OldGram: no liquid glass: the press is the classic flat dim, the view shown at `1 + pressedOpacityOffset` of its
+    /// alpha while pressed and faded back on release, as Telegram's highlight-tracking buttons do. It is an additive
+    /// opacity animation, so the view's alpha stays its owner's. No lift, no stretch toward the finger (the spring on
+    /// `sublayerTransform`), no radial highlight.
     func applyCurrentTransform(animated: Bool = true) {
         guard let view = self.view else {
             return
         }
-
-        let targetTransform = self.currentTransform(for: self.state, view: view)
-
-        if !animated {
-            view.layer.removeAnimation(forKey: "sublayerTransform")
-            view.layer.sublayerTransform = targetTransform
-            self.updateRadialHighlight(animated: false)
-            self.appliedState = self.state
+        let wasPressed = self.appliedState?.isTracking ?? false
+        self.appliedState = self.state
+        if self.state.isTracking == wasPressed {
             return
         }
-
-        let springParameters = self.currentSpringParameters(from: self.appliedState, to: self.state)
-        let animation = CASpringAnimation(keyPath: "sublayerTransform")
-        animation.fromValue = NSValue(caTransform3D: view.layer.presentation()?.sublayerTransform ?? view.layer.sublayerTransform)
-        animation.toValue = NSValue(caTransform3D: targetTransform)
-        animation.mass = springParameters.mass
-        animation.stiffness = springParameters.stiffness
-        animation.damping = springParameters.damping
-        animation.initialVelocity = springParameters.initialVelocity
-        animation.duration = animation.settlingDuration
-        animation.fillMode = .both
-        animation.isRemovedOnCompletion = false
-
-        view.layer.sublayerTransform = targetTransform
-        view.layer.add(animation, forKey: "sublayerTransform")
-        self.updateRadialHighlight(animated: true)
-        self.appliedState = self.state
+        if self.state.isTracking {
+            let animation = CABasicAnimation(keyPath: "opacity")
+            animation.isAdditive = true
+            animation.fromValue = TouchEffect.pressedOpacityOffset as NSNumber
+            animation.toValue = TouchEffect.pressedOpacityOffset as NSNumber
+            animation.duration = 0.1
+            animation.fillMode = .forwards
+            animation.isRemovedOnCompletion = false
+            view.layer.add(animation, forKey: TouchEffect.pressAnimationKey)
+        } else if animated {
+            let animation = CABasicAnimation(keyPath: "opacity")
+            animation.isAdditive = true
+            animation.fromValue = TouchEffect.pressedOpacityOffset as NSNumber
+            animation.toValue = 0.0 as NSNumber
+            animation.duration = 0.2
+            animation.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            view.layer.add(animation, forKey: TouchEffect.pressAnimationKey)
+        } else {
+            view.layer.removeAnimation(forKey: TouchEffect.pressAnimationKey)
+        }
     }
+
+    /// OldGram: how much the press takes off the view's opacity.
+    private static let pressedOpacityOffset: CGFloat = -0.4
+    private static let pressAnimationKey = "glassPressDim"
 
     func setParameters(_ parameters: Parameters, animated: Bool = false) {
         self.parameters = parameters

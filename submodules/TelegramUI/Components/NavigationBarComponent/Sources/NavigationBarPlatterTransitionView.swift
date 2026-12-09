@@ -382,7 +382,9 @@ public final class NavigationBarPlatterTransitionView: UIView {
     private var hasReportedSettled = true
     /// Whether a glass container merges the shapes in it (native glass), read as glass is hosted.
     var glassMergesShapes: () -> Bool = {
-        return GlassBackgroundContainerView.mergesShapes
+        // OldGram: no liquid glass: platters never merge into one glass shape (and the app installs no platter
+        // transition: `defaultNavigationBarTransitionRenderer` is left nil).
+        return false
     }
     /// Reduce Motion, read as each animation starts.
     public var isReduceMotionEnabled: () -> Bool = {
@@ -635,7 +637,9 @@ public final class NavigationBarPlatterTransitionView: UIView {
                 pressScale = 1.0
                 pressGlow = 0.0
             }
-            if abs(pressScale - 1.0) > 0.0005 {
+            // OldGram: no liquid glass: a press is never carried into a transition (`navigationBarReadsUIKitPress`): the
+            // classic press is the button's own dim, which ends with the touch; no capsule starts scaled up.
+            if navigationBarReadsUIKitPress, abs(pressScale - 1.0) > 0.0005 {
                 platter.press = NavigationSpringCurve(startTime: self.time, from: pressScale, target: 1.0, spring: NavigationBarGlassSettings.pressRelease, rest: .glass(0.0005))
             }
             if pressGlow > 0.001, NavigationBarPressGlowView.isAvailable {

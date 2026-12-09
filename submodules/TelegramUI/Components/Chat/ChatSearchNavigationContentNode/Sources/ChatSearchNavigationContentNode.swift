@@ -161,7 +161,9 @@ public final class ChatSearchNavigationContentNode: NavigationBarContentNode {
         self.backgroundContainer.update(size: size, isDark: self.theme.overallDarkAppearance, transition: transition)
         
         transition.setFrame(view: self.backgroundView, frame: backgroundFrame)
-        self.backgroundView.update(size: backgroundFrame.size, cornerRadius: backgroundFrame.height * 0.5, isDark: self.theme.overallDarkAppearance, tintColor: .init(kind: self.preferClearGlass ? .clear : .panel), isInteractive: true, transition: transition)
+        // OldGram: no liquid glass: the search field's panel is not interactive: a classic search field does not dim,
+        // and its clear button dims itself on press (the panel's flat press dim would dim it twice).
+        self.backgroundView.update(size: backgroundFrame.size, cornerRadius: backgroundFrame.height * 0.5, isDark: self.theme.overallDarkAppearance, tintColor: .init(kind: self.preferClearGlass ? .clear : .panel), isInteractive: false, transition: transition)
 
         if self.iconView.image == nil {
             self.iconView.image = UIImage(bundleImageName: "Navigation/Search")?.withRenderingMode(.alwaysTemplate)

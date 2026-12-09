@@ -95,6 +95,11 @@ public final class NewsChannelIslandView: UIView {
     private static let morphSettle = NewsSpring.islandMorph.settlingDuration
     private static let pressDownSettle = NewsSpring.islandPressDown.settlingDuration
     private static let pressUpSettle = NewsSpring.islandPressUp.settlingDuration
+    /// OldGram: no liquid glass: pressing the island does not lift or bounce the capsule (the mockup's glass press). The
+    /// panel's classic flat dim (`isInteractive: true`, `TouchEffect`) is its only press feedback.
+    private static var liftsOnPress: Bool {
+        return false
+    }
 
     override public init(frame: CGRect) {
         self.bandLayers = NewsIslandDye.bands.map { _ in SimpleGradientLayer() }
@@ -267,6 +272,10 @@ public final class NewsChannelIslandView: UIView {
     }
 
     private func setPressed(_ pressed: Bool) {
+        // OldGram: no liquid glass: no press lift (`liftsOnPress`); the panel dims instead.
+        if !Self.liftsOnPress {
+            return
+        }
         let now = CACurrentMediaTime()
         let from = self.currentScale(now: now)
         if pressed {
@@ -328,6 +337,7 @@ public final class NewsChannelIslandView: UIView {
         let scale = self.currentScale(now: now)
         self.capsuleView.transform = scale == 1.0 ? .identity : CGAffineTransform(scaleX: scale, y: scale)
         self.glassView.frame = CGRect(origin: CGPoint(), size: size)
+        // OldGram: interactive for the classic flat press dim only (`TouchEffect`); the capsule no longer lifts.
         self.glassView.update(size: size, cornerRadius: size.height * 0.5, isDark: theme.overallDarkAppearance, tintColor: .init(kind: self.preferClearGlass ? .clear : .panel), isInteractive: true, transition: .immediate)
         // Set on every layout: the glass may replace its native view.
         self.glassView.transitionView.morphsIntoContextMenu = true

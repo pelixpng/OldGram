@@ -111,7 +111,8 @@ public class ActionSheetSwitchNode: ActionSheetItemNode {
         self.label.frame = CGRect(origin: CGPoint(x: 16.0, y: floorToScreenPixels((size.height - labelSize.height) / 2.0)), size: labelSize)
         
         var switchSize = CGSize(width: 51.0, height: 31.0)
-        if let switchView = self.switchNode.view as? UISwitch {
+        // OldGram: no liquid glass: the switch node's view is the app's classic switch, not a UISwitch.
+        if let switchView = self.switchNode.view as? ClassicSwitchView {
             if self.switchNode.bounds.size.width.isZero {
                 switchView.sizeToFit()
             }

@@ -304,7 +304,8 @@ public class ItemListExpandableSwitchItemNode: ListViewItemNode, ItemListItemNod
     override public func didLoad() {
         super.didLoad()
         
-        (self.switchNode.view as? UISwitch)?.addTarget(self, action: #selector(self.switchValueChanged(_:)), for: .valueChanged)
+        // OldGram: no liquid glass: the switch nodes' view is the app's classic switch, not a UISwitch.
+        (self.switchNode.view as? ClassicSwitchView)?.addTarget(self, action: #selector(self.switchValueChanged(_:)), for: .valueChanged)
         self.switchGestureNode.view.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.tapGesture(_:))))
     }
     
@@ -559,7 +560,8 @@ public class ItemListExpandableSwitchItemNode: ListViewItemNode, ItemListItemNod
                         transition.updateTransformRotation(node: strongSelf.expandArrowNode, angle: item.isExpanded ? CGFloat.pi * -0.5 : CGFloat.pi * 0.5)
                     }
                     
-                    if let switchView = strongSelf.switchNode.view as? UISwitch {
+                    // OldGram: no liquid glass: the switch nodes' view is the app's classic switch, not a UISwitch.
+                    if let switchView = strongSelf.switchNode.view as? ClassicSwitchView {
                         if strongSelf.switchNode.bounds.size.width.isZero {
                             switchView.sizeToFit()
                         }
@@ -728,7 +730,8 @@ public class ItemListExpandableSwitchItemNode: ListViewItemNode, ItemListItemNod
         self.layer.animateAlpha(from: 1.0, to: 0.0, duration: 0.15, removeOnCompletion: false)
     }
     
-    @objc private func switchValueChanged(_ switchView: UISwitch) {
+    // OldGram: no liquid glass: the sender is the classic switch (`ClassicSwitchView`), not a UISwitch.
+    @objc private func switchValueChanged(_ switchView: ClassicSwitchView) {
         if let item = self.item {
             let value = switchView.isOn
             item.updated(value)
@@ -736,7 +739,8 @@ public class ItemListExpandableSwitchItemNode: ListViewItemNode, ItemListItemNod
     }
     
     @objc private func tapGesture(_ recognizer: UITapGestureRecognizer) {
-        if let item = self.item, let switchView = self.switchNode.view as? UISwitch, case .ended = recognizer.state {
+        // OldGram: no liquid glass: the switch nodes' view is the app's classic switch, not a UISwitch.
+        if let item = self.item, let switchView = self.switchNode.view as? ClassicSwitchView, case .ended = recognizer.state {
             if item.enabled {
                 let value = switchView.isOn
                 item.updated(!value)

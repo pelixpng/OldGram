@@ -228,6 +228,18 @@ public final class LiquidLensView: UIView {
     /// The lens's recent immediate positions (the finger's), newest last.
     private var immediateLensPositions: [(time: Double, position: CGPoint)] = []
 
+    /// OldGram: no liquid glass: UIKit's private `_UILiquidLensView` (the lifting, refracting, flexing selection) is not
+    /// used.
+    private static var usesSystemLens: Bool {
+        return false
+    }
+
+    /// OldGram: whether UIKit's lens draws the selection, with its lift and flex; never, so hosts that lift the selection
+    /// only for the lens (`HorizontalTabsComponent`) can tell.
+    public var hasSystemLens: Bool {
+        return self.lensView != nil
+    }
+
     public var selectionOrigin: CGPoint? {
         return self.params?.selectionOrigin
     }
@@ -293,8 +305,10 @@ public final class LiquidLensView: UIView {
             }
         }
         self.containerView.isUserInteractionEnabled = false
-        
-        if #available(iOS 26.0, *) {
+
+        // OldGram: no liquid glass: UIKit's private lens is never made (`usesSystemLens`), so `lensView` stays nil and
+        // the selection is the flat pill below on every OS.
+        if #available(iOS 26.0, *), LiquidLensView.usesSystemLens {
             if let viewClass = NSClassFromString("_UILiquidLensView") as AnyObject as? NSObjectProtocol {
                 let allocSelector = NSSelectorFromString("alloc")
                 let initSelector = NSSelectorFromString("initWithRestingBackground:")
@@ -748,7 +762,12 @@ public final class LiquidLensView: UIView {
         
         if let backgroundView = self.backgroundView {
             transition.setFrame(view: backgroundView, frame: CGRect(origin: CGPoint(), size: params.size))
-            backgroundView.update(size: params.size, cornerRadius: params.cornerRadius ?? (params.size.height * 0.5), isDark: params.isDark, tintColor: self.backgroundTintColor, isInteractive: true, transition: transition)
+            // OldGram: no liquid glass: the bar's panel is not interactive while it shows the selection: a press moves the
+            // selection pill to the pressed item (its hosts' selection gestures), the classic feedback of a tab bar or
+            // segmented control, which the panel's flat press dim of the whole bar would double. Collapsed, the pill is
+            // hidden (the tab bar's round button that ends its search, the emoji keyboard's bar with no active section),
+            // so the flat press dim is then its one press feedback.
+            backgroundView.update(size: params.size, cornerRadius: params.cornerRadius ?? (params.size.height * 0.5), isDark: params.isDark, tintColor: self.backgroundTintColor, isInteractive: params.isCollapsed, transition: transition)
         }
         
         if self.contentView.bounds.size != params.size {
@@ -780,7 +799,8 @@ public final class LiquidLensView: UIView {
         }
         if let legacyContentMaskBlobView = self.legacyContentMaskBlobView, let legacyLiftedContentBlobMaskView = self.legacyLiftedContentBlobMaskView, let legacySelectionView = self.legacySelectionView {
             let lensFrame = baseLensFrame.insetBy(dx: params.inset, dy: params.inset)
-            let effectiveLensFrame = lensFrame.insetBy(dx: params.isLifted ? -2.0 : 0.0, dy: params.isLifted ? -2.0 : 0.0)
+            // OldGram: no liquid glass: the selection does not grow while lifted (dragged); it stays the flat pill.
+            let effectiveLensFrame = lensFrame
             
             if legacyContentMaskBlobView.image?.size.height != lensFrame.height {
                 legacyContentMaskBlobView.image = generateStretchableFilledCircleImage(diameter: lensFrame.height, color: .black)

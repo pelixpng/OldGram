@@ -803,7 +803,9 @@ public final class SolidRoundedButtonNode: ASDisplayNode {
             self.subtitleNode.layer.animateAlpha(from: 0.0, to: 1.0, duration: 0.3)
         }
         
-        if self.glass {
+        // OldGram: no liquid glass: a `glass` button is the classic flat fill, without the rim chrome over it
+        // (`drawsGlassChrome`).
+        if self.glass && SolidRoundedButtonNode.drawsGlassChrome {
             let chromeView: UIImageView
             var chromeTransition = transition
             if let current = self.chromeView {
@@ -826,6 +828,11 @@ public final class SolidRoundedButtonNode: ASDisplayNode {
         }
         
         return buttonSize.height
+    }
+    
+    /// OldGram: no liquid glass: no button draws the glass rim chrome (`GlassBackgroundView.generateForegroundImage`).
+    private static var drawsGlassChrome: Bool {
+        return false
     }
     
     /// Lays out every layer that draws the button's shape (background, shimmer, border, glass chrome) at `size` with

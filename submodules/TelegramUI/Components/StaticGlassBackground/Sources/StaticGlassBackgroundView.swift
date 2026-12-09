@@ -5,18 +5,21 @@ import AppBundle
 /// A shape drawn with an image captured from iOS 27 glass instead of live glass: what the chat shows per message
 /// without bubbles, where live glass costs a backdrop effect per button. Laid out as GlassBackgroundView is: content goes
 /// into `contentView`, which spans the shape; the image reaches past it for the rim and the shadow.
+/// OldGram: no liquid glass: the shape is a flat plate of the tint's classic colour (`staticGlassClassicFillColor`),
+/// the shape's own size, with no captured glass image (no rim, no shadow); the assets are no longer read.
 public final class StaticGlassBackgroundView: UIView {
     public let contentView: UIView
-    private let imageView: UIImageView
+    // OldGram: the flat plate, in place of the glass image.
+    private let fillView: UIView
 
     override public init(frame: CGRect) {
-        self.imageView = UIImageView()
-        self.imageView.isUserInteractionEnabled = false
+        self.fillView = UIView()
+        self.fillView.isUserInteractionEnabled = false
         self.contentView = UIView()
 
         super.init(frame: frame)
 
-        self.addSubview(self.imageView)
+        self.addSubview(self.fillView)
         self.addSubview(self.contentView)
     }
 
@@ -24,27 +27,25 @@ public final class StaticGlassBackgroundView: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    /// `updateFrame` sets the frames of the image and the content as the caller animates this view's own frame (they
-    /// are set at once without it). `animateImageChange` crossfades to a new image (a tint chosen or cleared).
+    /// `updateFrame` sets the frames of the plate and the content as the caller animates this view's own frame (they
+    /// are set at once without it). `animateImageChange` fades to a new colour (a tint chosen or cleared).
     public func update(size: CGSize, cornerRadius: CGFloat, isDark: Bool, tint: StaticGlassTint, animateImageChange: Bool = false, updateFrame: ((UIView, CGRect) -> Void)? = nil) {
         let setFrame: (UIView, CGRect) -> Void = updateFrame ?? { view, frame in
             view.frame = frame
         }
         setFrame(self.contentView, CGRect(origin: CGPoint(), size: size))
-        guard let (image, margins) = StaticGlassImageCache.shared.image(size: size, cornerRadius: cornerRadius, isDark: isDark, tint: tint) else {
-            self.imageView.image = nil
-            return
+        // OldGram: no liquid glass: the classic flat plate, not `StaticGlassImageCache`'s glass image.
+        let color = staticGlassClassicFillColor(tint: tint, isDark: isDark)
+        if animateImageChange, let previousColor = self.fillView.backgroundColor, !previousColor.isEqual(color) {
+            let fade = CABasicAnimation(keyPath: "backgroundColor")
+            fade.fromValue = previousColor.cgColor
+            fade.toValue = color.cgColor
+            fade.duration = 0.2
+            self.fillView.layer.add(fade, forKey: "backgroundColor")
         }
-        if self.imageView.image !== image {
-            if animateImageChange && self.imageView.image != nil {
-                let fade = CATransition()
-                fade.type = .fade
-                fade.duration = 0.2
-                self.imageView.layer.add(fade, forKey: "contents")
-            }
-            self.imageView.image = image
-        }
-        setFrame(self.imageView, CGRect(x: -margins.left, y: -margins.top, width: size.width + margins.left + margins.right, height: size.height + margins.top + margins.bottom))
+        self.fillView.backgroundColor = color
+        self.fillView.layer.cornerRadius = max(0.0, min(cornerRadius, min(size.width, size.height) * 0.5))
+        setFrame(self.fillView, CGRect(origin: CGPoint(), size: size))
     }
 }
 

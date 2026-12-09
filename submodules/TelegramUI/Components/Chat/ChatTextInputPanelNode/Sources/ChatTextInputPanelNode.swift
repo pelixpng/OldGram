@@ -380,6 +380,12 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
     private var agentMenuId = 0
     /// Whether the composer's glass was last laid out stretching under a finger.
     private var isTextInputGlassInteractive = true
+    /// OldGram: no liquid glass: the field's panel never responds to a press (it was the glass's stretch under a finger):
+    /// a classic text field shows nothing when touched, and what is in it (Send, the accessory buttons, a voice draft's
+    /// trim handles) gives its own feedback, without the whole field dimming with it.
+    private static var textInputGlassRespondsToPress: Bool {
+        return false
+    }
     /// The last chip menu, which stays in the window until its close morph has let go of the chip.
     private weak var agentMenuController: ViewController?
     private var isAgentMenuOpenWaiting = false
@@ -3741,7 +3747,8 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         // The field's glass on the very curve its frame moves on (a custom spring stays that spring): what is in it (the
         // send button at its trailing end) moves on that curve, and would be cut off by a shape lagging behind.
         let textInputContainerBackgroundTransition = chatInputDictationComponentTransition(transition)
-        let isTextInputGlassInteractive = !(isAgentLayout && self.isAgentMenuActive)
+        // OldGram: no liquid glass: never interactive (`textInputGlassRespondsToPress`).
+        let isTextInputGlassInteractive = ChatTextInputPanelNode.textInputGlassRespondsToPress && !(isAgentLayout && self.isAgentMenuActive)
         self.textInputContainerBackgroundView.update(size: textInputContainerBackgroundFrame.size, cornerRadius: (isAgentLayout && !isAgentCollapsed) ? 20.0 : floor(minimalInputHeight * 0.5), isDark: interfaceState.theme.overallDarkAppearance, tintColor: defaultGlassTintColor, isInteractive: isTextInputGlassInteractive, transition: textInputContainerBackgroundTransition)
         if isTextInputGlassInteractive != self.isTextInputGlassInteractive {
             self.isTextInputGlassInteractive = isTextInputGlassInteractive
@@ -4261,7 +4268,9 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         let attachmentButtonFrame = CGRect(origin: CGPoint(x: attachmentButtonX, y: textInputFrame.maxY - attachmentPillHeight), size: CGSize(width: 40.0, height: attachmentPillHeight))
         attachmentButtonX += 40.0 + 6.0
         // On the very curve its frame moves on (a custom spring stays that spring), as the field's glass.
-        self.attachmentButtonBackground.update(size: attachmentButtonFrame.size, cornerRadius: 40.0 * 0.5, isDark: interfaceState.theme.overallDarkAppearance, tintColor: defaultGlassTintColor, isInteractive: true, transition: chatInputDictationComponentTransition(transition))
+        // OldGram: no liquid glass: the pill is not interactive: its buttons (attachment, AI) dim their own icons, the
+        // classic press, rather than the whole pill dimming over them as well (the flat press of interactive glass).
+        self.attachmentButtonBackground.update(size: attachmentButtonFrame.size, cornerRadius: 40.0 * 0.5, isDark: interfaceState.theme.overallDarkAppearance, tintColor: defaultGlassTintColor, isInteractive: false, transition: chatInputDictationComponentTransition(transition))
 
         transition.updateFrame(layer: self.attachmentButtonBackground.layer, frame: attachmentButtonFrame)
         // + tap target + disabled overlay + icon are pinned to the BOTTOM 40x40 slot of the capsule.

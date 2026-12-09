@@ -176,11 +176,17 @@ final class ProfileGiftDropView: UIView {
         lens.containerLayer.add(animation, forKey: "profileGiftLensFade")
     }
 
+    /// OldGram: no liquid glass: no drop refracts the backdrop behind it (the lens's displacement map).
+    private static var drawsLens: Bool {
+        return false
+    }
+    
     /// The lens while the drop shows, the open is not running and Reduce Transparency is off, followed as any of them
     /// changes (8d review: the setting was read once, when the drop was made). A lens made later starts from the drop's
     /// last layout.
     private func updateLensPresence() {
-        let wantsLens = !self.isHidden && !self.suppressesLens && !UIAccessibility.isReduceTransparencyEnabled
+        // OldGram: no liquid glass: never a lens (`drawsLens`), as under Reduce Transparency.
+        let wantsLens = ProfileGiftDropView.drawsLens && !self.isHidden && !self.suppressesLens && !UIAccessibility.isReduceTransparencyEnabled
         if wantsLens, self.lens == nil, let lens = ProfileGiftLensLayers() {
             self.lens = lens
             // Under the body, the sticker and the front, as it was made first.

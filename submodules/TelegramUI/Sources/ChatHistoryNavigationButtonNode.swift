@@ -37,6 +37,10 @@ class ChatHistoryNavigationButtonNode: ContextControllerSourceNode {
         didSet {
             self.tapRecognizer?.isEnabled = self.tapped != nil && self.isEnabled
             self.accessibilityTraits = self.isEnabled ? .button : [.button, .notEnabled]
+            // OldGram: no liquid glass: a disabled button's glass does not dim on press (`updateBackground`).
+            if self.isEnabled != oldValue {
+                self.updateBackground()
+            }
         }
     }
     
@@ -130,7 +134,8 @@ class ChatHistoryNavigationButtonNode: ContextControllerSourceNode {
             self.theme = theme
             self.preferClearGlass = preferClearGlass
 
-            self.backgroundView.update(size: self.backgroundView.bounds.size, cornerRadius: self.backgroundView.bounds.size.height * 0.5, isDark: theme.overallDarkAppearance, tintColor: .init(kind: self.preferClearGlass ? .clear : .panel), transition: .immediate)
+            // OldGram: no liquid glass: keeps the glass interactive while enabled (`updateBackground`).
+            self.updateBackground()
             self.imageView.tintColor = theme.chat.inputPanel.panelControlColor
             
             switch self.type {
@@ -160,6 +165,14 @@ class ChatHistoryNavigationButtonNode: ContextControllerSourceNode {
         }
     }
     
+    /// OldGram: no liquid glass: the glass's flat press dim is the button's only press feedback, so every update keeps it
+    /// interactive while the button is enabled (a theme change used to drop it: the default is not interactive) and not
+    /// while it is disabled, as a classic disabled button does not react.
+    private func updateBackground() {
+        let size = self.backgroundView.bounds.size
+        self.backgroundView.update(size: size, cornerRadius: size.height * 0.5, isDark: self.theme.overallDarkAppearance, tintColor: .init(kind: self.preferClearGlass ? .clear : .panel), isInteractive: self.isEnabled, transition: .immediate)
+    }
+
     private var absoluteRect: (CGRect, CGSize)?
     func update(rect: CGRect, within containerSize: CGSize, transition: ContainedViewLayoutTransition) {
         self.absoluteRect = (rect, containerSize)

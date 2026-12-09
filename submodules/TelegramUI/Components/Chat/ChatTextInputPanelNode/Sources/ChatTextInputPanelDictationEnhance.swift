@@ -108,7 +108,9 @@ extension ChatTextInputPanelDictation {
     /// corner and, carried on by its momentum, spreads out into the control, which comes into focus on it. False
     /// where that cannot be done.
     private func raiseEnhance(_ enhance: Enhance) -> Bool {
-        guard let panel = self.panel, let theme = panel.presentationInterfaceState?.theme, enhance.view.window != nil, let overlay = enhance.view.superview else {
+        // OldGram: no liquid glass: no drop of the island's glass (`movesByGlassDrops`): the caller animates the control
+        // in where it is.
+        guard ChatTextInputPanelDictation.movesByGlassDrops, let panel = self.panel, let theme = panel.presentationInterfaceState?.theme, enhance.view.window != nil, let overlay = enhance.view.superview else {
             return false
         }
         let glassContainer = panel.glassBackgroundContainer.contentView

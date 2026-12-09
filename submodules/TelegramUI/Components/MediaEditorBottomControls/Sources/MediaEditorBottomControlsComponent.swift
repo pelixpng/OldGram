@@ -746,7 +746,9 @@ public final class MediaEditorBottomControlsComponent: Component {
                     return (layout.leftFrame, [layout.leftFrame])
                 },
                 tintColor: self.tintColor(component.left.tint),
-                isInteractive: sideEnabled,
+                // OldGram: no liquid glass: the capsule is not interactive: its button dims its own content on press
+                // (`PlainButtonComponent`), which the capsule's flat press dim would dim twice.
+                isInteractive: false,
                 isVisible: !sidesHidden,
                 alpha: sideAlpha,
                 transition: transition,
@@ -766,7 +768,8 @@ public final class MediaEditorBottomControlsComponent: Component {
                     return (layout.rightFrame, [layout.rightFrame])
                 },
                 tintColor: self.tintColor(component.right.tint),
-                isInteractive: rightEnabled,
+                // OldGram: no liquid glass: not interactive, as the left capsule: its button dims itself on press.
+                isInteractive: false,
                 isVisible: !sidesHidden,
                 alpha: sideAlpha * (component.isRightEnabled ? 1.0 : mediaEditorBottomControlsDisabledAlpha),
                 transition: transition,
@@ -844,7 +847,9 @@ public final class MediaEditorBottomControlsComponent: Component {
                     return (layout.middleFrame, layout.itemFrames)
                 },
                 tintColor: .init(kind: .panel),
-                isInteractive: middleVisible && component.isMiddleEnabled,
+                // OldGram: no liquid glass: not interactive, as the side capsules: each of its buttons dims itself on press
+                // (`PlainButtonComponent`, or the highlightable button of `ContextReferenceButtonComponent`).
+                isInteractive: false,
                 isVisible: middleVisible,
                 alpha: component.isHidden ? 0.0 : (component.isMiddleEnabled ? 1.0 : mediaEditorBottomControlsDisabledAlpha) * contentAlpha,
                 transition: transition,

@@ -189,7 +189,8 @@ final class ProfileHeaderPillView: UIView {
         } else {
             tintColor = GlassBackgroundView.TintColor(kind: .untinted)
         }
-        glass.update(size: size, cornerRadius: size.height / 2.0, isDark: glassStyle.isDark, tintColor: tintColor, isInteractive: true, transition: transition)
+        // OldGram: no liquid glass: a classic panel, not interactive: the pill dims on press (`dimsOnPress`).
+        glass.update(size: size, cornerRadius: size.height / 2.0, isDark: glassStyle.isDark, tintColor: tintColor, isInteractive: false, transition: transition)
     }
 
     func update(text: NSAttributedString, style: Style, fill: UIColor, accessibilityLabel: String, transition: ComponentTransition) {
@@ -216,11 +217,9 @@ final class ProfileHeaderPillView: UIView {
         }
     }
 
-    /// The press: on glass, the interactive glass's own from iOS 26; a fill, and glass before iOS 26, dims.
+    /// The press: on a fill and on glass alike, the pill dims.
+    /// OldGram: no liquid glass: the classic dim on glass from iOS 26 too (the interactive glass's own press is gone).
     private var dimsOnPress: Bool {
-        if self.glassStyle != nil, #available(iOS 26.0, *) {
-            return false
-        }
         return true
     }
 

@@ -567,7 +567,9 @@ final class MediaEditorScreenComponent: Component {
             case gallery
         }
         func animateIn(from source: TransitionAnimationSource, bottomHandoff: MediaEditorBottomControlsHandoff? = nil, completion: @escaping () -> Void = {}) {
-            self.sharedBottomControlsView?.adopt(bottomHandoff ?? MediaEditorBottomControlsHandoff(left: nil, middle: nil, right: nil, didAdopt: {}))
+            // OldGram: no liquid glass: the camera's glass buttons never morph into the editor's capsules; the controls
+            // fade in place (the reduce-motion path), and `didAdopt` still hides the camera's own bottom row.
+            self.sharedBottomControlsView?.adopt(bottomHandoff ?? MediaEditorBottomControlsHandoff(left: nil, middle: nil, right: nil, didAdopt: {}), reduceMotion: true)
             
             if case .camera = source {
                 self.animatingButtons = true
@@ -592,7 +594,9 @@ final class MediaEditorScreenComponent: Component {
                         
             let transition = ComponentTransition(animation: .curve(duration: 0.2, curve: .easeInOut))
             if case .camera = source, let handBack {
-                self.sharedBottomControlsView?.handBack(handBack)
+                // OldGram: no liquid glass: the editor's capsules never spring back into the camera's buttons; they fade
+                // out in place while the camera fades its own bottom row back in.
+                self.sharedBottomControlsView?.handBack(handBack, reduceMotion: true)
             } else {
                 self.sharedBottomControlsView?.animateOutAsWhole(duration: mediaEditorBottomControlsDismissFadeDuration)
             }

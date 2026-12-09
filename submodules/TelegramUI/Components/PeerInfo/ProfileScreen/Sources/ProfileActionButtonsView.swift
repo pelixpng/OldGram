@@ -45,7 +45,7 @@ final class ProfileActionButtonsView: UIView {
             // (`docs/context-menu-liquid-morph.md`): the glass is the menus' reference view, never its wrapper, which
             // would leave the glass behind. The column's press scale stays off, as the legacy action row's and the bar
             // pills' do: a long press would hand the morph a scaled source.
-            self.glass.morphsIntoContextMenu = true
+            // OldGram: no liquid glass: the menus take the standard presentation from the panel (no morph).
             self.source.animateScale = false
             // The label takes no touches, so a tap on it lands on the column, whose layer renders nothing: such a view
             // gets no real touches on iOS 26/27 (root CLAUDE.md, "iOS 26/27 windows and touch delivery").
@@ -59,6 +59,8 @@ final class ProfileActionButtonsView: UIView {
     var onLongPress: ((ProfileButtonKind, UIView, ContextGesture) -> Void)?
     /// The button whose menu is open: the others dim, as today's header does.
     private var highlightedKind: ProfileButtonKind?
+    /// OldGram: no liquid glass: the column (circle and label) a touch is pressing, dimmed (`setPressedSource`).
+    private weak var pressedSource: UIView?
 
     /// The icon's box inside the circle, as today's button (`PeerInfoHeaderButtonNode`).
     private static let iconBoxSize = CGSize(width: 40.0, height: 40.0)
@@ -184,6 +186,45 @@ final class ProfileActionButtonsView: UIView {
         self.onTap?(kind, button.glass)
     }
 
+    /// OldGram: no liquid glass: the classic press highlight: the pressed column (its circle and its label) dims to 0.4
+    /// and fades back over 0.2 s, as today's header buttons (`PeerInfoHeaderButtonNode`). The glass is not interactive,
+    /// so this is the press's only feedback; a page drag, a tap's end and an opening menu end the touch, and with it this.
+    private func setPressedSource(_ source: UIView?) {
+        guard self.pressedSource !== source else {
+            return
+        }
+        if let previous = self.pressedSource {
+            previous.alpha = 1.0
+            previous.layer.animateAlpha(from: 0.4, to: 1.0, duration: 0.2)
+        }
+        self.pressedSource = source
+        if let source {
+            source.layer.removeAnimation(forKey: "opacity")
+            source.alpha = 0.4
+        }
+    }
+
+    /// OldGram: a touch in a column comes up the responder chain from the view it landed on (nothing in the column handles
+    /// touches itself): the press highlight (`setPressedSource`).
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        super.touchesBegan(touches, with: event)
+        if let view = touches.first?.view, let button = self.buttons.first(where: { view.isDescendant(of: $0.source) }) {
+            self.setPressedSource(button.source)
+        }
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        super.touchesEnded(touches, with: event)
+        // OldGram: the press highlight ends (`setPressedSource`).
+        self.setPressedSource(nil)
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        super.touchesCancelled(touches, with: event)
+        // OldGram: the press highlight ends (`setPressedSource`).
+        self.setPressedSource(nil)
+    }
+
     /// Dims every button but `kind` (nil: none), as today while a button's menu is open.
     func setHighlighted(_ kind: ProfileButtonKind?) {
         guard self.highlightedKind != kind else {
@@ -229,6 +270,7 @@ final class ProfileActionButtonsView: UIView {
             }
         }
         // While a fade runs, the tint it shows: the layout's transition moves only the size.
+        // OldGram: not interactive: the column's classic highlight is the press (`setPressedSource`).
         button.glass.update(size: size, cornerRadius: cornerRadius, isDark: isDark, tintColor: button.shownGlassTint ?? tint, transition: transition)
     }
 

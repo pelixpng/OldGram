@@ -196,7 +196,8 @@ private final class PeerInfoScreenSwitchItemNode: PeerInfoScreenItemNode {
         
         transition.updateFrame(node: self.textNode, frame: textFrame)
         
-        if let switchView = self.switchNode.view as? UISwitch {
+        // OldGram: no liquid glass: the switch node's view is the app's classic switch, not a UISwitch.
+        if let switchView = self.switchNode.view as? ClassicSwitchView {
             if self.switchNode.bounds.size.width.isZero {
                 switchView.sizeToFit()
             }
@@ -211,7 +212,9 @@ private final class PeerInfoScreenSwitchItemNode: PeerInfoScreenItemNode {
             self.lockedButtonNode?.frame = switchFrame
             
             if let lockedIconNode = self.lockedIconNode, let icon = lockedIconNode.image {
-                lockedIconNode.frame = CGRect(origin: CGPoint(x: switchFrame.minX + 16.0 - UIScreenPixel, y: switchFrame.minY + 8.0), size: icon.size)
+                // OldGram: no liquid glass: the lock on the classic 51×31 switch's knob, as ItemListSwitchItem places it
+                // (it was placed for iOS 26's 63×28 glass switch).
+                lockedIconNode.frame = CGRect(origin: CGPoint(x: item.value ? switchFrame.maxX - icon.size.width - 11.0 + UIScreenPixel : switchFrame.minX + 11.0 - UIScreenPixel, y: switchFrame.minY + 9.0), size: icon.size)
             }
         }
         

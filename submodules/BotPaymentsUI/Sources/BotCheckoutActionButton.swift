@@ -50,18 +50,22 @@ final class BotCheckoutActionButton: HighlightTrackingButtonNode {
         self.addSubnode(self.activeBackgroundNode)
         self.addSubnode(self.labelNode)
         
+        // OldGram: no liquid glass: the classic press highlight, the fill and the title dimming while pressed (the button
+        // grew and brightened on a spring, as a glass button lifts).
         self.highligthedChanged = { [weak self] highlighted in
             guard let self else {
                 return
             }
-            let transition = ContainedViewLayoutTransition.animated(duration: highlighted ? 0.25 : 0.35, curve: .spring)
             if highlighted {
-                let highlightedColor = self.activeFillColor.withMultiplied(hue: 1.0, saturation: 0.77, brightness: 1.01)
-                transition.updateBackgroundColor(node: self.activeBackgroundNode, color: highlightedColor)
-                transition.updateTransformScale(node: self, scale: 1.05)
+                self.activeBackgroundNode.layer.removeAnimation(forKey: "opacity")
+                self.activeBackgroundNode.alpha = 0.55
+                self.labelNode.layer.removeAnimation(forKey: "opacity")
+                self.labelNode.alpha = 0.55
             } else {
-                transition.updateBackgroundColor(node: self.activeBackgroundNode, color: self.activeFillColor)
-                transition.updateTransformScale(node: self, scale: 1.0)
+                self.activeBackgroundNode.alpha = 1.0
+                self.activeBackgroundNode.layer.animateAlpha(from: 0.55, to: 1.0, duration: 0.2)
+                self.labelNode.alpha = 1.0
+                self.labelNode.layer.animateAlpha(from: 0.55, to: 1.0, duration: 0.2)
             }
         }
     }

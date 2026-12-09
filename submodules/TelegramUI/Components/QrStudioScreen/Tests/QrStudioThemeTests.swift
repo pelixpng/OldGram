@@ -53,8 +53,9 @@ final class QrStudioThemeTests: XCTestCase {
         XCTAssertFalse(dark.isLight)
     }
 
+    // OldGram: no liquid glass: every backdrop takes the classic panel (a clear tint would draw nothing without glass).
     func testEveryBackdropUsesUntintedRegularGlass() {
-        let untinted = GlassBackgroundView.TintColor(kind: .custom(style: .default, color: .clear))
+        let untinted = GlassBackgroundView.TintColor(kind: .panel)
         XCTAssertEqual(QrStudioGlass.tint(.theme(self.theme("b", [0x1c2b40, 0x0d1520]))), untinted)
         XCTAssertEqual(QrStudioGlass.tint(.emoji([], palette: QrStudioPalette.fallback)), untinted)
         XCTAssertEqual(QrStudioGlass.tint(.color(QrStudioPalette.fallback)), untinted)

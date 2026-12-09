@@ -64,7 +64,8 @@ struct MessageListView: View {
                     onCancelDownload:  { fileId in store.cancelFileDownload(fileId: fileId) },
                     size: 36
                 )
-                .glassEffect(in: Circle())
+                // OldGram: no liquid glass: a flat translucent grey disc behind the avatar.
+                .background(Color.white.opacity(0.16), in: Circle())
             }
         }
         .sheet(item: $presentedPhoto) { photo in

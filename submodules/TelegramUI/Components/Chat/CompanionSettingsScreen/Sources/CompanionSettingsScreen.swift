@@ -1,6 +1,7 @@
 import Foundation
 import UIKit
 import Display
+import AsyncDisplayKit
 import ComponentFlow
 import SwiftSignalKit
 import TelegramCore
@@ -11,6 +12,7 @@ import BundleIconComponent
 import GlassBarButtonComponent
 import AccountContext
 import ChatCompanion
+import SegmentedControlNode
 
 /// The sheet's content: the duck, large and alive, over a Boy / Girl switch and rows of figures and hairstyles.
 /// Every choice applies at once and is stored for all chats.
@@ -43,7 +45,9 @@ private final class CompanionSettingsContentComponent: Component {
         static let heroWidthFraction: CGFloat = 0.44
 
         private let closeButton = ComponentView<Empty>()
-        private let genderControl = UISegmentedControl(items: ["👦", "👧"])
+        // OldGram: no liquid glass: the Boy / Girl switch is the classic segmented control drawn by the app (the
+        // UISegmentedControl's selection is a liquid glass lens on iOS 26 and later). Its colors come with the theme.
+        private let genderControl = SegmentedControlNode(theme: SegmentedControlTheme(backgroundColor: .clear, foregroundColor: .white, shadowColor: .black, textColor: .black, dividerColor: .clear), items: [SegmentedControlItem(title: "👦"), SegmentedControlItem(title: "👧")], selectedIndex: 0)
         private let figureLabel = UILabel()
         private let hairLabel = UILabel()
         private let figureRow = CompanionOptionRowView()
@@ -56,9 +60,12 @@ private final class CompanionSettingsContentComponent: Component {
 
         override init(frame: CGRect) {
             super.init(frame: frame)
-            self.genderControl.addTarget(self, action: #selector(self.genderChanged), for: .valueChanged)
-            self.genderControl.setTitleTextAttributes([.font: UIFont.systemFont(ofSize: 20.0)], for: .normal)
-            self.genderControl.accessibilityLabel = "Boy or girl"
+            // OldGram: no liquid glass: the classic control reports a pick by its callback; VoiceOver names the group.
+            self.genderControl.selectedIndexChanged = { [weak self] _ in
+                self?.genderChanged()
+            }
+            self.genderControl.view.accessibilityContainerType = .semanticGroup
+            self.genderControl.view.accessibilityLabel = "Boy or girl"
             for (label, text) in [(self.figureLabel, "FIGURE"), (self.hairLabel, "HAIRSTYLE")] {
                 label.text = text
                 label.font = UIFont.systemFont(ofSize: 13.0, weight: .regular)
@@ -71,7 +78,7 @@ private final class CompanionSettingsContentComponent: Component {
                 guard let self, let look = self.look else { return }
                 self.choose(CompanionLook(figure: look.figure, hair: id))
             }
-            for view in [self.genderControl, self.figureLabel, self.figureRow, self.hairLabel, self.hairRow] as [UIView] {
+            for view in [self.genderControl.view, self.figureLabel, self.figureRow, self.hairLabel, self.hairRow] as [UIView] {
                 self.addSubview(view)
             }
         }
@@ -80,9 +87,10 @@ private final class CompanionSettingsContentComponent: Component {
             fatalError("init(coder:) has not been implemented")
         }
 
-        @objc private func genderChanged() {
+        // OldGram: no liquid glass: called by the classic segmented control's `selectedIndexChanged`.
+        private func genderChanged() {
             guard let component = self.component else { return }
-            let gender: CompanionGender = self.genderControl.selectedSegmentIndex == 0 ? .boy : .girl
+            let gender: CompanionGender = self.genderControl.selectedIndex == 0 ? .boy : .girl
             self.choose(component.catalog.look(selectingGender: gender))
         }
 
@@ -143,6 +151,8 @@ private final class CompanionSettingsContentComponent: Component {
             self.cardColor = theme.list.itemBlocksBackgroundColor
             self.textColor = theme.list.itemPrimaryTextColor
             self.accentColor = theme.list.itemAccentColor
+            // OldGram: no liquid glass: the classic segmented control in the theme's colors.
+            self.genderControl.updateTheme(SegmentedControlTheme(theme: theme))
             let height = self.layout(size: CGSize(width: availableSize.width, height: 0.0), bottomInset: environment.safeInsets.bottom)
             return CGSize(width: availableSize.width, height: height)
         }
@@ -175,8 +185,14 @@ private final class CompanionSettingsContentComponent: Component {
             }
             var y = heroFrame.maxY + 83.0
             let gender = component.catalog.gender(of: look)
-            self.genderControl.selectedSegmentIndex = gender == .boy ? 0 : 1
-            self.genderControl.frame = CGRect(x: sideInset, y: y, width: width - sideInset * 2.0, height: 32.0)
+            self.genderControl.selectedIndex = gender == .boy ? 0 : 1
+            // OldGram: no liquid glass: the classic control lays itself out only for a new width, so that a pick
+            // still slides its selection over (it lays out again, animated, after reporting the pick).
+            let genderControlFrame = CGRect(x: sideInset, y: y, width: width - sideInset * 2.0, height: 32.0)
+            if self.genderControl.frame.size != genderControlFrame.size {
+                let _ = self.genderControl.updateLayout(.stretchToFill(width: genderControlFrame.width), transition: .immediate)
+            }
+            self.genderControl.frame = genderControlFrame
             y += 32.0 + 18.0
             self.figureLabel.frame = CGRect(x: sideInset + 4.0, y: y, width: width - sideInset * 2.0, height: 18.0)
             y += 18.0 + 6.0

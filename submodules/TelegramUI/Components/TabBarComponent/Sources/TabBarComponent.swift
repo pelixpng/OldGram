@@ -183,7 +183,9 @@ public final class NavigationSearchView: UIView {
         transition.setFrame(view: self.backgroundView, frame: CGRect(origin: CGPoint(), size: backgroundSize))
         let alphaTransition: ComponentTransition = transition.animation.isImmediate ? .immediate : .easeInOut(duration: 0.25)
 
-        self.backgroundView.update(size: backgroundSize, cornerRadius: backgroundSize.height * 0.5, isDark: params.theme.overallDarkAppearance, tintColor: .init(kind: .untinted), isInteractive: true, transition: transition)
+        // OldGram: no liquid glass: the flat press dim is the idle search button's feedback; the active capsule is a search
+        // field whose clear button highlights itself, so it does not dim (no double dim, no dim on a plain field).
+        self.backgroundView.update(size: backgroundSize, cornerRadius: backgroundSize.height * 0.5, isDark: params.theme.overallDarkAppearance, tintColor: .init(kind: .untinted), isInteractive: !params.isActive, transition: transition)
 
         if self.iconView.image == nil {
             self.iconView.image = UIImage(bundleImageName: "Navigation/Search")?.withRenderingMode(.alwaysTemplate)
@@ -505,7 +507,8 @@ public final class TabBarComponent: Component {
     public init(
         theme: PresentationTheme,
         tintSelectedItem: Bool = true,
-        isLiftedStateEnabled: Bool = true,
+        // OldGram: no liquid glass: by default a drag does not lift (scale up) the selected item or the selection.
+        isLiftedStateEnabled: Bool = false,
         strings: PresentationStrings,
         items: [Item],
         search: Search?,

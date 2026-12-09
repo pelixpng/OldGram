@@ -33,8 +33,10 @@ final class AgentComposerContourGlowView: UIView {
     }
 
     private static let bloomCount = 16
-    private static let streakCount = 44
-    private static let hotCount = 16
+    // OldGram: no liquid glass: no glints on a glass edge: a light is its soft bloom of color alone, without the thin
+    // bright streak and its white-hot middle (no sprites of them are made).
+    private static let streakCount = 0
+    private static let hotCount = 0
 
     private let rimLayer = CAShapeLayer()
     private var samples: [CGPoint] = []
@@ -84,7 +86,8 @@ final class AgentComposerContourGlowView: UIView {
         self.rimLayer.fillColor = nil
         self.rimLayer.lineWidth = 0.8
         self.rimLayer.opacity = 0.0
-        self.layer.addSublayer(self.rimLayer)
+        // OldGram: no liquid glass: no rim line along the edge (the layer is kept, unattached, for `rimIntensity` and the
+        // ripple's flare, which then show nothing).
         self.applyColors()
     }
 

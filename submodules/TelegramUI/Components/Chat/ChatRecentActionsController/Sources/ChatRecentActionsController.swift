@@ -404,16 +404,9 @@ public final class ChatRecentActionsController: TelegramBaseController {
     }
 
     private func updatePreferredGlassType() {
-        var preferredGlassType: ChatPresentationInterfaceState.GlassType = .default
-        if self.isNodeLoaded && self.controllerNode.backgroundContentIsSaturated {
-            preferredGlassType = .clear
-        }
-        if !self.presentationData.theme.overallDarkAppearance {
-            preferredGlassType = .default
-        }
-        if self.context.sharedContext.immediateExperimentalUISettings.forceClearGlass {
-            preferredGlassType = .clear
-        }
+        // OldGram: no liquid glass: the admin log always uses the classic theme panel (`.default`); neither a saturated
+        // dark wallpaper nor the removed "Force clear glass" debug switch picks clear glass.
+        let preferredGlassType: ChatPresentationInterfaceState.GlassType = .default
 
         if self.preferredGlassType != preferredGlassType {
             self.preferredGlassType = preferredGlassType

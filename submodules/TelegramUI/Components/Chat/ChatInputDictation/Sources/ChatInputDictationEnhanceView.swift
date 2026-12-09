@@ -80,6 +80,11 @@ public final class ChatInputDictationEnhanceView: UIView {
 
     /// While it unfolds out of a drop of glass, its own glass is hidden.
     private var isGlassHidden = false
+    /// OldGram: no liquid glass: the capsules never respond to a press themselves (the flat dim of interactive glass):
+    /// Enhance, the chevron and undo dim their own content, the classic press, without the capsule dimming over it too.
+    private static var glassRespondsToPress: Bool {
+        return false
+    }
     /// With the style menu's part (the chevron); without it the control is Enhance alone (as over the live field).
     public var showsMenu = true
     private var glassParams: (size: CGSize, isDark: Bool)?
@@ -216,13 +221,15 @@ public final class ChatInputDictationEnhanceView: UIView {
         transition.updateFrame(view: self.background, frame: glassFrame)
         self.glassParams = (glassFrame.size, isDark)
         transition.updateFrame(view: self.contentContainer, frame: CGRect(origin: CGPoint(), size: glassFrame.size))
-        self.background.update(size: glassFrame.size, cornerRadius: height * 0.5, isDark: isDark, tintColor: tint, isInteractive: true, isVisible: !self.isGlassHidden, transition: ComponentTransition(transition))
+        // OldGram: no liquid glass: not interactive (`glassRespondsToPress`).
+        self.background.update(size: glassFrame.size, cornerRadius: height * 0.5, isDark: isDark, tintColor: tint, isInteractive: ChatInputDictationEnhanceView.glassRespondsToPress, isVisible: !self.isGlassHidden, transition: ComponentTransition(transition))
 
         let undoFrame = CGRect(x: glassWidth + undoSpacing, y: 0.0, width: undoSize.width, height: undoSize.height)
         // By bounds and position: it is scaled down while hidden, and a frame set on a scaled view comes out scaled up.
         transition.updateBounds(layer: self.undoBackground.layer, bounds: CGRect(origin: CGPoint(), size: undoFrame.size))
         transition.updatePosition(layer: self.undoBackground.layer, position: CGPoint(x: undoFrame.midX, y: undoFrame.midY))
-        self.undoBackground.update(size: undoSize, cornerRadius: height * 0.5, isDark: isDark, tintColor: tint, isInteractive: true, transition: ComponentTransition(transition))
+        // OldGram: no liquid glass: not interactive (`glassRespondsToPress`).
+        self.undoBackground.update(size: undoSize, cornerRadius: height * 0.5, isDark: isDark, tintColor: tint, isInteractive: ChatInputDictationEnhanceView.glassRespondsToPress, transition: ComponentTransition(transition))
         transition.updateAlpha(layer: self.undoBackground.layer, alpha: canUndo ? 1.0 : 0.0)
         transition.updateTransformScale(layer: self.undoBackground.layer, scale: canUndo ? 1.0 : 0.6)
         self.undoButton.isUserInteractionEnabled = canUndo
@@ -362,7 +369,8 @@ public final class ChatInputDictationEnhanceView: UIView {
         guard let glass = self.glassParams else {
             return
         }
-        self.background.update(size: glass.size, cornerRadius: glass.size.height * 0.5, isDark: glass.isDark, tintColor: .init(kind: .panel), isInteractive: true, isVisible: !self.isGlassHidden, transition: .immediate)
+        // OldGram: no liquid glass: not interactive (`glassRespondsToPress`).
+        self.background.update(size: glass.size, cornerRadius: glass.size.height * 0.5, isDark: glass.isDark, tintColor: .init(kind: .panel), isInteractive: ChatInputDictationEnhanceView.glassRespondsToPress, isVisible: !self.isGlassHidden, transition: .immediate)
     }
 
     /// The control's glass, in its own bounds.

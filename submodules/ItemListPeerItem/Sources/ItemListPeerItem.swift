@@ -1115,7 +1115,8 @@ public class ItemListPeerItemNode: ItemListRevealOptionsItemNode, ItemListItemNo
                 currentCheckNode = nil
             }
             
-            if let currentSwitchNode, let switchView = currentSwitchNode.view as? UISwitch {
+            // OldGram: no liquid glass: the switch node's view is the app's classic switch, not a UISwitch.
+            if let currentSwitchNode, let switchView = currentSwitchNode.view as? ClassicSwitchView {
                 if currentSwitchNode.bounds.size.width.isZero {
                     switchView.sizeToFit()
                 }

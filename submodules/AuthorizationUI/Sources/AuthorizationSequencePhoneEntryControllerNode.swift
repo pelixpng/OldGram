@@ -289,7 +289,8 @@ private final class ContactSyncNode: ASDisplayNode {
     
     func updateLayout(width: CGFloat) -> CGSize {
         var switchSize = CGSize(width: 51.0, height: 31.0)
-        if let switchView = self.switchNode.view as? UISwitch {
+        // OldGram: no liquid glass: the switch node's view is the app's classic switch, not a UISwitch.
+        if let switchView = self.switchNode.view as? ClassicSwitchView {
             if self.switchNode.bounds.size.width.isZero {
                 switchView.sizeToFit()
             }

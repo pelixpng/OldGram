@@ -259,14 +259,14 @@ final class NavigationBarComponentViewTests: XCTestCase {
     }
 
     // iPhone Duo's side column: the chat's avatar (a node, generic tint) is the column capsule's only item, so its glass
-    // is a 48 pt circle around the 44 pt button. An expansion asks for it, and for the press UIKit drew on it, before the
-    // bar detaches its platters: the press comes from the sampler (UIKit takes a tap's off before the action runs).
-    // Measured 2026-10-18: the expansion took the 44 pt button for the circle and lost the lifted circle's press.
-    func test_rightButtonCapsule_columnItem_isTheColumnsCapsule_withTheSampledPress() {
+    // is a 48 pt circle around the 44 pt button. An expansion asks for it before the bar detaches its platters.
+    // OldGram: no liquid glass: the bar reads no UIKit press off a capsule's glass, so the capsule's press is 1 however its
+    // glass is drawn, during a touch and after it.
+    func test_rightButtonCapsule_columnItem_isTheColumnsCapsule_withNoPress() {
         let node = HostedNode()
         let content = NavigationBarComponent.Content(title: .text("Chat"), back: .back, leftButton: nil, rightButtons: [NavigationBarComponent.Button(id: "avatar", content: .node(node), action: { _ in })], backPressed: {})
         let view = self.makeBar(content: content, sideColumnLength: 400.0)
-        guard let capsule = view.columnButtonsBackgroundContainer, let glass = navigationBarTestGlassEffectView(content: capsule.contentView, container: capsule), let button = view.rightButtonViews["avatar"] else {
+        guard let capsule = view.columnButtonsBackgroundContainer, let button = view.rightButtonViews["avatar"] else {
             XCTFail("no column capsule")
             return
         }
@@ -274,48 +274,44 @@ final class NavigationBarComponentViewTests: XCTestCase {
         XCTAssertEqual(capsule.bounds.size, CGSize(width: 48.0, height: 48.0))
         XCTAssertTrue(view.rightButtonCapsule(containing: button)?.container === capsule)
         XCTAssertEqual(view.rightButtonCapsule(containing: button)?.pressScale ?? 0.0, 1.0, accuracy: 0.001)
+        // The column hangs outside the bar: its host hit-tests it through the bar.
+        XCTAssertNotNil(view.sideColumnHitTest(capsule.convert(CGPoint(x: capsule.bounds.midX, y: capsule.bounds.midY), to: view.sideColumnView), with: nil))
 
         var now = 100.0
         view.pressSamplerClock = {
             return now
         }
-        let restBounds = glass.bounds
-        let center = glass.center
-        // The column hangs outside the bar: its host hit-tests it through the bar.
-        XCTAssertNotNil(view.sideColumnHitTest(capsule.convert(CGPoint(x: capsule.bounds.midX, y: capsule.bounds.midY), to: view.sideColumnView), with: nil))
+        // What UIKit's press would draw on native glass (none is made in OldGram): the glass grows. Nothing reads it.
+        let glass = navigationBarTestGlassEffectView(content: capsule.contentView, container: capsule)
+        let center = glass?.center ?? CGPoint()
         for frame in 1 ... 10 {
             now = 100.0 + Double(frame) / 60.0
             let size = 48.0 + 16.0 * Double(frame) / 10.0
-            glass.bounds = CGRect(x: 0.0, y: 0.0, width: size, height: size)
-            glass.center = center
+            glass?.bounds = CGRect(x: 0.0, y: 0.0, width: size, height: size)
+            glass?.center = center
             view.tickPressSampler()
         }
-        // Held: the live press.
-        XCTAssertEqual(view.rightButtonCapsule(containing: button)?.pressScale ?? 1.0, 64.0 / 48.0, accuracy: 0.001)
-        // The touch ends: UIKit takes the press off, then the action starts the expansion, which asks at once.
+        XCTAssertEqual(view.rightButtonCapsule(containing: button)?.pressScale ?? 0.0, 1.0, accuracy: 0.001)
         now += 1.0 / 120.0
-        glass.bounds = restBounds
-        glass.center = center
-        XCTAssertEqual(view.rightButtonCapsule(containing: button)?.pressScale ?? 1.0, 64.0 / 48.0, accuracy: 0.001)
-        // Long after: no press.
-        now += 1.0
         XCTAssertEqual(view.rightButtonCapsule(containing: button)?.pressScale ?? 0.0, 1.0, accuracy: 0.001)
     }
 
-    // The row's circle is its own capsule: 44 pt, with the press UIKit draws on it.
-    func test_rightButtonCapsule_rowCircle_isItsPill_withTheLivePress() {
+    // The row's circle is its own capsule: 44 pt. OldGram: no liquid glass: with no press read (1) whatever its glass draws.
+    func test_rightButtonCapsule_rowCircle_isItsPill_withNoPress() {
         let bar = ComponentView<Empty>()
         let view = self.updateBar(bar, back: nil, right: self.chatsButtons(), transition: .immediate)
-        guard let circle = view.rightPillBackgroundContainer(at: 0), let glass = navigationBarTestGlassEffectView(content: circle.contentView, container: circle), let compose = view.rightButtonViews["compose"] else {
+        guard let circle = view.rightPillBackgroundContainer(at: 0), let compose = view.rightButtonViews["compose"] else {
             XCTFail("no circle")
             return
         }
         XCTAssertTrue(view.rightButtonCapsule(containing: compose)?.container === circle)
         XCTAssertEqual(circle.bounds.height, 44.0)
-        let center = glass.center
-        glass.bounds = CGRect(x: 0.0, y: 0.0, width: 60.0, height: 60.0)
-        glass.center = center
-        XCTAssertEqual(view.rightButtonCapsule(containing: compose)?.pressScale ?? 1.0, 60.0 / 44.0, accuracy: 0.001)
+        if let glass = navigationBarTestGlassEffectView(content: circle.contentView, container: circle) {
+            let center = glass.center
+            glass.bounds = CGRect(x: 0.0, y: 0.0, width: 60.0, height: 60.0)
+            glass.center = center
+        }
+        XCTAssertEqual(view.rightButtonCapsule(containing: compose)?.pressScale ?? 0.0, 1.0, accuracy: 0.001)
     }
 
     func test_withoutColumn_backIsInTheRow() {
@@ -491,10 +487,10 @@ final class NavigationBarComponentViewTests: XCTestCase {
         return view
     }
 
-    // An animated change of a capsule's items (Edit -> Done) animates as iOS 27's glass does on the bar's own capsule:
-    // the same capsule (so its press carries on), morphing from the old frame, pulsing, with the new items
-    // materializing; at rest it is at its new frame with no transform left.
-    func test_inPlaceItemChange_keepsTheCapsule_andAnimatesNatively() {
+    // An animated change of a capsule's items (Edit -> Done) animates on the bar's own capsule: the same capsule, moving
+    // from the old frame, with the new items fading in; at rest it is at its new frame with no transform left.
+    // OldGram: no liquid glass: by default it takes the plain path, with no pulse (it used to pulse as iOS 27's glass).
+    func test_inPlaceItemChange_keepsTheCapsule_andAnimatesWithoutAPulse() {
         let bar = ComponentView<Empty>()
         let before = self.updateBar(bar, back: .back, right: [NavigationBarComponent.Button(id: "edit", content: .text(title: "Edit", isBold: false), action: { _ in })], transition: .immediate)
         guard let capsule = before.rightPillBackgroundContainer(at: 0) else {
@@ -511,7 +507,9 @@ final class NavigationBarComponentViewTests: XCTestCase {
         XCTAssertEqual(start.frame, oldFrame)
         XCTAssertEqual(start.itemsAlpha ?? -1.0, 0.0)
         view.inPlaceTickForTesting(dt: 0.08)
-        XCTAssertGreaterThan(view.inPlaceStateForTesting(isLeft: false)?.pulse.height ?? 1.0, 1.0)
+        XCTAssertNotNil(view.inPlaceStateForTesting(isLeft: false))
+        XCTAssertEqual(view.inPlaceStateForTesting(isLeft: false)?.pulse.height ?? 0.0, 1.0)
+        XCTAssertEqual(view.inPlaceStateForTesting(isLeft: false)?.pulse.width ?? 0.0, 1.0)
         for _ in 0 ..< 240 {
             view.inPlaceTickForTesting(dt: 1.0 / 120.0)
         }
@@ -537,7 +535,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
     // A glass UIKit is pressing comes up white when its effect changes: tapped Edit -> Done on a one-pill bar
     // (Subscribers) left Done white with a blue edge. Before the retint the pill gets a new effect view, and the press's
     // scale goes on as the bar's own.
-    func test_inPlaceItemChange_pressedPill_retintsOnANewEffectView() {
+    func test_inPlaceItemChange_pressedPill_retintsOnANewEffectView() throws {
+        try navigationBarSkipRemovedGlass("UIKit's press and glow on a capsule's glass are not read or carried on")
         let bar = ComponentView<Empty>()
         guard let (edit, pressed) = self.pressedEdit(bar) else {
             XCTFail("no pill")
@@ -550,7 +549,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
     }
 
     // A change that keeps the tint changes no effect, so UIKit's press stays on its glass.
-    func test_inPlaceItemChange_pressedPill_sameTint_keepsItsEffectView() {
+    func test_inPlaceItemChange_pressedPill_sameTint_keepsItsEffectView() throws {
+        try navigationBarSkipRemovedGlass("UIKit's press and glow on a capsule's glass are not read or carried on")
         let bar = ComponentView<Empty>()
         guard let (edit, pressed) = self.pressedEdit(bar) else {
             XCTFail("no pill")
@@ -561,7 +561,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
     }
 
     // Unpressed, a retint keeps the effect view (UIKit cross-fades its tint).
-    func test_inPlaceItemChange_unpressedPill_keepsItsEffectView() {
+    func test_inPlaceItemChange_unpressedPill_keepsItsEffectView() throws {
+        try navigationBarSkipRemovedGlass("UIKit's press and glow on a capsule's glass are not read or carried on")
         let bar = ComponentView<Empty>()
         let before = self.updateBar(bar, back: .back, right: [NavigationBarComponent.Button(id: "edit", content: .text(title: "Edit", isBold: false), action: { _ in })], transition: .immediate)
         before.glassMergesShapes = { true }
@@ -578,7 +579,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
     // with it detached (the old overlay) the conversion has no common ancestor and every tap missed until it settled.
     // When a transition takes the bar's capsules, the bar measures the press UIKit is drawing on each (a scale on the
     // glass the capsule's content sits in), so the transition can carry it on.
-    func test_detachingPlatters_measuresThePress() {
+    func test_detachingPlatters_measuresThePress() throws {
+        try navigationBarSkipRemovedGlass("UIKit's press and glow on a capsule's glass are not read or carried on")
         let bar = ComponentView<Empty>()
         let view = self.updateBar(bar, back: .back, right: [NavigationBarComponent.Button(id: "edit", content: .text(title: "Edit", isBold: false), action: { _ in })], transition: .immediate)
         guard let capsule = view.leftButtonsBackgroundContainer, let glass = navigationBarTestGlassEffectView(content: capsule.contentView, container: capsule) else {
@@ -601,7 +603,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
     // before the button's action runs (measured in the app, 2026-10-14: at the hand-over the glass read 44 pt in its
     // presentation too, with no animation left). So the bar samples the press while a touch is in a capsule, and the
     // hand-over takes the last sample.
-    func test_detachingPlatters_takesThePressSampledDuringTheTouch() {
+    func test_detachingPlatters_takesThePressSampledDuringTheTouch() throws {
+        try navigationBarSkipRemovedGlass("UIKit's press and glow on a capsule's glass are not read or carried on")
         let bar = ComponentView<Empty>()
         let view = self.updateBar(bar, back: .back, right: [NavigationBarComponent.Button(id: "edit", content: .text(title: "Edit", isBold: false), action: { _ in })], transition: .immediate)
         guard let capsule = view.leftButtonsBackgroundContainer, let glass = navigationBarTestGlassEffectView(content: capsule.contentView, container: capsule) else {
@@ -624,7 +627,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
 
     // A press held longer than the sampler's first window (filmed in the app, 2026-10-14: Back held ~1.6 s snapped
     // 60 -> 44 pt at the release, the sampler having stopped 1.5 s after touch-down) is still sampled until it ends.
-    func test_detachingPlatters_takesThePressSampledAtTheEndOfALongHold() {
+    func test_detachingPlatters_takesThePressSampledAtTheEndOfALongHold() throws {
+        try navigationBarSkipRemovedGlass("UIKit's press and glow on a capsule's glass are not read or carried on")
         let bar = ComponentView<Empty>()
         let view = self.updateBar(bar, back: .back, right: [], transition: .immediate)
         guard let capsule = view.leftButtonsBackgroundContainer, let glass = navigationBarTestGlassEffectView(content: capsule.contentView, container: capsule) else {
@@ -656,7 +660,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
 
     // UIKit's press glow on a capsule when the bar hands it to a transition: the opacity of its BigGlow layer
     // (`_UIFlexInteraction`); a press with no glow layer found reads as full glow, no press as none.
-    func test_detachingPlatters_measuresThePressGlow() {
+    func test_detachingPlatters_measuresThePressGlow() throws {
+        try navigationBarSkipRemovedGlass("UIKit's press and glow on a capsule's glass are not read or carried on")
         let bar = ComponentView<Empty>()
         let view = self.updateBar(bar, back: .back, right: [NavigationBarComponent.Button(id: "edit", content: .text(title: "Edit", isBold: false), action: { _ in })], transition: .immediate)
         guard let back = view.leftButtonsBackgroundContainer, let backGlass = navigationBarTestGlassEffectView(content: back.contentView, container: back), let edit = view.rightPillBackgroundContainer(at: 0), let editGlass = navigationBarTestGlassEffectView(content: edit.contentView, container: edit) else {
@@ -894,7 +899,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
     // A pill leaving alone (Edit as a profile's tabs pin) fades in a glass container of its own: UIKit's animated change of
     // a glass's visibility re-renders the other shapes of its container from light, which lit the back button for the
     // fade over a coloured profile (K2 2026-11-17). The back capsule's glass stays in the bar's container.
-    func test_inPlaceRemoval_ofALonePill_fadesInAContainerOfItsOwn() {
+    func test_inPlaceRemoval_ofALonePill_fadesInAContainerOfItsOwn() throws {
+        try navigationBarSkipRemovedGlass("pills never merge (glassMergesShapes is false): a pill that comes or goes fades where it is")
         let bar = ComponentView<Empty>()
         let before = self.updateBar(bar, back: .back, right: [self.fixedButton("edit")], transition: .immediate)
         before.glassMergesShapes = { true }
@@ -914,7 +920,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
     // A pill taken away while it is still appearing (a coloured profile's "…" as its Media tab is left at once, the user's
     // report of 2026-11-26) fades out by hand in a glass container of its own: UIKit's dematerialization of glass still
     // materializing never showed, the shape staying drawn until it left, then gone in one frame.
-    func test_inPlaceRemoval_ofAPillStillAppearing_fadesItsOwnContainerOut() {
+    func test_inPlaceRemoval_ofAPillStillAppearing_fadesItsOwnContainerOut() throws {
+        try navigationBarSkipRemovedGlass("pills never merge (glassMergesShapes is false): a pill that comes or goes fades where it is")
         let bar = ComponentView<Empty>()
         let before = self.updateBar(bar, back: .back, right: [], transition: .immediate)
         before.glassMergesShapes = { true }
@@ -949,7 +956,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
     }
 
     // A settled pill leaving alone keeps UIKit's dematerialization: no fade by hand.
-    func test_inPlaceRemoval_ofASettledPill_isNotFadedByHand() {
+    func test_inPlaceRemoval_ofASettledPill_isNotFadedByHand() throws {
+        try navigationBarSkipRemovedGlass("pills never merge (glassMergesShapes is false): a pill that comes or goes fades where it is")
         let bar = ComponentView<Empty>()
         let before = self.updateBar(bar, back: .back, right: [self.fixedButton("edit")], transition: .immediate)
         before.glassMergesShapes = { true }
@@ -961,7 +969,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
     // Two pills leaving alone at once (Chats entering Edit mode: the circle and the capsule, 12 pt apart) fade in a
     // container at the bar's own glass spacing (`GlassBackgroundContainerView()`, 7 pt), as they did in the bar's
     // container, not at the merge's platter smoothness (12 pt), which would fuse them from the first frame.
-    func test_inPlaceRemoval_ofLonePills_keepsTheBarsGlassSpacing() {
+    func test_inPlaceRemoval_ofLonePills_keepsTheBarsGlassSpacing() throws {
+        try navigationBarSkipRemovedGlass("pills never merge (glassMergesShapes is false): a pill that comes or goes fades where it is")
         let bar = ComponentView<Empty>()
         let before = self.updateBar(bar, back: nil, right: self.chatsButtons(), transition: .immediate)
         before.glassMergesShapes = { true }
@@ -980,8 +989,9 @@ final class NavigationBarComponentViewTests: XCTestCase {
         XCTAssertNil(capsule.superview)
     }
 
-    // A capsule the change removes (the back button entering edit mode) dematerializes, then leaves.
-    func test_inPlaceCapsuleRemoval_dematerializes() {
+    // A capsule the change removes (the back button entering edit mode) fades out where it is, then leaves.
+    // OldGram: no liquid glass: it does not grow as it goes (glass dematerializing did).
+    func test_inPlaceCapsuleRemoval_fadesWithoutGrowing() {
         let bar = ComponentView<Empty>()
         let before = self.updateBar(bar, back: .back, right: [self.fixedButton("edit")], transition: .immediate)
         guard let backCapsule = before.leftButtonsBackgroundContainer else {
@@ -991,7 +1001,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
         let view = self.updateBar(bar, back: nil, right: [self.fixedButton("edit")], transition: .easeInOut(duration: 0.3))
         XCTAssertTrue(backCapsule.superview === view)
         view.inPlaceTickForTesting(dt: 0.1)
-        XCTAssertGreaterThan(self.dematerializeGrowth(view, slot: .left, container: backCapsule), 1.0)
+        XCTAssertNotNil(view.inPlaceStateForTesting(isLeft: true))
+        XCTAssertEqual(self.dematerializeGrowth(view, slot: .left, container: backCapsule), 1.0, accuracy: 0.001)
         for _ in 0 ..< 240 {
             view.inPlaceTickForTesting(dt: 1.0 / 120.0)
         }
@@ -1028,9 +1039,9 @@ final class NavigationBarComponentViewTests: XCTestCase {
         XCTAssertTrue(view.rightPillBackgroundContainer(at: 0)?.superview === view)
     }
 
-    // Chats entering Edit mode takes its right buttons away in place: the circle and the capsule each dematerialize
-    // where they are (UIKit, sampled: +16 pt and x1.2), then leave.
-    func test_editMode_circleAndCapsuleDematerializeInPlace() {
+    // Chats entering Edit mode takes its right buttons away in place: the circle and the capsule each fade out where they
+    // are, then leave. OldGram: no liquid glass: neither grows as it goes (UIKit's glass did: +16 pt and x1.2).
+    func test_editMode_circleAndCapsuleFadeOutInPlace() {
         let bar = ComponentView<Empty>()
         let before = self.updateBar(bar, back: nil, right: self.chatsButtons(), transition: .immediate)
         guard let circle = before.rightPillBackgroundContainer(at: 0), let capsule = before.rightPillBackgroundContainer(at: 1) else {
@@ -1041,8 +1052,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
         XCTAssertNotNil(view.inPlaceStateForTesting(slot: .right(0)))
         XCTAssertNotNil(view.inPlaceStateForTesting(slot: .right(1)))
         view.inPlaceTickForTesting(dt: 0.1)
-        XCTAssertGreaterThan(self.dematerializeGrowth(view, slot: .right(0), container: circle), 1.0)
-        XCTAssertGreaterThan(self.dematerializeGrowth(view, slot: .right(1), container: capsule), 1.0)
+        XCTAssertEqual(self.dematerializeGrowth(view, slot: .right(0), container: circle), 1.0, accuracy: 0.001)
+        XCTAssertEqual(self.dematerializeGrowth(view, slot: .right(1), container: capsule), 1.0, accuracy: 0.001)
         for _ in 0 ..< 240 {
             view.inPlaceTickForTesting(dt: 1.0 / 120.0)
         }
@@ -1077,7 +1088,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
 
     // A transition carries on the press UIKit draws on the circle as the trailing platter's, and the capsule's beside it
     // as the inner one's.
-    func test_detachingPlatters_measuresTheCircleAndTheCapsuleBesideIt() {
+    func test_detachingPlatters_measuresTheCircleAndTheCapsuleBesideIt() throws {
+        try navigationBarSkipRemovedGlass("UIKit's press and glow on a capsule's glass are not read or carried on")
         let bar = ComponentView<Empty>()
         let view = self.updateBar(bar, back: nil, right: self.chatsButtons(), transition: .immediate)
         guard let circle = view.rightPillBackgroundContainer(at: 0), let circleGlass = navigationBarTestGlassEffectView(content: circle.contentView, container: circle), let capsule = view.rightPillBackgroundContainer(at: 1), let capsuleGlass = navigationBarTestGlassEffectView(content: capsule.contentView, container: capsule) else {
@@ -1268,7 +1280,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
     }
 
     // A transition carries on the press UIKit draws on every right pill, by index from the edge.
-    func test_detachingPlatters_measuresEveryRightPill() {
+    func test_detachingPlatters_measuresEveryRightPill() throws {
+        try navigationBarSkipRemovedGlass("UIKit's press and glow on a capsule's glass are not read or carried on")
         let bar = ComponentView<Empty>()
         let view = self.updateBar(bar, back: nil, right: [self.fixedButton("a", tint: .accent), self.fixedButton("b", tint: .accent), self.fixedButton("c")], transition: .immediate)
         guard let third = view.rightPillBackgroundContainer(at: 2), let glass = navigationBarTestGlassEffectView(content: third.contentView, container: third) else {
@@ -1305,7 +1318,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
 
     // Edit -> Done: the search pill is sucked into Done (its nearest remaining pill), its glass merged with Done's in one
     // container while it collapses, then gone; Done's glass is its own again.
-    func test_inPlaceMerge_leavingPill_collapsesIntoTheNearestPill() {
+    func test_inPlaceMerge_leavingPill_collapsesIntoTheNearestPill() throws {
+        try navigationBarSkipRemovedGlass("pills never merge (glassMergesShapes is false): a pill that comes or goes fades where it is")
         let bar = ComponentView<Empty>()
         let before = self.updateBar(bar, back: .back, right: self.editAndSearch(), transition: .immediate)
         before.glassMergesShapes = { true }
@@ -1335,7 +1349,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
 
     // While two pills merge, their glass is laid out by its frame and size, untransformed, as push/pop lays out merged
     // platters (the glass container fuses shapes by their geometry).
-    func test_inPlaceMerge_lentGlass_isLaidOutByFrame_untransformed() {
+    func test_inPlaceMerge_lentGlass_isLaidOutByFrame_untransformed() throws {
+        try navigationBarSkipRemovedGlass("pills never merge (glassMergesShapes is false): a pill that comes or goes fades where it is")
         let bar = ComponentView<Empty>()
         let before = self.updateBar(bar, back: .back, right: self.editAndSearch(), transition: .immediate)
         before.glassMergesShapes = { true }
@@ -1354,7 +1369,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
 
     // The pair pulses about SwiftUI's transition anchor (`transitionAnchor`, shared with push/pop): a right pill's
     // trailing edge, so the partner swells toward the leaving pill.
-    func test_inPlaceMerge_partnerPulse_isAnchoredAtTheTrailingEdge() {
+    func test_inPlaceMerge_partnerPulse_isAnchoredAtTheTrailingEdge() throws {
+        try navigationBarSkipRemovedGlass("pills never merge (glassMergesShapes is false): a pill that comes or goes fades where it is")
         let bar = ComponentView<Empty>()
         let before = self.updateBar(bar, back: .back, right: self.editAndSearch(), transition: .immediate)
         before.glassMergesShapes = { true }
@@ -1368,7 +1384,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
     }
 
     // Native (the Administrators film): the leaving search pill takes Done's accent tint as it goes into it.
-    func test_inPlaceMerge_movingPill_takesItsPartnersTint() {
+    func test_inPlaceMerge_movingPill_takesItsPartnersTint() throws {
+        try navigationBarSkipRemovedGlass("pills never merge (glassMergesShapes is false): a pill that comes or goes fades where it is")
         let bar = ComponentView<Empty>()
         let before = self.updateBar(bar, back: .back, right: self.editAndSearch(), transition: .immediate)
         before.glassMergesShapes = { true }
@@ -1381,7 +1398,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
     }
 
     // Done -> Edit: search grows out of the Edit pill (its nearest previous pill) and separates to its own frame.
-    func test_inPlaceMerge_arrivingPill_growsOutOfItsPartner() {
+    func test_inPlaceMerge_arrivingPill_growsOutOfItsPartner() throws {
+        try navigationBarSkipRemovedGlass("pills never merge (glassMergesShapes is false): a pill that comes or goes fades where it is")
         let bar = ComponentView<Empty>()
         let before = self.updateBar(bar, back: .back, right: self.doneOnly(), transition: .immediate)
         before.glassMergesShapes = { true }
@@ -1403,7 +1421,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
     }
 
     // Edit -> Done -> Edit before the merge ends: the search pill that was leaving is the one that comes back.
-    func test_inPlaceMerge_pillComingBack_isReused() {
+    func test_inPlaceMerge_pillComingBack_isReused() throws {
+        try navigationBarSkipRemovedGlass("pills never merge (glassMergesShapes is false): a pill that comes or goes fades where it is")
         let bar = ComponentView<Empty>()
         let before = self.updateBar(bar, back: .back, right: self.editAndSearch(), transition: .immediate)
         before.glassMergesShapes = { true }
@@ -1455,7 +1474,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
     }
 
     // Review focus 5: the arriving search pill takes a tap at once, while its glass is lent.
-    func test_inPlaceMerge_arrivingPill_takesTapsAtOnce() {
+    func test_inPlaceMerge_arrivingPill_takesTapsAtOnce() throws {
+        try navigationBarSkipRemovedGlass("pills never merge (glassMergesShapes is false): a pill that comes or goes fades where it is")
         let bar = ComponentView<Empty>()
         let before = self.updateBar(bar, back: .back, right: self.doneOnly(), transition: .immediate)
         before.glassMergesShapes = { true }
@@ -1476,7 +1496,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
 
     // Review focus 1: a transition taking the platters mid-merge gets every glass back in its pill and no merging
     // container left in the bar.
-    func test_inPlaceMerge_platterDetachMidMerge_reclaimsTheGlass() {
+    func test_inPlaceMerge_platterDetachMidMerge_reclaimsTheGlass() throws {
+        try navigationBarSkipRemovedGlass("pills never merge (glassMergesShapes is false): a pill that comes or goes fades where it is")
         let bar = ComponentView<Empty>()
         let before = self.updateBar(bar, back: .back, right: self.editAndSearch(), transition: .immediate)
         before.glassMergesShapes = { true }
@@ -1492,7 +1513,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
     }
 
     // Review focus 2: a long press on the partner mid-merge finishes the merge before the menu extracts its container.
-    func test_inPlaceMerge_contextMenuMidMerge_reclaimsTheGlass() {
+    func test_inPlaceMerge_contextMenuMidMerge_reclaimsTheGlass() throws {
+        try navigationBarSkipRemovedGlass("pills never merge (glassMergesShapes is false): a pill that comes or goes fades where it is")
         let bar = ComponentView<Empty>()
         let before = self.updateBar(bar, back: .back, right: self.editAndSearch(), transition: .immediate)
         before.glassMergesShapes = { true }
@@ -1507,7 +1529,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
     }
 
     // Review focus 3: a relayout mid-merge (a wider bar) settles every pill at its new frame with its glass reclaimed.
-    func test_inPlaceMerge_relayoutMidMerge_settlesAtTheNewFrames() {
+    func test_inPlaceMerge_relayoutMidMerge_settlesAtTheNewFrames() throws {
+        try navigationBarSkipRemovedGlass("pills never merge (glassMergesShapes is false): a pill that comes or goes fades where it is")
         let bar = ComponentView<Empty>()
         let before = self.updateBar(bar, back: .back, right: self.editAndSearch(), transition: .immediate)
         before.glassMergesShapes = { true }
@@ -1527,7 +1550,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
 
     // A relayout while search is sucked into Done: search heads for Done's new frame, not where Done was, and the merging
     // container spans the new bar.
-    func test_inPlaceMerge_relayoutMidMerge_leavingPillFollowsItsPartner() {
+    func test_inPlaceMerge_relayoutMidMerge_leavingPillFollowsItsPartner() throws {
+        try navigationBarSkipRemovedGlass("pills never merge (glassMergesShapes is false): a pill that comes or goes fades where it is")
         let bar = ComponentView<Empty>()
         let before = self.updateBar(bar, back: .back, right: self.editAndSearch(), transition: .immediate)
         before.glassMergesShapes = { true }
@@ -1549,7 +1573,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
 
     // An item change on a pill still lent to a merge (the pill count unchanged) is cross-faded by the bar too: UIKit's
     // animated effect change would band the merged shape.
-    func test_inPlaceMerge_itemChangeOnALentPill_crossFadesFrameByFrame() {
+    func test_inPlaceMerge_itemChangeOnALentPill_crossFadesFrameByFrame() throws {
+        try navigationBarSkipRemovedGlass("pills never merge (glassMergesShapes is false): a pill that comes or goes fades where it is")
         let bar = ComponentView<Empty>()
         let before = self.updateBar(bar, back: .back, right: self.editAndSearch(), transition: .immediate)
         before.glassMergesShapes = { true }
@@ -1566,7 +1591,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
     }
 
     // A press UIKit was drawing on the partner when its glass was lent goes on as the animator's own release.
-    func test_inPlaceMerge_partnerPress_continuesAsASpring() {
+    func test_inPlaceMerge_partnerPress_continuesAsASpring() throws {
+        try navigationBarSkipRemovedGlass("pills never merge (glassMergesShapes is false): a pill that comes or goes fades where it is")
         let bar = ComponentView<Empty>()
         let before = self.updateBar(bar, back: .back, right: self.editAndSearch(), transition: .immediate)
         before.glassMergesShapes = { true }
@@ -1600,7 +1626,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
     // A glass UIKit is pressing is not fused with its neighbours in a glass container: it keeps its own edge inside the
     // merged shape (a darker band where search joins Done, a darker disc where it was absorbed: probed on iOS 27, and only
     // a new effect view was clean). So the pressed partner merges on a new effect view holding the same content.
-    func test_inPlaceMerge_pressedPartner_mergesOnANewEffectView() {
+    func test_inPlaceMerge_pressedPartner_mergesOnANewEffectView() throws {
+        try navigationBarSkipRemovedGlass("pills never merge (glassMergesShapes is false): a pill that comes or goes fades where it is")
         let bar = ComponentView<Empty>()
         guard let (edit, pressedGlass) = self.pressedEditAndSearch(bar) else {
             XCTFail("no pill")
@@ -1620,7 +1647,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
 
     // A pill going into its partner carries its items with it (iOS 27's search glyph stays inside the moving shape until
     // it fades), where an in-place change leaves them where they rest while the shape morphs around them.
-    func test_inPlaceMerge_leavingPill_carriesItsItems() {
+    func test_inPlaceMerge_leavingPill_carriesItsItems() throws {
+        try navigationBarSkipRemovedGlass("pills never merge (glassMergesShapes is false): a pill that comes or goes fades where it is")
         let bar = ComponentView<Empty>()
         let before = self.updateBar(bar, back: .back, right: self.editAndSearch(), transition: .immediate)
         before.glassMergesShapes = { true }
@@ -1636,7 +1664,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
 
     // UIKit's animated change of a glass effect draws a dark band where two merging shapes meet (probed on iOS 27: an
     // effect set every frame does not), so a merging pill's tint cross-fades frame by frame, from where it was.
-    func test_inPlaceMerge_partnerTint_crossFadesFrameByFrame() {
+    func test_inPlaceMerge_partnerTint_crossFadesFrameByFrame() throws {
+        try navigationBarSkipRemovedGlass("pills never merge (glassMergesShapes is false): a pill that comes or goes fades where it is")
         let bar = ComponentView<Empty>()
         let before = self.updateBar(bar, back: .back, right: self.editAndSearch(), transition: .immediate)
         before.glassMergesShapes = { true }
@@ -1671,7 +1700,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
 
     // Native's tint fades as its shapes move, on the glass transition spring (measured 2026-10-16, four reference films,
     // tapped and not: white <-> accent takes ~0.25 s, about half way at 0.1 s), not at once.
-    func test_inPlaceMerge_partnerTint_fadesOnTheTransitionSpring() {
+    func test_inPlaceMerge_partnerTint_fadesOnTheTransitionSpring() throws {
+        try navigationBarSkipRemovedGlass("pills never merge (glassMergesShapes is false): a pill that comes or goes fades where it is")
         let bar = ComponentView<Empty>()
         let before = self.updateBar(bar, back: .back, right: self.editAndSearch(), transition: .immediate)
         before.glassMergesShapes = { true }
@@ -1690,7 +1720,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
     }
 
     // Done -> Edit: search, growing out of Done, fades from Done's accent to the plain glass on the same spring.
-    func test_inPlaceMerge_arrivingPillTint_fadesOnTheTransitionSpring() {
+    func test_inPlaceMerge_arrivingPillTint_fadesOnTheTransitionSpring() throws {
+        try navigationBarSkipRemovedGlass("pills never merge (glassMergesShapes is false): a pill that comes or goes fades where it is")
         let bar = ComponentView<Empty>()
         let before = self.updateBar(bar, back: .back, right: self.doneOnly(), transition: .immediate)
         before.glassMergesShapes = { true }
@@ -1707,7 +1738,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
     }
 
     // A pill growing out of its partner starts in the partner's tint and cross-fades to its own, frame by frame too.
-    func test_inPlaceMerge_arrivingPill_crossFadesFromItsPartnersTint() {
+    func test_inPlaceMerge_arrivingPill_crossFadesFromItsPartnersTint() throws {
+        try navigationBarSkipRemovedGlass("pills never merge (glassMergesShapes is false): a pill that comes or goes fades where it is")
         let bar = ComponentView<Empty>()
         let before = self.updateBar(bar, back: .back, right: self.doneOnly(), transition: .immediate)
         before.glassMergesShapes = { true }
@@ -1732,7 +1764,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
 
     // A change while pills still merge reads no press from the merge's own scaling (the pulse grows the lent glass), so it
     // keeps the glass and continues nothing.
-    func test_inPlaceMerge_changeMidMerge_readsNoPressFromItsOwnScaling() {
+    func test_inPlaceMerge_changeMidMerge_readsNoPressFromItsOwnScaling() throws {
+        try navigationBarSkipRemovedGlass("pills never merge (glassMergesShapes is false): a pill that comes or goes fades where it is")
         let bar = ComponentView<Empty>()
         let before = self.updateBar(bar, back: .back, right: self.editAndSearch(), transition: .immediate)
         before.glassMergesShapes = { true }
@@ -1754,7 +1787,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
 
     // A tap on a pill whose glass is still lent to a merge (the previous change's springs have not settled): its press goes
     // on as the bar's own, as for a pill lent afresh, rather than snapping off with the renewed glass.
-    func test_inPlaceMerge_pressOnALentGlass_continues() {
+    func test_inPlaceMerge_pressOnALentGlass_continues() throws {
+        try navigationBarSkipRemovedGlass("pills never merge (glassMergesShapes is false): a pill that comes or goes fades where it is")
         let bar = ComponentView<Empty>()
         let before = self.updateBar(bar, back: .back, right: self.editAndSearch(), transition: .immediate)
         before.glassMergesShapes = { true }
@@ -1778,7 +1812,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
     }
 
     // Two pills going into the same partner lend its glass twice in one layout; its press is carried on once.
-    func test_inPlaceMerge_partnerOfTwo_carriesItsPressOnce() {
+    func test_inPlaceMerge_partnerOfTwo_carriesItsPressOnce() throws {
+        try navigationBarSkipRemovedGlass("pills never merge (glassMergesShapes is false): a pill that comes or goes fades where it is")
         let bar = ComponentView<Empty>()
         let texts = ["Edit", "Select", "Sort"].map { (title: String) in NavigationBarComponent.Button(id: title, content: .text(title: title, isBold: false), action: { _ in }) }
         let before = self.updateBar(bar, back: .back, right: texts, transition: .immediate)
@@ -1801,7 +1836,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
 
     // Three pills, [Edit][Sort] -> [Done][Sort][Select]: Sort keeps its items but moves (Done is narrower than Edit), and
     // Select grows out of it. Sort springs from where it was to its new place and settles there.
-    func test_inPlaceMerge_movingPartnerOfAnArrivingPill_springsToItsNewFrame() {
+    func test_inPlaceMerge_movingPartnerOfAnArrivingPill_springsToItsNewFrame() throws {
+        try navigationBarSkipRemovedGlass("pills never merge (glassMergesShapes is false): a pill that comes or goes fades where it is")
         let bar = ComponentView<Empty>()
         let before = self.updateBar(bar, back: .back, right: self.textButtons(["Edit", "Sort"]), transition: .immediate)
         before.glassMergesShapes = { true }
@@ -1836,7 +1872,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
 
     // [Done][Sort][Select] -> [Edit][Sort]: Sort moves (Edit is wider than Done) and Select goes into it. Sort springs from
     // where it was rather than jumping to its new place.
-    func test_inPlaceMerge_movingPartnerOfALeavingPill_springsFromWhereItWas() {
+    func test_inPlaceMerge_movingPartnerOfALeavingPill_springsFromWhereItWas() throws {
+        try navigationBarSkipRemovedGlass("pills never merge (glassMergesShapes is false): a pill that comes or goes fades where it is")
         let bar = ComponentView<Empty>()
         let before = self.updateBar(bar, back: .back, right: [self.fixedButton("done", tint: .accent)] + self.textButtons(["Sort", "Select"]), transition: .immediate)
         before.glassMergesShapes = { true }
@@ -1873,7 +1910,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
 
     // A layout without animation that takes away a pill whose glass is lent to a merge ends that merge at once: nothing of
     // it stays in the merging container while its springs would have settled.
-    func test_inPlaceMerge_immediateRemovalOfALentPill_endsItsMerge() {
+    func test_inPlaceMerge_immediateRemovalOfALentPill_endsItsMerge() throws {
+        try navigationBarSkipRemovedGlass("pills never merge (glassMergesShapes is false): a pill that comes or goes fades where it is")
         let bar = ComponentView<Empty>()
         guard let (view, done) = self.midMerge(bar) else {
             XCTFail("Done is not merging")
@@ -1911,7 +1949,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
 
     // A context menu extracting a pill's container takes its glass back itself (a backstop: the bar ends a merge before it
     // hands a container to a menu). The merge then lays the glass out as the container's own, not as lent.
-    func test_inPlaceMerge_containerTakingItsGlassBack_endsTheLoan() {
+    func test_inPlaceMerge_containerTakingItsGlassBack_endsTheLoan() throws {
+        try navigationBarSkipRemovedGlass("pills never merge (glassMergesShapes is false): a pill that comes or goes fades where it is")
         let bar = ComponentView<Empty>()
         guard let (view, done) = self.midMerge(bar) else {
             XCTFail("Done is not merging")
@@ -1930,7 +1969,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
 
     // A transition taking the bar mid-merge carries on the press the bar is continuing on a renewed glass (UIKit's was ended
     // with the old glass, so the glass reads none), with no glow: the merge draws none, so a glow would flash in.
-    func test_inPlaceMerge_detachingMidMerge_carriesTheBarsPress() {
+    func test_inPlaceMerge_detachingMidMerge_carriesTheBarsPress() throws {
+        try navigationBarSkipRemovedGlass("pills never merge (glassMergesShapes is false): a pill that comes or goes fades where it is")
         let bar = ComponentView<Empty>()
         guard self.pressedEditAndSearch(bar) != nil else {
             XCTFail("no pill")
@@ -1947,7 +1987,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
 
     // A press the sampler caught during the touch (UIKit's, on the glass the merge then renewed) and the bar's continuation
     // of that same press are one press: a transition right after the change gets it once, with no glow.
-    func test_inPlaceMerge_detachingRightAfterASampledPress_carriesThePressOnce() {
+    func test_inPlaceMerge_detachingRightAfterASampledPress_carriesThePressOnce() throws {
+        try navigationBarSkipRemovedGlass("pills never merge (glassMergesShapes is false): a pill that comes or goes fades where it is")
         let bar = ComponentView<Empty>()
         guard let (edit, glass) = self.pressedEditAndSearch(bar), let editButton = (bar.view as? NavigationBarComponent.View)?.rightButtonViews["edit"] else {
             XCTFail("no pill")
@@ -1979,7 +2020,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
 
     // A touch on a pill whose glass is lent to a merge is sampled like any other, so a transition it starts carries its
     // press.
-    func test_inPlaceMerge_touchOnALentGlass_samplesThePress() {
+    func test_inPlaceMerge_touchOnALentGlass_samplesThePress() throws {
+        try navigationBarSkipRemovedGlass("pills never merge (glassMergesShapes is false): a pill that comes or goes fades where it is")
         let bar = ComponentView<Empty>()
         guard let (view, done) = self.midMerge(bar), let doneButton = view.rightButtonViews["done"], let pressed = navigationBarTestGlassEffectView(content: done.contentView, container: done), let shape = pressed.superview?.bounds.size else {
             XCTFail("Done is not merging")
@@ -2003,7 +2045,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
     }
 
     // A change to the dark appearance mid-merge reaches the merging container, which draws the merged glass.
-    func test_inPlaceMerge_appearanceChangeMidMerge_reachesTheMergingContainer() {
+    func test_inPlaceMerge_appearanceChangeMidMerge_reachesTheMergingContainer() throws {
+        try navigationBarSkipRemovedGlass("pills never merge (glassMergesShapes is false): a pill that comes or goes fades where it is")
         let bar = ComponentView<Empty>()
         guard let (view, _) = self.midMerge(bar) else {
             XCTFail("Done is not merging")
@@ -2020,7 +2063,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
     }
 
     // A merge with no press on the partner keeps its effect view (renewing it would cut a tint change short).
-    func test_inPlaceMerge_unpressedPartner_keepsItsEffectView() {
+    func test_inPlaceMerge_unpressedPartner_keepsItsEffectView() throws {
+        try navigationBarSkipRemovedGlass("pills never merge (glassMergesShapes is false): a pill that comes or goes fades where it is")
         let bar = ComponentView<Empty>()
         let before = self.updateBar(bar, back: .back, right: self.editAndSearch(), transition: .immediate)
         before.glassMergesShapes = { true }
@@ -2035,7 +2079,8 @@ final class NavigationBarComponentViewTests: XCTestCase {
     // The merge draws no press glow of its own over the new effect view: push/pop's glow, drawn over a tinted glass, turns
     // an accent pill cyan (measured: 99eefc, 3bd8fa), where iOS 27's pressed Done fades from white to accent through pale
     // blues (c3def7, 8ccafc, 52b9fc). The press's scale goes on.
-    func test_inPlaceMerge_pressedPartner_drawsNoGlow() {
+    func test_inPlaceMerge_pressedPartner_drawsNoGlow() throws {
+        try navigationBarSkipRemovedGlass("pills never merge (glassMergesShapes is false): a pill that comes or goes fades where it is")
         let bar = ComponentView<Empty>()
         guard let (edit, _) = self.pressedEditAndSearch(bar) else {
             XCTFail("no pill")
@@ -2062,15 +2107,17 @@ final class NavigationBarComponentViewTests: XCTestCase {
         XCTAssertEqual(search.frame, CGRect(x: edit.frame.minX - 12.0 - 44.0, y: 0.0, width: 44.0, height: 44.0))
         XCTAssertTrue(editButton.isDescendant(of: edit))
         XCTAssertTrue(searchButton.isDescendant(of: search))
-        // Each pill holds one button, so each morphs into its button's context menu.
-        XCTAssertTrue(edit.morphsIntoContextMenu)
-        XCTAssertTrue(search.morphsIntoContextMenu)
+        // OldGram: no liquid glass: no pill morphs into its button's context menu; every menu takes the standard
+        // presentation.
+        XCTAssertFalse(edit.morphsIntoContextMenu)
+        XCTAssertFalse(search.morphsIntoContextMenu)
         XCTAssertTrue(view.navigationButtonContextContainer(sourceView: searchButton) === search)
     }
 
-    // Saved Messages' [search, …]: two buttons in one pill. A menu from either morphs the whole pill, its other button
-    // with it, and closes back into it, as UIKit's does with a section of several items (measured on iOS 27).
-    func test_twoButtonPill_morphsWholeIntoEitherButtonsMenu() {
+    // Saved Messages' [search, …]: two buttons in one pill, which is the context container of either button's menu.
+    // OldGram: no liquid glass: the pill no longer morphs into the menu (it did, as UIKit's does with a section of several
+    // items).
+    func test_twoButtonPill_isEitherButtonsMenuContainer_withoutAMorph() {
         let bar = ComponentView<Empty>()
         let view = self.updateBar(bar, back: .back, right: [self.fixedButton("more"), self.fixedButton("search")], transition: .immediate)
         guard let pill = view.rightPillBackgroundContainer(at: 0), let more = view.rightButtonViews["more"], let search = view.rightButtonViews["search"] else {
@@ -2078,7 +2125,7 @@ final class NavigationBarComponentViewTests: XCTestCase {
             return
         }
         XCTAssertNil(view.rightPillBackgroundContainer(at: 1))
-        XCTAssertTrue(pill.morphsIntoContextMenu)
+        XCTAssertFalse(pill.morphsIntoContextMenu)
         XCTAssertTrue(view.navigationButtonContextContainer(sourceView: more) === pill)
         XCTAssertTrue(view.navigationButtonContextContainer(sourceView: search) === pill)
     }
@@ -2121,6 +2168,74 @@ final class NavigationBarComponentViewTests: XCTestCase {
         view.plattersDetached = false
         XCTAssertTrue(view.rightPillBackgroundContainer(at: 1)?.superview === view)
     }
+
+    // OldGram: no liquid glass: the bar's in-place changes take the plain path (no pulse, no materializing scale or blur,
+    // no matched morph) and its pills never merge, whatever the system's Reduce Motion. [Edit][search] -> [Done]: the
+    // search pill fades where it is, in its own glass, and leaves.
+    func test_oldGram_inPlaceChanges_takeThePlainPath_andPillsNeverMerge() {
+        let bar = ComponentView<Empty>()
+        let view = self.updateBar(bar, back: .back, right: self.editAndSearch(), transition: .immediate)
+        XCTAssertTrue(view.inPlaceReduceMotion())
+        XCTAssertFalse(view.glassMergesShapes())
+        XCTAssertTrue(view.inPlaceMotion.reduce)
+        XCTAssertEqual(view.inPlaceMotion.blurRadius, 0.0)
+        XCTAssertNil(view.inPlaceMotion.pulse(size: CGSize(width: 44.0, height: 44.0)))
+        guard let edit = view.rightPillBackgroundContainer(at: 0), let search = view.rightPillBackgroundContainer(at: 1) else {
+            XCTFail("not two pills")
+            return
+        }
+        let searchFrame = search.frame
+        let after = self.updateBar(bar, back: .back, right: self.doneOnly(), transition: .easeInOut(duration: 0.3))
+        XCTAssertEqual(after.inPlaceStateForTesting(slot: .right(1))?.isMatched, false)
+        after.inPlaceTickForTesting(dt: 0.1)
+        XCTAssertEqual(after.inPlaceStateForTesting(slot: .right(1))?.frame ?? .zero, searchFrame)
+        XCTAssertFalse(edit.isGlassLent)
+        XCTAssertFalse(search.isGlassLent)
+        XCTAssertNil(after.inPlaceMergeContainer)
+        self.settle(after)
+        XCTAssertNil(search.superview)
+    }
+
+    // OldGram: no liquid glass: the bar reads no UIKit press or glow off its capsules' glass, so a transition carries none
+    // on and no glow is drawn: even a grown, glowing effect view (what UIKit's press drew on native glass) reads as none.
+    func test_oldGram_capsules_readNoPressAndNoGlow() {
+        let bar = ComponentView<Empty>()
+        let view = self.updateBar(bar, back: .back, right: [NavigationBarComponent.Button(id: "edit", content: .text(title: "Edit", isBold: false), action: { _ in })], transition: .immediate)
+        guard let back = view.leftButtonsBackgroundContainer, let edit = view.rightPillBackgroundContainer(at: 0), let editButton = view.rightButtonViews["edit"] else {
+            XCTFail("no capsules")
+            return
+        }
+        XCTAssertFalse(NavigationBarPressGlowView.isAvailable)
+        for container in [back, edit] {
+            if let glass = navigationBarTestGlassEffectView(content: container.contentView, container: container) {
+                glass.transform = CGAffineTransform(scaleX: 1.25, y: 1.25)
+                let glow = CALayer()
+                glow.name = "_UIFlexInteraction.BigGlow"
+                glow.opacity = 0.7
+                glass.layer.addSublayer(glow)
+            }
+            XCTAssertEqual(navigationBarCapsulePressScale(container), 1.0, accuracy: 0.001)
+            XCTAssertNil(navigationBarCapsulePressGlow(container))
+            XCTAssertFalse(navigationBarCapsulePress(container).isPressed)
+        }
+        XCTAssertEqual(view.rightButtonCapsule(containing: editButton)?.pressScale ?? 0.0, 1.0, accuracy: 0.001)
+        view.plattersDetached = true
+        XCTAssertEqual(view.detachedLeftPressScale, 1.0, accuracy: 0.001)
+        XCTAssertEqual(view.detachedLeftPressGlow, 0.0, accuracy: 0.001)
+        XCTAssertEqual(view.detachedRightPressScales.first ?? 0.0, 1.0, accuracy: 0.001)
+        XCTAssertEqual(view.detachedRightPressGlows.first ?? -1.0, 0.0, accuracy: 0.001)
+        view.plattersDetached = false
+        // OldGram: the back capsule lent to an expansion is lent at rest too.
+        XCTAssertEqual(view.lendLeftCapsule(in: view)?.pressScale ?? 0.0, 1.0, accuracy: 0.001)
+        view.returnLeftCapsule()
+        XCTAssertTrue(back.superview === view)
+    }
+}
+
+/// OldGram: no liquid glass: a test of glass behaviour the bar no longer has (UIKit's press and glow read off a capsule's
+/// glass and carried on, a merge of pills into one glass shape). Skipped rather than deleted, with the reason.
+func navigationBarSkipRemovedGlass(_ reason: String) throws {
+    throw XCTSkip("OldGram: no liquid glass: " + reason)
 }
 
 /// The glass effect view a capsule's content sits in: what UIKit's press grows.

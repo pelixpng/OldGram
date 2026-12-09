@@ -299,9 +299,11 @@ private final class PremiumLimitsSheetComponent: Component {
                             }
                         }
                     )),
+                    // OldGram: no liquid glass: the purple fades into the classic bar colour (what `.glass` draws on the list)
+                    // instead of to transparent, which without the glass's own body drew nothing near the end of the swipe.
                     leftItem: AnyComponent(GlassBarButtonComponent(
                         size: CGSize(width: 44.0, height: 44.0),
-                        backgroundColor: listFraction == 1.0 ? nil : UIColor(rgb: 0x7f76f4).withAlphaComponent(1.0 - listFraction),
+                        backgroundColor: listFraction == 1.0 ? nil : UIColor(rgb: 0x7f76f4).mixedWith(theme.rootController.navigationBar.blurredBackgroundColor, alpha: listFraction),
                         isDark: listFraction > 0.5 && theme.overallDarkAppearance,
                         state: listFraction == 1.0 ? .glass : .tintedGlass,
                         component: AnyComponentWithIdentity(id: "close", component: AnyComponent(BundleIconComponent(

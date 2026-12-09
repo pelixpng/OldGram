@@ -246,6 +246,7 @@ fragment half4 profileGiftDropBodyFragment(
 /// The drop's front, over the gift's sticker: the stars before the gift, the glass in points (a thin rim lit from the top
 /// left, the groove under it, the glint, the oval specular, the bounce, the fresnel), the shade below and the glow
 /// (`glassFront`, `Blob.metal:377-484`, without the gift's texture).
+/// OldGram: no liquid glass: the stars before the gift and the glow only.
 fragment half4 profileGiftDropFrontFragment(
     ProfileGiftDropRasterizerData in [[stage_in]],
     constant ProfileGiftDropParams &params [[buffer(0)]],
@@ -285,33 +286,12 @@ fragment half4 profileGiftDropFrontFragment(
     float amount = profileGift::smoke(s.p, radius, flow, rho, tint, smokeColor);
     float3 body = mix(front.rgb, smokeColor * giftAlpha, min(amount * 0.45 * fill, 0.7));
 
-    float edge = max(-s.d, 0.0);
-    float held = saturate(fill - 1.0);
-    float2 dir = normalize(s.p + float2(0.0, -1e-4));
-    float lit = saturate(dot(dir, normalize(float2(-0.55, -0.83))) * 0.5 + 0.5);
-    lit *= lit;
-    float width = mix(clamp(radius * 0.06, 1.3, 2.2), 2.0, held);
-    float rimMidpoint = width * 0.5;
-    float rimProfile = smoothstep(0.0, rimMidpoint, edge) * (1.0 - smoothstep(rimMidpoint, rimMidpoint + width, edge));
-    float rim = rimProfile * (0.06 + 0.2 * lit) * (1.0 - 0.35 * held);
-    float groove = smoothstep(width * 0.5, width, edge) * (1.0 - smoothstep(width, width * 2.7, edge));
-    float glint = smoothstep(width * 0.7, width * 1.3, edge) * (1.0 - smoothstep(width * 1.3, width * 3.0, edge)) * lit * lit * 0.1 * (1.0 - 0.6 * held);
-    float2 hq = s.p - float2(-0.42, -0.55) * s.r;
-    hq = float2(hq.x * 0.8 + hq.y * 0.6, -hq.x * 0.6 + hq.y * 0.8);
-    hq.x /= 1.5;
-    float hr = clamp(s.r * 0.1, 1.8, mix(5.0, 3.5, held));
-    float spec = exp(-dot(hq, hq) / (hr * hr)) * mix(0.22, 0.14, held);
-    float2 bq = s.p - float2(0.42, 0.52) * s.r;
-    float br = clamp(s.r * 0.22, 3.0, 10.0);
-    float bounce = exp(-dot(bq, bq) / (br * br)) * 0.05;
-    float fres = exp(-edge / 5.0) * 0.06 * (1.0 - 0.5 * held);
-    float shine = rim + glint + spec + bounce + fres;
-    float shade = 0.1 * rho * rho * saturate(dot(dir, float2(0.45, 0.89))) + 0.05 * groove * (1.0 - 0.6 * lit);
-
-    float3 color = (body + shine) * (1.0 - dim);
+    // OldGram: no liquid glass: no glass over the gift: no rim, groove, glint, oval specular, bounce or fresnel, and no
+    // glass shade below. The stars before the gift and the liquid's own glow stay.
+    float3 color = body * (1.0 - dim);
     color += tint * glow * (0.18 * exp(-rho * rho * 2.5) + 0.04) * (1.0 - 0.7 * giftAlpha);
     float colorAlpha = max(color.r, max(color.g, color.b));
-    float alpha = max(colorAlpha, 1.0 - (1.0 - giftAlpha) * (1.0 - shade));
+    float alpha = max(colorAlpha, giftAlpha);
     return half4(half3(color * inside), half(alpha * inside));
 }
 

@@ -890,7 +890,9 @@ final class LocationOptionsComponent: Component {
             let collapsedFrame = CGRect(origin: CGPoint(x: expandedSize.width - normalSize.width, y: expandedSize.height - normalSize.height), size: normalSize)
             
             let effectiveBackgroundFrame = component.showMapModes ? expandedFrame : collapsedFrame
-            self.backgroundView.update(size: effectiveBackgroundFrame.size, cornerRadius: cornerRadius, isDark: component.theme.overallDarkAppearance, tintColor: .init(kind: .panel), isInteractive: true, transition: transition)
+            // OldGram: no liquid glass: not interactive: each option button inside dims itself on press (`animateAlpha`),
+            // so the panel's flat press dim would dim it twice.
+            self.backgroundView.update(size: effectiveBackgroundFrame.size, cornerRadius: cornerRadius, isDark: component.theme.overallDarkAppearance, tintColor: .init(kind: .panel), isInteractive: false, transition: transition)
             transition.setFrame(view: self.backgroundView, frame: effectiveBackgroundFrame)
             
             transition.setFrame(view: self.clippingView, frame: CGRect(origin: .zero, size: effectiveBackgroundFrame.size))

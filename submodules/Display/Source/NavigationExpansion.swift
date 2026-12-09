@@ -150,7 +150,9 @@ public func navigationTransitionStyle(top: ViewController, bottom: ViewControlle
     guard !reduceMotion, !isFlat, !layout.presentedInFormSheet, case .compact = layout.metrics.widthClass else {
         return .slide
     }
-    guard let destination = top.navigationExpansionDestination(below: bottom, operation: operation), let source = bottom.navigationExpansionSource(above: top, operation: operation), let makeRenderer = defaultNavigationExpansionRenderer, let renderer = makeRenderer(source, destination, operation) else {
+    // OldGram: no liquid glass: the app installs no expansion renderer, so the hook is read first and the screens are not
+    // asked for a source and a destination (asking prepares them: PeerInfoScreen scrolls to the top, marks its QR code).
+    guard let makeRenderer = defaultNavigationExpansionRenderer, let destination = top.navigationExpansionDestination(below: bottom, operation: operation), let source = bottom.navigationExpansionSource(above: top, operation: operation), let renderer = makeRenderer(source, destination, operation) else {
         return .slide
     }
     return .expand(renderer)

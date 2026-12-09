@@ -81,6 +81,9 @@ public func prewarmChatInputDictationGlow() {
 /// spreads over the field when dictation starts, and sheens of light run through it while an AI style is applied
 /// (`ChatInputDictationSheen`).
 ///
+/// OldGram: no liquid glass: the edge is not a lit glass rim any more (no glints, glitter, bloom or line along it, see
+/// ChatInputDictationGlow.metal): only the haze around the field and the light inside it are left.
+///
 /// The view goes over the field with `margin` to spare around it for the haze; `interiorView` goes inside the
 /// field, under the text. Both are rendered with Metal on every frame while anything is visible. They are laid out
 /// with the transition the field moves with, so they change with the field frame for frame as it grows with the

@@ -106,7 +106,8 @@ final class BrowserToolbarComponent: CombinedComponent {
                     cornerRadius: backgroundHeight * 0.5,
                     isDark: context.component.theme.overallDarkAppearance,
                     tintColor: .init(kind: .panel),
-                    isInteractive: true
+                    // OldGram: no liquid glass: not interactive: the toolbar's buttons over it dim themselves while pressed.
+                    isInteractive: false
                 ),
                 availableSize: backgroundSize,
                 transition: context.transition

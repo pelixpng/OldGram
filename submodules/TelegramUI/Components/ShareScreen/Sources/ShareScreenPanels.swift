@@ -912,7 +912,9 @@ final class SearchInputPanelComponent: Component {
 
             let fieldFrame = CGRect(origin: CGPoint(x: edgeInsets.left, y: edgeInsets.top), size: CGSize(width: max(0.0, cancelButtonFrame.minX - buttonSpacing - edgeInsets.left), height: fieldHeight))
 
-            self.fieldBackgroundView.update(size: fieldFrame.size, cornerRadius: fieldFrame.height * 0.5, isDark: component.theme.overallDarkAppearance, tintColor: .init(kind: .panel), isInteractive: true, isVisible: component.isVisible, transition: glassTransition)
+            // OldGram: no liquid glass: the search field's panel is not interactive: a classic search field does not dim
+            // while it is pressed (its clear button, at the field's trailing end, gives its own press feedback).
+            self.fieldBackgroundView.update(size: fieldFrame.size, cornerRadius: fieldFrame.height * 0.5, isDark: component.theme.overallDarkAppearance, tintColor: .init(kind: .panel), isInteractive: false, isVisible: component.isVisible, transition: glassTransition)
             glassTransition.setFrame(view: self.fieldBackgroundView, frame: fieldFrame)
 
             let fieldSideInset: CGFloat = 41.0

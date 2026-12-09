@@ -369,7 +369,9 @@ extension ChatMediaEditorScreen.Node {
             mediaEditorAnimatePreviewMorph(view: page, contentFrame: contentFrame, cameraFrame: previewFrame, toCamera: false)
             handoff.moveViewfinder?(contentFrame, true)
         }
-        bottomControlsView.adopt(handoff.bottomControls)
+        // OldGram: no liquid glass: the camera's glass buttons never morph into the review's capsules; the controls fade
+        // in place (the reduce-motion path), and `didAdopt` still hides the camera's own bottom row.
+        bottomControlsView.adopt(handoff.bottomControls, reduceMotion: true)
         Queue.mainQueue().after(mediaEditorBottomControlsHandoffMoveDuration, { [weak self] in
             self?.transitionInFinished()
         })
@@ -395,7 +397,9 @@ extension ChatMediaEditorScreen.Node {
             self.controller?.gallery?.camera?.moveViewfinder?(contentFrame, false)
             self.pagerView.layer.animateAlpha(from: self.pagerView.alpha, to: 0.0, duration: 0.2, delay: mediaEditorBottomControlsHandoffMoveDuration - 0.2, removeOnCompletion: false)
         }
-        bottomControlsView.handBack(handBack)
+        // OldGram: no liquid glass: the review's capsules never spring back into the camera's buttons; they fade out in
+        // place while the camera fades its own bottom row back in.
+        bottomControlsView.handBack(handBack, reduceMotion: true)
         Queue.mainQueue().after(mediaEditorBottomControlsHandoffMoveDuration, {
             completion()
         })

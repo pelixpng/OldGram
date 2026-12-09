@@ -139,6 +139,11 @@ public final class ChatInputDictationLiveCard: UIView {
 
     private let fieldView: UIView
     private let glass: GlassBackgroundView
+    /// OldGram: no liquid glass: the field's panel never responds to a press (it was the glass's stretch under a finger):
+    /// as the composer's field, it shows nothing when touched, and its send button dims on its own.
+    private static var fieldGlassRespondsToPress: Bool {
+        return false
+    }
     private let glow: ChatInputDictationGlowView
     /// What the glass shows, apart from the glass's own content view.
     private let contentView: UIView
@@ -658,7 +663,8 @@ public final class ChatInputDictationLiveCard: UIView {
             transition.updateFrame(view: self.fieldView, frame: fieldFrame)
         }
         transition.updateFrame(view: self.glass, frame: CGRect(origin: CGPoint(), size: fieldFrame.size))
-        self.glass.update(size: fieldFrame.size, cornerRadius: cornerRadius, isDark: isDark, tintColor: .init(kind: .panel), isInteractive: true, isVisible: !self.isGlassHidden, transition: ComponentTransition(transition))
+        // OldGram: no liquid glass: not interactive (`fieldGlassRespondsToPress`).
+        self.glass.update(size: fieldFrame.size, cornerRadius: cornerRadius, isDark: isDark, tintColor: .init(kind: .panel), isInteractive: ChatInputDictationLiveCard.fieldGlassRespondsToPress, isVisible: !self.isGlassHidden, transition: ComponentTransition(transition))
         if let emergence = self.recordMoreEmergence {
             // The piece standing in for the field's glass goes where the field does.
             emergence.container.frame = self.bounds
@@ -974,8 +980,14 @@ public final class ChatInputDictationLiveCard: UIView {
         }
     }
 
+    /// OldGram: no liquid glass: record more never comes up out of the field as a drop of its glass (a glass spring in a
+    /// merging glass container): it pops up where it is (`emergeAwaitedRecordMore`'s way without glass).
+    private static var emergesAsGlassDrop: Bool {
+        return false
+    }
+
     private func startRecordMoreEmergence() -> Bool {
-        guard let theme = self.theme, self.recordMoreEmergence == nil, !self.isMoving, !self.isDismissing, self.riseShape == nil, !self.isGlassHidden, self.window != nil, self.isRecordMoreShown, self.areControlsShown, let center = self.recordMoreRowCenter else {
+        guard ChatInputDictationLiveCard.emergesAsGlassDrop, let theme = self.theme, self.recordMoreEmergence == nil, !self.isMoving, !self.isDismissing, self.riseShape == nil, !self.isGlassHidden, self.window != nil, self.isRecordMoreShown, self.areControlsShown, let center = self.recordMoreRowCenter else {
             return false
         }
         let isDark = theme.overallDarkAppearance
@@ -1307,7 +1319,8 @@ public final class ChatInputDictationLiveCard: UIView {
             return
         }
         let size = self.fieldView.bounds.size
-        self.glass.update(size: size, cornerRadius: min(self.maxCornerRadius, size.height * 0.5), isDark: theme.overallDarkAppearance, tintColor: .init(kind: .panel), isInteractive: true, isVisible: !self.isGlassHidden, transition: .immediate)
+        // OldGram: no liquid glass: not interactive (`fieldGlassRespondsToPress`).
+        self.glass.update(size: size, cornerRadius: min(self.maxCornerRadius, size.height * 0.5), isDark: theme.overallDarkAppearance, tintColor: .init(kind: .panel), isInteractive: ChatInputDictationLiveCard.fieldGlassRespondsToPress, isVisible: !self.isGlassHidden, transition: .immediate)
     }
 
     /// It comes up out of the input field as a drop of the field's glass (`ChatInputDictationLiveDrop`), which is its

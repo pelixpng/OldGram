@@ -1,5 +1,7 @@
 import XCTest
 import UIKit
+// OldGram: no liquid glass: Display for the app's classic switch (`ClassicSwitchView`).
+import Display
 @testable import CoreList
 
 /// The profile page's scroll facade on CoreList's engine, driven through the engine's gesture seam (`applyPanUpdate`):
@@ -112,6 +114,15 @@ final class ProfilePageScrollerTests: XCTestCase {
         toggle.frame = CGRect(origin: CGPoint(x: 320.0, y: 200.0), size: toggle.intrinsicContentSize)
         scroller.contentView.addSubview(toggle)
         XCTAssertTrue(scroller.refusesPan(startingAt: CGPoint(x: toggle.frame.midX, y: toggle.frame.midY)), "a switch at rest: it tracks through its own recognizers")
+    }
+
+    // OldGram: no liquid glass: the app's switches are the classic switch (`ClassicSwitchView`), not a UISwitch.
+    func testADragStartingOnAClassicSwitchIsTheSwitchs() {
+        let scroller = self.makeScroller()
+        let toggle = ClassicSwitchView()
+        toggle.frame = CGRect(origin: CGPoint(x: 320.0, y: 200.0), size: ClassicSwitchView.classicSize)
+        scroller.contentView.addSubview(toggle)
+        XCTAssertTrue(scroller.refusesPan(startingAt: CGPoint(x: toggle.frame.midX, y: toggle.frame.midY)), "the classic switch follows its touches itself")
     }
 
     func testADragStartingOnASliderIsTheSliders() {

@@ -591,7 +591,8 @@ public struct ContextControllerItems {
         usesClearGlass: Bool = false,
         glassBlurRadius: CGFloat? = nil
     ) {
-        self.usesClearGlass = usesClearGlass
+        // OldGram: no liquid glass: a menu always has the regular panel background; clear glass is not drawn.
+        self.usesClearGlass = false
         self.glassBlurRadius = glassBlurRadius
         self.id = id
         self.content = content

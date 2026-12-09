@@ -6,6 +6,9 @@ import LiquidGlassShapes
 /// The call status bar's waves: three morphing waves filled with the call state gradient, following the WaveLab
 /// prototype and drawn by `LiquidGlassShapesLayer` (liquid glass on iOS 26 and later). This layer only moves them:
 /// it times their shapes and smooths the audio level.
+/// OldGram: no liquid glass: the waves are the classic flat ones on every iOS version (`LiquidGlassShapesLayer` never
+/// takes the glass style, and `CallStatusBarWavesAppearance` has no rims and no shadow); the bar's overhang below is
+/// kept as it was.
 final class CallStatusBarWavesLayer: SimpleLayer {
     /// Space below the bar that the layer extends into. The crests rest on the bar's bottom edge. The random points
     /// reach a quarter of the randomness (in amplitudes) below it, the curve through them overshoots them by up to

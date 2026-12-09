@@ -7,7 +7,9 @@ public enum ChatRecordingBlobKillswitch {
     static let appConfigurationKey = "ios_killswitch_disable_glass_recording_blob"
 
     /// `appConfigurationValue` looks a key up in the app configuration.
+    /// OldGram: no liquid glass: always on, whatever the server says, so the recording button and the dictation info
+    /// sheet always show the classic blob (`VoiceBlobView`), and none of the glass blob runs or is compiled.
     public static func isActive(appConfigurationValue: (String) -> Any?) -> Bool {
-        return appConfigurationValue(ChatRecordingBlobKillswitch.appConfigurationKey) != nil
+        return true
     }
 }

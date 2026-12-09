@@ -2588,8 +2588,7 @@ private func debugControllerEntries(context: AccountContext?, sharedContext: Sha
         entries.append(.knockoutWallpaper(presentationData.theme, experimentalSettings.knockoutWallpaper))
         entries.append(.experimentalCompatibility(experimentalSettings.experimentalCompatibility))
         entries.append(.enableDebugDataDisplay(experimentalSettings.enableDebugDataDisplay))
-        entries.append(.fakeGlass(experimentalSettings.fakeGlass))
-        entries.append(.forceClearGlass(experimentalSettings.forceClearGlass))
+        // OldGram: no liquid glass: no "Fake glass" and "Force clear glass" rows; the app draws no glass to switch.
         entries.append(.debugRipple(experimentalSettings.debugRipple))
         entries.append(.inputDecEngineEditor(experimentalSettings.useInputDecEngine))
         #if DEBUG

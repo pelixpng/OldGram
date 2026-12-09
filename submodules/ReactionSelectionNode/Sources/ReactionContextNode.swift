@@ -528,7 +528,12 @@ public final class ReactionContextNode: ASDisplayNode, ASScrollViewDelegate {
     public enum Style {
         case glass(isTinted: Bool)
     }
-    
+
+    /// OldGram: no liquid glass: the picker never has a glass background; the style is kept for its callers only.
+    private static var usesGlassBackground: Bool {
+        return false
+    }
+
     public init(context: AccountContext, animationCache: AnimationCache, presentationData: PresentationData, style: Style = .glass(isTinted: false), glassHasTail: Bool = true, items: [ReactionContextItem], selectedItems: Set<AnyHashable>, title: String? = nil, reactionsLocked: Bool, alwaysAllowPremiumReactions: Bool, allPresetReactionsAreAvailable: Bool, getEmojiContent: ((AnimationCache, MultiAnimationRenderer) -> Signal<EmojiPagerContentComponent, NoError>)?, isExpandedUpdated: @escaping (ContainedViewLayoutTransition) -> Void, requestLayout: @escaping (ContainedViewLayoutTransition) -> Void, requestUpdateOverlayWantsToBeBelowKeyboard: @escaping (ContainedViewLayoutTransition) -> Void) {
         self.context = context
         self.presentationData = presentationData
@@ -550,7 +555,9 @@ public final class ReactionContextNode: ASDisplayNode, ASScrollViewDelegate {
         case let .glass(isTinted):
             backgroundGlassParams = ReactionContextBackgroundNode.GlassParams(isDark: presentationData.theme.overallDarkAppearance, isTinted: isTinted, hasTail: glassHasTail)
         }
-        self.backgroundNode = ReactionContextBackgroundNode(glass: backgroundGlassParams, largeCircleSize: largeCircleSize, smallCircleSize: smallCircleSize, maskNode: self.backgroundMaskNode)
+        // OldGram: no liquid glass: no glass parameters, so the picker is the classic one (blurred bar in the theme's
+        // context menu colour, tail circles and shadows) whatever the style.
+        self.backgroundNode = ReactionContextBackgroundNode(glass: ReactionContextNode.usesGlassBackground ? backgroundGlassParams : nil, largeCircleSize: largeCircleSize, smallCircleSize: smallCircleSize, maskNode: self.backgroundMaskNode)
         self.leftBackgroundMaskNode = ASDisplayNode()
         self.leftBackgroundMaskNode.backgroundColor = .black
         self.rightBackgroundMaskNode = ASDisplayNode()

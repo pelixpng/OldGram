@@ -266,15 +266,10 @@ public class GlassBackgroundView: UIView {
                 self.tintImageView.image = self.image
             }
         }
-        
-        override public var tintColor: UIColor? {
-            didSet {
-                if self.tintColor != oldValue {
-                    self.setMonochromaticEffect(tintColor: self.tintColor)
-                }
-            }
-        }
-        
+
+        // OldGram: no liquid glass: no monochromatic (glass vibrancy) treatment for black or white tints, so an icon
+        // keeps its exact theme tint (the `tintColor` override that switched it on is gone).
+
         override public init(frame: CGRect) {
             self.tintImageView = UIImageView()
             
@@ -345,8 +340,34 @@ public class GlassBackgroundView: UIView {
             }
         }
 
-        /// The native glass tint `fraction` of the way from `from` to `to`, as one effect: their tint colors mixed when
-        /// their styles match, else `to` from halfway. For native glass only: the custom glass draws a panel otherwise.
+        /// OldGram: no liquid glass: the flat colour the classic panel of this tint is filled with. The panel kinds take
+        /// the theme's translucent bar colour (`classicPanelColor`), `.clear` a light frosted veil, a custom tint its colour.
+        public func classicFillColor(isDark: Bool) -> UIColor {
+            switch self.kind {
+            case .panel, .untinted:
+                return GlassBackgroundView.classicPanelColor(isDark: isDark)
+            case .clear:
+                return isDark ? UIColor(white: 0.0, alpha: 0.28) : UIColor(white: 1.0, alpha: 0.28)
+            case let .custom(_, color):
+                return color
+            }
+        }
+
+        /// OldGram: the hairline the classic panel of this tint is outlined with: the theme's bar separator colour
+        /// (`theme.rootController.navigationBar.separatorColor` of the day and the night theme) for the panel kinds, none
+        /// for a veil or a custom fill.
+        public func classicOutlineColor(isDark: Bool) -> UIColor? {
+            switch self.kind {
+            case .panel, .untinted:
+                return isDark ? UIColor(rgb: 0x545458, alpha: 0.55) : UIColor(rgb: 0xc8c7cc)
+            case .clear, .custom:
+                return nil
+            }
+        }
+
+        /// The tint `fraction` of the way from `from` to `to`, as one tint.
+        /// OldGram: no liquid glass: the classic fills (`classicFillColor`) are mixed, as the panel draws them, rather than
+        /// the native glass's tint colours.
         public static func blended(from: TintColor, to: TintColor, fraction: CGFloat, isDark: Bool) -> TintColor {
             if fraction <= 0.0 {
                 return from
@@ -354,17 +375,18 @@ public class GlassBackgroundView: UIView {
             if fraction >= 1.0 {
                 return to
             }
-            let start = from.nativeEffect(isDark: isDark)
-            let end = to.nativeEffect(isDark: isDark)
-            guard start.isClear == end.isClear, let startColor = start.color ?? end.color?.withAlphaComponent(0.0), let endColor = end.color ?? start.color?.withAlphaComponent(0.0) else {
-                return fraction < 0.5 ? from : to
+            // OldGram: one kind draws one panel (a panel's hairline stays on through the fade).
+            if from.kind == to.kind {
+                return to
             }
+            let startColor = from.classicFillColor(isDark: isDark)
+            let endColor = to.classicFillColor(isDark: isDark)
             var r0: CGFloat = 0.0, g0: CGFloat = 0.0, b0: CGFloat = 0.0, a0: CGFloat = 0.0
             var r1: CGFloat = 0.0, g1: CGFloat = 0.0, b1: CGFloat = 0.0, a1: CGFloat = 0.0
             startColor.getRed(&r0, green: &g0, blue: &b0, alpha: &a0)
             endColor.getRed(&r1, green: &g1, blue: &b1, alpha: &a1)
             let color = UIColor(red: r0 + (r1 - r0) * fraction, green: g0 + (g1 - g0) * fraction, blue: b0 + (b1 - b0) * fraction, alpha: a0 + (a1 - a0) * fraction)
-            return TintColor(kind: .custom(style: start.isClear ? .clear : .default, color: color), innerColor: to.innerColor, innerInset: to.innerInset)
+            return TintColor(kind: .custom(style: .default, color: color), innerColor: to.innerColor, innerInset: to.innerInset)
         }
     }
     
@@ -651,7 +673,22 @@ public class GlassBackgroundView: UIView {
     /// The shape the legacy shadow image was drawn for (the clamped radii for a custom one).
     private var shadowImageShape: Shape?
 
-    public static var useCustomGlassImpl: Bool = false
+    /// OldGram: no liquid glass: always the custom implementation, which draws the classic panel (`LegacyGlassView`):
+    /// never UIKit's glass (`UIGlassEffect`), its shape merging (`GlassBackgroundContainerView.mergesShapes`) or its
+    /// interactive press. Setting it does nothing (the debug toggle, the tests).
+    public static var useCustomGlassImpl: Bool {
+        get {
+            return true
+        }
+        set {
+        }
+    }
+
+    /// OldGram: the classic translucent bar colour, `theme.rootController.navigationBar.blurredBackgroundColor` of the
+    /// day and the night theme (this module has no theme).
+    public static func classicPanelColor(isDark: Bool) -> UIColor {
+        return isDark ? UIColor(rgb: 0x1d1d1d, alpha: 0.9) : UIColor(rgb: 0xf2f2f2, alpha: 0.9)
+    }
 
     /// The backdrop luminance native glass sees (`EffectSettingsContainerView`'s limits, applied to every luma UIKit
     /// reports by the `backdropLayer:didChangeLuma:` override in UIKitRuntimeUtils): the whole range on the theme's
@@ -694,17 +731,16 @@ public class GlassBackgroundView: UIView {
             self.shadowView = nil
         } else {
             self.legacyView = LegacyGlassView(frame: CGRect())
-            let legacyHighlightContainerView = UIView()
-            legacyHighlightContainerView.isUserInteractionEnabled = false
-            legacyHighlightContainerView.clipsToBounds = true
-            self.legacyHighlightContainerView = legacyHighlightContainerView
-            self.legacyHighlightClippingContext = ClippingShapeContext(view: legacyHighlightContainerView)
+            // OldGram: no liquid glass: the classic panel is `legacyView` alone: no radial press highlight (its container),
+            // no rim and shadow image over and under it (the foreground and shadow views).
+            self.legacyHighlightContainerView = nil
+            self.legacyHighlightClippingContext = nil
             self.nativeView = nil
             self.nativeViewClippingContext = nil
             self.nativeParamsView = nil
-            self.foregroundView = UIImageView()
-            
-            self.shadowView = UIImageView()
+            self.foregroundView = nil
+
+            self.shadowView = nil
         }
         
         self.maskContainerView = UIView()
@@ -728,6 +764,8 @@ public class GlassBackgroundView: UIView {
         }
         if let legacyView = self.legacyView {
             self.addSubview(legacyView)
+            // OldGram: no liquid glass: an interactive panel's press is the classic flat dim (`TouchEffect`), the only
+            // press feedback some owners have since iOS 26 gave them UIKit's.
             let glassHighlightRecognizer = GlassHighlightGestureRecognizer(target: self, action: #selector(self.onHighlightGesture(_:)))
             glassHighlightRecognizer.highlightContainerView = self.legacyHighlightContainerView
             self.glassHighlightRecognizer = glassHighlightRecognizer
@@ -788,8 +826,16 @@ public class GlassBackgroundView: UIView {
                 return result
             }
         } else {
-            if let result = self.contentContainer.hitTest(self.convert(point, to: self.contentContainer), with: event) {
+            let contentPoint = self.convert(point, to: self.contentContainer)
+            if let result = self.contentContainer.hitTest(contentPoint, with: event) {
                 return result
+            }
+            // OldGram: no liquid glass: from iOS 26 UIKit's glass took every touch in the size it was laid out at (its
+            // effect view's content view answered), so the classic panel that stands in for it keeps that hit area: a tap
+            // between its items does not reach what is under it. Before iOS 26 the custom glass let those through, and
+            // still does.
+            if #available(iOS 26.0, *), self.contentContainer.bounds.contains(contentPoint) {
+                return self.contentContainer
             }
         }
         return nil
@@ -832,21 +878,8 @@ public class GlassBackgroundView: UIView {
             nativeView.overrideUserInterfaceStyle = isDark ? .dark : .light
         }
         if let legacyView = self.legacyView {
-            let style: LegacyGlassView.Style
-            switch tintColor.kind {
-            case .panel, .untinted:
-                style = .normal
-            case .clear:
-                style = .clear
-            case let .custom(styleValue, _):
-                switch styleValue {
-                case .clear:
-                    style = .clear
-                case .default:
-                    style = .normal
-                }
-            }
-            legacyView.update(size: size, shape: shape, style: style, transition: transition)
+            // OldGram: no liquid glass: the classic panel, the tint's flat fill and hairline over the classic blur.
+            legacyView.update(size: size, shape: shape, fillColor: tintColor.classicFillColor(isDark: isDark), outlineColor: tintColor.classicOutlineColor(isDark: isDark), transition: transition)
             transition.setFrame(view: legacyView, frame: CGRect(origin: CGPoint(), size: size))
             transition.setAlpha(view: legacyView, alpha: isVisible ? 1.0 : 0.0)
             
@@ -1315,58 +1348,14 @@ private func legacyResizableImageMetrics(cornerRadii: GlassBackgroundView.Corner
 }
 
 public extension GlassBackgroundView {
+    /// OldGram: no liquid glass: no glass drop shadow (nil, which its image views show as nothing).
     static func generateLegacyShadowImage(cornerRadius: CGFloat, shadowInset: CGFloat = 32.0, shadowIntensity: CGFloat = 0.04, shadowBlur: CGFloat = 40.0) -> UIImage? {
-        let shadowInnerInset: CGFloat = 0.5
-        let diameter = max(1.0, cornerRadius * 2.0)
-        let size = CGSize(width: shadowInset * 2.0 + diameter, height: shadowInset * 2.0 + diameter)
-        
-        return generateImage(size, rotatedContext: { size, context in
-            context.clear(CGRect(origin: CGPoint(), size: size))
-            
-            let shadowRect = CGRect(
-                origin: CGPoint(x: shadowInset + shadowInnerInset, y: shadowInset + shadowInnerInset),
-                size: CGSize(
-                    width: size.width - shadowInset * 2.0 - shadowInnerInset * 2.0,
-                    height: size.height - shadowInset * 2.0 - shadowInnerInset * 2.0
-                )
-            )
-            
-            context.setFillColor(UIColor.black.cgColor)
-            context.setShadow(offset: CGSize(width: 0.0, height: 1.0), blur: shadowBlur, color: UIColor(white: 0.0, alpha: shadowIntensity).cgColor)
-            context.fillEllipse(in: shadowRect)
-            
-            context.setFillColor(UIColor.clear.cgColor)
-            context.setBlendMode(.copy)
-            context.fillEllipse(in: shadowRect)
-        })?.stretchableImage(
-            withLeftCapWidth: Int(shadowInset + cornerRadius),
-            topCapHeight: Int(shadowInset + cornerRadius)
-        )
+        return nil
     }
 
+    /// OldGram: no liquid glass: no glass drop shadow.
     static func generateLegacyShadowImage(cornerRadii: CornerRadii, shadowInset: CGFloat = 32.0, shadowIntensity: CGFloat = 0.04, shadowBlur: CGFloat = 40.0) -> UIImage? {
-        let shadowInnerInset: CGFloat = 0.5
-        let metrics = legacyResizableImageMetrics(cornerRadii: cornerRadii, inset: shadowInset)
-
-        return generateImage(metrics.imageSize, rotatedContext: { _, context in
-            context.clear(CGRect(origin: CGPoint(), size: metrics.imageSize))
-
-            let shadowRect = metrics.innerRect.insetBy(dx: shadowInnerInset, dy: shadowInnerInset)
-            let shadowPath = GlassBackgroundView.generateRoundedRectPath(rect: shadowRect, cornerRadii: cornerRadii)
-
-            context.setFillColor(UIColor.black.cgColor)
-            context.setShadow(offset: CGSize(width: 0.0, height: 1.0), blur: shadowBlur, color: UIColor(white: 0.0, alpha: shadowIntensity).cgColor)
-            context.addPath(shadowPath)
-            context.fillPath()
-
-            context.setFillColor(UIColor.clear.cgColor)
-            context.setBlendMode(.copy)
-            context.addPath(shadowPath)
-            context.fillPath()
-        })?.stretchableImage(
-            withLeftCapWidth: metrics.leftCapWidth,
-            topCapHeight: metrics.topCapHeight
-        )
+        return nil
     }
     
     static func generateLegacyGlassImage(size: CGSize, inset: CGFloat, borderWidthFactor: CGFloat = 1.0, isDark: Bool, fillColor: UIColor) -> UIImage {
@@ -1662,6 +1651,8 @@ public extension GlassBackgroundView {
         }.stretchableImage(withLeftCapWidth: metrics.leftCapWidth, topCapHeight: metrics.topCapHeight)
     }
 
+    /// OldGram: no liquid glass: the fill alone, at the same size and stretch caps, without the inner shading and the
+    /// specular rims (every caller passes a clear fill, so it shows nothing).
     static func generateForegroundImage(size: CGSize, isDark: Bool, fillColor: UIColor) -> UIImage {
         var size = size
         if size == .zero {
@@ -1671,74 +1662,8 @@ public extension GlassBackgroundView {
         return generateImage(size, rotatedContext: { size, context in
             context.clear(CGRect(origin: CGPoint(), size: size))
             
-            let maxColor = UIColor(white: 1.0, alpha: isDark ? 0.2 : 0.9)
-            let minColor = UIColor(white: 1.0, alpha: 0.0)
-            
             context.setFillColor(fillColor.cgColor)
             context.fillEllipse(in: CGRect(origin: CGPoint(), size: size))
-            
-            let lineWidth: CGFloat = isDark ? 0.33 : 0.66
-            
-            context.saveGState()
-            
-            let darkShadeColor = UIColor(white: isDark ? 1.0 : 0.0, alpha: isDark ? 0.0 : 0.035)
-            let lightShadeColor = UIColor(white: isDark ? 0.0 : 1.0, alpha: isDark ? 0.0 : 0.035)
-            let innerShadowBlur: CGFloat = 24.0
-            
-            context.resetClip()
-            context.addEllipse(in: CGRect(origin: CGPoint(), size: size).insetBy(dx: lineWidth * 0.5, dy: lineWidth * 0.5))
-            context.clip()
-            context.addRect(CGRect(origin: CGPoint(), size: size).insetBy(dx: -100.0, dy: -100.0))
-            context.addEllipse(in: CGRect(origin: CGPoint(), size: size))
-            context.setFillColor(UIColor.black.cgColor)
-            context.setShadow(offset: CGSize(width: 10.0, height: -10.0), blur: innerShadowBlur, color: darkShadeColor.cgColor)
-            context.fillPath(using: .evenOdd)
-            
-            context.resetClip()
-            context.addEllipse(in: CGRect(origin: CGPoint(), size: size).insetBy(dx: lineWidth * 0.5, dy: lineWidth * 0.5))
-            context.clip()
-            context.addRect(CGRect(origin: CGPoint(), size: size).insetBy(dx: -100.0, dy: -100.0))
-            context.addEllipse(in: CGRect(origin: CGPoint(), size: size))
-            context.setFillColor(UIColor.black.cgColor)
-            context.setShadow(offset: CGSize(width: -10.0, height: 10.0), blur: innerShadowBlur, color: lightShadeColor.cgColor)
-            context.fillPath(using: .evenOdd)
-            
-            context.restoreGState()
-            
-            context.setLineWidth(lineWidth)
-            
-            context.addRect(CGRect(origin: CGPoint(x: 0.0, y: 0.0), size: CGSize(width: size.width * 0.5, height: size.height)))
-            context.clip()
-            context.addEllipse(in: CGRect(origin: CGPoint(), size: size).insetBy(dx: lineWidth * 0.5, dy: lineWidth * 0.5))
-            context.replacePathWithStrokedPath()
-            context.clip()
-            
-            do {
-                var locations: [CGFloat] = [0.0, 0.5, 0.5 + 0.2, 1.0 - 0.1, 1.0]
-                let colors: [CGColor] = [maxColor.cgColor, maxColor.cgColor, minColor.cgColor, minColor.cgColor, maxColor.cgColor]
-                
-                let colorSpace = CGColorSpaceCreateDeviceRGB()
-                let gradient = CGGradient(colorsSpace: colorSpace, colors: colors as CFArray, locations: &locations)!
-                
-                context.drawLinearGradient(gradient, start: CGPoint(x: 0.0, y: 0.0), end: CGPoint(x: 0.0, y: size.height), options: CGGradientDrawingOptions())
-            }
-            
-            context.resetClip()
-            context.addRect(CGRect(origin: CGPoint(x: size.width - size.width * 0.5, y: 0.0), size: CGSize(width: size.width * 0.5, height: size.height)))
-            context.clip()
-            context.addEllipse(in: CGRect(origin: CGPoint(), size: size).insetBy(dx: lineWidth * 0.5, dy: lineWidth * 0.5))
-            context.replacePathWithStrokedPath()
-            context.clip()
-            
-            do {
-                var locations: [CGFloat] = [0.0, 0.1, 0.5 - 0.2, 0.5, 1.0]
-                let colors: [CGColor] = [maxColor.cgColor, minColor.cgColor, minColor.cgColor, maxColor.cgColor, maxColor.cgColor]
-                
-                let colorSpace = CGColorSpaceCreateDeviceRGB()
-                let gradient = CGGradient(colorsSpace: colorSpace, colors: colors as CFArray, locations: &locations)!
-                
-                context.drawLinearGradient(gradient, start: CGPoint(x: 0.0, y: 0.0), end: CGPoint(x: 0.0, y: size.height), options: CGGradientDrawingOptions())
-            }
         })!.stretchableImage(withLeftCapWidth: Int(size.width * 0.5), topCapHeight: Int(size.height * 0.5))
     }
 }
@@ -1826,6 +1751,12 @@ public final class GlassContextExtractableContainer: UIView, ContextExtractableC
     /// Target the native effect itself so UIKit includes the source backdrop in a morph.
     public var transitionView: UIView {
         return self.glassView.transitionView
+    }
+
+    /// OldGram: no liquid glass: a context menu's extraction resizes the panel straight to the menu, without the glass's
+    /// two-stage "blob" morph through a circle.
+    private static var morphsThroughCircle: Bool {
+        return false
     }
 
     private struct NormalParams {
@@ -2056,7 +1987,7 @@ public final class GlassContextExtractableContainer: UIView, ContextExtractableC
                     completion?(completed)
                 })
                 
-                if case let .curve(duration, curve) = mappedTransition.animation, case .spring = curve, let previousState, case let .extracted(_, previousCornerRadius, previousExtractedState) = previousState, case .animatedOut = previousExtractedState {
+                if GlassContextExtractableContainer.morphsThroughCircle, case let .curve(duration, curve) = mappedTransition.animation, case .spring = curve, let previousState, case let .extracted(_, previousCornerRadius, previousExtractedState) = previousState, case .animatedOut = previousExtractedState {
                     self.glassView.update(
                         size: size,
                         cornerRadius: previousCornerRadius,
@@ -2121,6 +2052,14 @@ private func glassShapeKeyframes(_ view: UIView?, sizes: [CGSize], timing: Navig
     addNavigationKeyframes(to: view.layer, key: "navigationGlass.position", keyPath: "position", values: frames.map { NSValue(cgPoint: CGPoint(x: $0.minX + $0.width * anchor.x, y: $0.minY + $0.height * anchor.y)) }, timing: timing)
 }
 
+/// OldGram: keyframes for a layer that fills its superlayer at each of `sizes` (the classic panel's fill and blur).
+private func glassLayerShapeKeyframes(_ layer: CALayer, sizes: [CGSize], timing: NavigationKeyframeTiming) {
+    let origin = layer.bounds.origin
+    let anchor = layer.anchorPoint
+    addNavigationKeyframes(to: layer, key: "navigationGlass.bounds", keyPath: "bounds", values: sizes.map { NSValue(cgRect: CGRect(origin: origin, size: $0)) }, timing: timing)
+    addNavigationKeyframes(to: layer, key: "navigationGlass.position", keyPath: "position", values: sizes.map { NSValue(cgPoint: CGPoint(x: $0.width * anchor.x, y: $0.height * anchor.y)) }, timing: timing)
+}
+
 private func glassCornerRadiusKeyframes(_ view: UIView?, sizes: [CGSize], timing: NavigationKeyframeTiming, radius: (CGSize) -> CGFloat) {
     guard let view else {
         return
@@ -2157,7 +2096,7 @@ extension GlassBackgroundView {
     }
 
     /// The same with a corner radius per sample (an expansion's card: a capsule while short, the screen's corners once
-    /// tall). The legacy glass's rim image is made once for the last radius.
+    /// tall). OldGram: the classic panel's own layer takes the radii (no rim image).
     public func animateShape(sizes: [CGSize], cornerRadii: [CGFloat], timing: NavigationKeyframeTiming, isDark: Bool, tintColor: TintColor) {
         guard let last = sizes.last, let lastRadius = cornerRadii.last, sizes.count == cornerRadii.count else {
             return
@@ -2197,6 +2136,9 @@ extension GlassBackgroundView {
         if let legacyMask = self.legacyView?.layer.mask as? CAShapeLayer {
             addNavigationKeyframes(to: legacyMask, key: "navigationGlass.path", keyPath: "path", values: zip(sizes, cornerRadii).map { GlassBackgroundView.generateRoundedRectPath(size: $0.0, cornerRadii: $0.1) }, timing: timing)
         }
+        // OldGram: the classic panel draws a custom shape with its layer's own per-corner radii where the OS has them
+        // (`LegacyGlassView`, which sets them clamped to its size, as here), else with the mask above.
+        glassCornerRadiiKeyframes(self.legacyView, radii: zip(sizes, cornerRadii).map { GlassBackgroundView.clampedCornerRadii(size: $0.0, cornerRadii: $0.1) }, timing: timing)
     }
 
     /// Keyframes for every view the glass lays out by its size.
@@ -2213,6 +2155,12 @@ extension GlassBackgroundView {
             glassShapeKeyframes(innerBackgroundView, sizes: sizes, timing: timing, frame: { CGRect(origin: CGPoint(), size: $0).insetBy(dx: inset, dy: inset) })
         }
         glassShapeKeyframes(self.legacyView, sizes: sizes, timing: timing, frame: filling)
+        if let legacyView = self.legacyView {
+            // OldGram: the classic panel's fill and blur, which it lays out by its size.
+            for layer in legacyView.shapeLayers {
+                glassLayerShapeKeyframes(layer, sizes: sizes, timing: timing)
+            }
+        }
         glassShapeKeyframes(self.legacyHighlightContainerView, sizes: sizes, timing: timing, frame: filling)
         glassShapeKeyframes(self.foregroundView, sizes: sizes, timing: timing, frame: { CGRect(origin: CGPoint(), size: $0).insetBy(dx: -shadowInset, dy: -shadowInset) })
         glassShapeKeyframes(self.shadowView, sizes: sizes, timing: timing, frame: { CGRect(origin: CGPoint(), size: $0).insetBy(dx: -shadowInset, dy: -shadowInset) })

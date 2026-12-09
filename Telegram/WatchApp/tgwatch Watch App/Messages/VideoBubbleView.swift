@@ -84,7 +84,8 @@ struct VideoBubbleView: View {
                         .foregroundStyle(.white)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 2)
-                        .glassEffect(in: Capsule())
+                        // OldGram: no liquid glass: a flat dark translucent badge, as on classic Telegram media.
+                        .background(Color.black.opacity(0.5), in: Capsule())
                         .padding(6)
                 }
             playOverlay
@@ -103,14 +104,15 @@ struct VideoBubbleView: View {
     }
 
     private var playOverlay: some View {
-        // Glass disc with a white triangle, nudged a point right so its visual mass sits
+        // A dark disc with a white triangle, nudged a point right so its visual mass sits
         // in the disc's centre.
         Image(systemName: "play.fill")
             .font(.system(size: 16, weight: .bold))
             .foregroundStyle(.white)
             .offset(x: 1)
             .frame(width: 40, height: 40)
-            .glassEffect(in: Circle())
+            // OldGram: no liquid glass: a flat dark translucent badge, as on classic Telegram media.
+            .background(Color.black.opacity(0.5), in: Circle())
     }
 
     /// Aspect-fits the chosen preview pixel size into a `maxWidthPt × maxHeightPt`

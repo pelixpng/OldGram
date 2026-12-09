@@ -1058,7 +1058,10 @@ final class StickerAttachmentScreenComponent: Component {
                 self.panelClippingView.layer.cornerRadius = panelBackgroundFrame.height * 0.5
                 transition.setFrame(view: self.panelClippingView, frame: CGRect(origin: .zero, size: panelBackgroundFrame.size))
                 
-                self.panelBackgroundView.update(size: panelBackgroundFrame.size, cornerRadius: panelBackgroundFrame.size.height * 0.5, isDark: theme.overallDarkAppearance, tintColor: .init(kind: .panel), isInteractive: true, isVisible: !self.searchVisible, transition: transition)
+                // OldGram: no liquid glass: the packs' panel is not interactive: it is the keyboard's scrolling strip of packs,
+                // whose tapped pack gets the classic selection highlight; a flat press dim of the whole strip would flash
+                // as each scroll starts and dim every pack besides the one tapped.
+                self.panelBackgroundView.update(size: panelBackgroundFrame.size, cornerRadius: panelBackgroundFrame.size.height * 0.5, isDark: theme.overallDarkAppearance, tintColor: .init(kind: .panel), isInteractive: false, isVisible: !self.searchVisible, transition: transition)
                 transition.setFrame(view: self.panelBackgroundView, frame: panelBackgroundFrame)
                 
                 transition.setFrame(view: keyboardComponentView, frame: CGRect(origin: CGPoint(x: 0.0, y: -topPanelHeight - topInset), size: keyboardSize))

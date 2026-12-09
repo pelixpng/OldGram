@@ -987,51 +987,17 @@ public extension CGPoint {
 }
 
 public extension UIView {
+    // OldGram: no liquid glass: the iOS 26 monochromatic treatment (vibrant glyphs on glass, with a forced
+    // overrideUserInterfaceStyle) is no longer applied, so glyphs and highlights keep their plain theme colours.
     func setMonochromaticEffect(tintColor: UIColor?) {
-        var overrideUserInterfaceStyle: UIUserInterfaceStyle = .unspecified
-        var red: CGFloat = 0.0
-        var green: CGFloat = 0.0
-        var blue: CGFloat = 0.0
-        var alpha: CGFloat = 1.0
-        if let tintColor {
-            if tintColor.getRed(&red, green: &green, blue: &blue, alpha: &alpha) {
-                if red == 0.0 && green == 0.0 && blue == 0.0 && alpha == 1.0 {
-                    overrideUserInterfaceStyle = .light
-                }
-            } else {
-                if red == 1.0 && green == 1.0 && blue == 1.0 && alpha == 1.0 {
-                    overrideUserInterfaceStyle = .dark
-                }
-            }
-        }
-        
-        if self.overrideUserInterfaceStyle != overrideUserInterfaceStyle {
-            self.overrideUserInterfaceStyle = overrideUserInterfaceStyle
-            setMonochromaticEffectImpl(self, overrideUserInterfaceStyle != .unspecified)
-        }
     }
     
+    // OldGram: no liquid glass: only the tint colour's alpha is applied, as before; no monochromatic treatment.
     func setMonochromaticEffectAndAlpha(tintColor: UIColor?, transition: ContainedViewLayoutTransition) {
-        var overrideUserInterfaceStyle: UIUserInterfaceStyle = .unspecified
-        var red: CGFloat = 0.0
-        var green: CGFloat = 0.0
-        var blue: CGFloat = 0.0
         var alpha: CGFloat = 1.0
         if let tintColor {
-            if tintColor.getRed(&red, green: &green, blue: &blue, alpha: &alpha) {
-                if red == 0.0 && green == 0.0 && blue == 0.0 {
-                    overrideUserInterfaceStyle = .light
-                }
-            } else {
-                if red == 1.0 && green == 1.0 && blue == 1.0 {
-                    overrideUserInterfaceStyle = .dark
-                }
-            }
-        }
-        
-        if self.overrideUserInterfaceStyle != overrideUserInterfaceStyle {
-            self.overrideUserInterfaceStyle = overrideUserInterfaceStyle
-            setMonochromaticEffectImpl(self, overrideUserInterfaceStyle != .unspecified)
+            // Leaves alpha at 1.0 for a colour that has no RGB form, as the full getRed call did.
+            let _ = tintColor.getRed(nil, green: nil, blue: nil, alpha: &alpha)
         }
         transition.updateAlpha(layer: self.layer, alpha: alpha)
     }

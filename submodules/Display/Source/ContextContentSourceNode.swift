@@ -12,10 +12,11 @@ public extension UIView {
     /// handed out as a button's `menuSourceView`.
     var morphsIntoContextMenu: Bool {
         get {
-            return (objc_getAssociatedObject(self, &morphsIntoContextMenuKey) as? Bool) ?? false
+            // OldGram: no liquid glass: no source morphs into its menu; every menu takes the standard presentation.
+            return false
         }
         set {
-            objc_setAssociatedObject(self, &morphsIntoContextMenuKey, newValue ? true : nil, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+            // OldGram: no liquid glass: the opt-in is ignored (see the getter), so nothing is stored.
         }
     }
 }

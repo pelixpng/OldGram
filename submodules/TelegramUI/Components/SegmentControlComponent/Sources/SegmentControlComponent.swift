@@ -121,6 +121,12 @@ public final class SegmentControlComponent: Component {
         return true
     }
     
+    // OldGram: no liquid glass: the native UISegmentedControl (its selection a Liquid Glass lens on iOS 26 and later) is
+    // never used; every segmented control is the classic SegmentedControlNode drawn by the app.
+    static var allowsNativeControl: Bool {
+        return false
+    }
+    
     class SegmentedControlView: UISegmentedControl {
         var foregroundColor: UIColor? {
             didSet {
@@ -180,7 +186,7 @@ public final class SegmentControlComponent: Component {
             self.component = component
             
             var controlSize = CGSize()
-            if #available(iOS 26.0, *) {
+            if #available(iOS 26.0, *), SegmentControlComponent.allowsNativeControl {
                 let segmentedView: SegmentedControlView
                 if let current = self.nativeSegmentedView {
                     segmentedView = current

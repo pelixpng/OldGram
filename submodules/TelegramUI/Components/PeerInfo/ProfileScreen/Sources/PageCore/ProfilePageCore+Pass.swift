@@ -223,16 +223,8 @@ extension ProfilePageCore {
             suction: collapse.suction,
             scroll: input.scroll,
             avatarCircle: expand < 0.02 ? CGRect(x: collapse.avatarCenter.x - collapse.avatarRadius, y: collapse.avatarCenter.y - collapse.avatarRadius, width: collapse.avatarRadius * 2.0, height: collapse.avatarRadius * 2.0) : nil,
-            // The action buttons' glass (the bar's keys are the navigation bar's: no glints there yet).
-            // From the layout at the state, not through the content host's model (parked at a baked motion's
-            // destination): the page's content at `(origin.x, origin.y + shift − offset)` on screen, where the
-            // containers are.
-            glassSpots: (self.host?.pageCoreGlassViews() ?? []).map { view in
-                let inContent = view.convert(view.bounds, to: self.pageContentView)
-                let origin = self.pageContentView.frame.origin
-                let rect = inContent.offsetBy(dx: origin.x, dy: origin.y + contentShift - pageScroll)
-                return ProfileGiftOrbitsView.GlassSpot(rect: rect, corner: min(rect.width, rect.height) * 0.5)
-            }
+            // OldGram: no liquid glass: no glass for the drops to glint on (the action buttons' panels are classic).
+            glassSpots: []
         )
         if case let .record(recording, vertex) = writer.mode {
             orbits.recordMotion(vertex: vertex, of: recording.timeline, clock: recording.clock, inputs: inputs)

@@ -40,6 +40,7 @@ private func encodeShapeKernel<Parameters>(commandBuffer: MTLCommandBuffer, pipe
 
 /// Three stacked shapes (outer, middle, main) in a source's style: liquid glass on iOS 26 and later, the plain masked
 /// color before it, the main shape alone when flat.
+/// OldGram: no liquid glass: always the plain masked color (or the main shape alone when flat), see `updateStyle()`.
 ///
 /// Everything is rendered by MetalEngine: a compute kernel builds the shapes from each one's points, and the layer
 /// stack is evaluated per pixel as an affine function of the content behind the layer, which a multiply layer and an
@@ -230,17 +231,10 @@ public final class LiquidGlassShapesLayer: SimpleLayer, MetalEngineSubject {
     private func updateStyle() {
         let bounds = CGRect(origin: CGPoint(), size: self.bounds.size)
 
-        var wantsGlass = false
-        if #available(iOS 26.0, *) {
-            wantsGlass = !self.isFlat
-        }
-        if wantsGlass {
-            if self.backdropLayers == nil, let backdropLayers = LiquidGlassBackdropLayers(blurRadius: Constants.glassBlurRadius, scale: Constants.backdropScale) {
-                backdropLayers.updateFrame(bounds)
-                self.insertSublayer(backdropLayers.containerLayer, at: 0)
-                self.backdropLayers = backdropLayers
-            }
-        } else if let backdropLayers = self.backdropLayers {
+        // OldGram: no liquid glass: the shapes never take the glass style on any iOS version (no blurred backdrop
+        // refracted through a displacement map, no multiply and plusL stack, no rims): they are the plain masked color,
+        // or the main shape alone when flat.
+        if let backdropLayers = self.backdropLayers {
             // Dropping the layers releases their MetalEngine surfaces.
             self.backdropLayers = nil
             backdropLayers.containerLayer.removeFromSuperlayer()

@@ -245,6 +245,12 @@ final class TextProcessingLanguageSelectionComponent: Component {
             self.mainScrollView.scrollsToTop = false
             self.mainScrollView.delegate = self
             self.mainScrollView.clipsToBounds = true
+            // OldGram: no liquid glass: the list is clipped to the panel's rounded corners, so a pressed row's highlight
+            // stays inside the panel (`update` picks the corners the list meets).
+            // OldGram: review fix: the circular curve the classic panel is drawn with (`LegacyGlassView`): a continuous
+            // curve of the same radius reaches further into the corner, so the highlight showed past the panel there.
+            self.mainScrollView.layer.cornerRadius = 30.0
+            self.mainScrollView.layer.cornerCurve = .circular
             self.mainBackground.contentView.addSubview(self.mainScrollView)
             
             self.stylesScrollView.delaysContentTouches = false
@@ -656,9 +662,14 @@ final class TextProcessingLanguageSelectionComponent: Component {
                 self.mainScrollView.frame = CGRect(origin: CGPoint(x: 0.0, y: scrollViewOriginY), size: CGSize(width: mainItemLayout.size.width, height: max(0.0, scrollViewHeight)))
                 self.mainScrollView.contentSize = CGSize(width: mainItemLayout.size.width, height: mainItemLayout.contentHeight - fixedSearchHeight)
                 self.mainScrollView.contentOffset = .zero
+                // OldGram: review fix: below the pinned search field the list meets only the panel's bottom corners.
+                self.mainScrollView.layer.maskedCorners = [.layerMinXMaxYCorner, .layerMaxXMaxYCorner]
             } else {
                 self.mainScrollView.frame = CGRect(origin: CGPoint(), size: mainItemLayout.size)
                 self.mainScrollView.contentSize = CGSize(width: mainItemLayout.size.width, height: mainItemLayout.contentHeight)
+                // OldGram: review fix: here the list fills the panel, so a row scrolled up under its top corners is
+                // clipped there too (only the bottom ones were, and a pressed top row's highlight showed past them).
+                self.mainScrollView.layer.maskedCorners = [.layerMinXMinYCorner, .layerMaxXMinYCorner, .layerMinXMaxYCorner, .layerMaxXMaxYCorner]
             }
             self.ignoreScrolling = false
             self.updateScrolling(scrollView: self.mainScrollView, transition: transition)
@@ -698,7 +709,9 @@ final class TextProcessingLanguageSelectionComponent: Component {
 
             let mainLocalFrame = CGRect(origin: CGPoint(x: mainFrame.minX - containerFrame.minX, y: mainFrame.minY - containerFrame.minY), size: mainFrame.size)
             transition.setFrame(view: self.mainBackground, frame: mainLocalFrame)
-            self.mainBackground.update(size: mainFrame.size, cornerRadius: 30.0, isDark: component.theme.overallDarkAppearance, tintColor: .init(kind: .panel), isInteractive: true, transition: transition)
+            // OldGram: no liquid glass: not interactive: the flat press dim would fade the whole list and double the search
+            // field's clear button highlight; a pressed language row highlights itself instead (`LanguageItemComponent`).
+            self.mainBackground.update(size: mainFrame.size, cornerRadius: 30.0, isDark: component.theme.overallDarkAppearance, tintColor: .init(kind: .panel), isInteractive: false, transition: transition)
 
             if let stylesFrame {
                 let stylesLocalFrame = CGRect(origin: CGPoint(x: stylesFrame.minX - containerFrame.minX, y: stylesFrame.minY - containerFrame.minY), size: stylesFrame.size)
@@ -770,6 +783,9 @@ private final class LanguageItemComponent: Component {
     }
     
     final class View: UIView {
+        // OldGram: no liquid glass: a pressed row shows the context menu's highlight, its classic press feedback (the
+        // panel's glass is not interactive).
+        private let highlightBackgroundView: UIView
         private var imageIcon: ComponentView<Empty>?
         private let title = ComponentView<Empty>()
         
@@ -777,7 +793,13 @@ private final class LanguageItemComponent: Component {
         private weak var state: EmptyComponentState?
 
         override init(frame: CGRect) {
+            self.highlightBackgroundView = UIView()
+            self.highlightBackgroundView.isUserInteractionEnabled = false
+            self.highlightBackgroundView.alpha = 0.0
+            
             super.init(frame: frame)
+            
+            self.addSubview(self.highlightBackgroundView)
             
             self.addGestureRecognizer(UITapGestureRecognizer(target: self, action: #selector(self.onTapGesture(_:))))
         }
@@ -795,11 +817,41 @@ private final class LanguageItemComponent: Component {
             }
         }
         
+        // OldGram: no liquid glass: the row's highlight follows the touch; it goes when the touch ends, when the tap takes
+        // it, or when the list starts scrolling (each ends or cancels the touch here).
+        private func updateIsHighlighted(_ isHighlighted: Bool) {
+            if isHighlighted {
+                self.highlightBackgroundView.layer.removeAllAnimations()
+                self.highlightBackgroundView.alpha = 1.0
+            } else {
+                ComponentTransition.easeInOut(duration: 0.25).setAlpha(view: self.highlightBackgroundView, alpha: 0.0)
+            }
+        }
+        
+        override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+            super.touchesBegan(touches, with: event)
+            self.updateIsHighlighted(true)
+        }
+        
+        override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+            super.touchesEnded(touches, with: event)
+            self.updateIsHighlighted(false)
+        }
+        
+        override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+            super.touchesCancelled(touches, with: event)
+            self.updateIsHighlighted(false)
+        }
+        
         func update(component: LanguageItemComponent, availableSize: CGSize, state: EmptyComponentState, environment: Environment<Empty>, transition: ComponentTransition) -> CGSize {
             self.component = component
             self.state = state
             
             let size = CGSize(width: availableSize.width, height: 42.0)
+            
+            // OldGram: no liquid glass: the press highlight fills the row.
+            self.highlightBackgroundView.backgroundColor = component.theme.contextMenu.itemHighlightedBackgroundColor
+            self.highlightBackgroundView.frame = CGRect(origin: CGPoint(), size: size)
             
             let leftTitleInset: CGFloat = 60.0
             let rightTitleInset: CGFloat = 8.0

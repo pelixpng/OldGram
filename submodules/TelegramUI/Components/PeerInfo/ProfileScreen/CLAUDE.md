@@ -272,7 +272,9 @@ Plan 3's final review (fix pass, 2026-11-16):
   engine's `setOffset` and `haltMotionInPlace` rebuild its physics, which ended the drag (the next move jumped by the
   whole drag, the pull lost its proposed offset).
 - **A drag that starts on a switch or a slider is theirs** (`refusesPan(startingAt:)`, at the touch's start point):
-  iOS 27's `UISwitch` tracks through its own gesture recognizers, so `isTracking` cannot tell.
+  iOS 27's `UISwitch` tracks through its own gesture recognizers, so `isTracking` cannot tell. OldGram: no liquid glass:
+  the app's switches are Display's `ClassicSwitchView` (not a `UISwitch`; it follows its touches itself, so `isTracking`
+  stays false too), which the rule names beside `UISwitch`.
 - **VoiceOver's focus** on a page element outside the band under the bar and above the keyboard or home indicator
   scrolls it in (`profileAccessibilityRevealOffset`), as a `UIScrollView` did; focus inside the tabs' panes pins the
   page by `ensurePaneRectVisible`'s rule (`onAccessibilityFocusInPanes`: most panes, MediaGrid's included, have no hook

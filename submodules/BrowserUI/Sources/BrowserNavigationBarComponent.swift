@@ -331,7 +331,9 @@ final class BrowserNavigationBarComponent: Component {
             if let leftItemsBackground {
                 let leftItemsFrame = CGRect(origin: CGPoint(x: leftSideInset - (leftItemsWidth / 2.0 * 0.35 * component.collapseFraction), y: component.topInset + contentHeight / 2.0 + verticalOffset - panelHeight / 2.0), size: CGSize(width: leftItemsWidth, height: panelHeight))
                 leftItemsBackgroundTransition.setFrame(view: leftItemsBackground, frame: leftItemsFrame)
-                leftItemsBackground.update(size: leftItemsFrame.size, cornerRadius: leftItemsFrame.height * 0.5, isDark: component.theme.overallDarkAppearance, tintColor: .init(kind: .panel), isInteractive: true, transition: leftItemsBackgroundTransition)
+                // OldGram: no liquid glass: not interactive: its buttons dim themselves while pressed (`Button`'s highlight),
+                // so the panel's press dim would dim them twice.
+                leftItemsBackground.update(size: leftItemsFrame.size, cornerRadius: leftItemsFrame.height * 0.5, isDark: component.theme.overallDarkAppearance, tintColor: .init(kind: .panel), isInteractive: false, transition: leftItemsBackgroundTransition)
                 
                 leftItemsBackgroundTransition.setScale(view: leftItemsBackground, scale: 1.0 - 0.999 * component.collapseFraction)
                 leftItemsBackgroundTransition.setAlpha(view: leftItemsBackground.contentView, alpha: 1.0 - component.collapseFraction)
@@ -343,7 +345,8 @@ final class BrowserNavigationBarComponent: Component {
             if let rightItemsBackground {
                 let rightItemsFrame = CGRect(origin: CGPoint(x: availableSize.width - rightSideInset - rightItemsWidth * (1.0 - component.collapseFraction) + (rightItemsWidth / 2.0 * 0.35 * component.collapseFraction), y: component.topInset + contentHeight / 2.0 + verticalOffset - panelHeight / 2.0), size: CGSize(width: rightItemsWidth, height: panelHeight))
                 rightItemsBackgroundTransition.setFrame(view: rightItemsBackground, frame: rightItemsFrame)
-                rightItemsBackground.update(size: rightItemsFrame.size, cornerRadius: rightItemsFrame.height * 0.5, isDark: component.theme.overallDarkAppearance, tintColor: .init(kind: .panel), isInteractive: true, transition: rightItemsBackgroundTransition)
+                // OldGram: no liquid glass: not interactive, as the left panel: its buttons dim themselves.
+                rightItemsBackground.update(size: rightItemsFrame.size, cornerRadius: rightItemsFrame.height * 0.5, isDark: component.theme.overallDarkAppearance, tintColor: .init(kind: .panel), isInteractive: false, transition: rightItemsBackgroundTransition)
                 
                 rightItemsBackgroundTransition.setScale(view: rightItemsBackground, scale: 1.0 - 0.999 * component.collapseFraction)
                 rightItemsBackgroundTransition.setAlpha(view: rightItemsBackground.contentView, alpha: 1.0 - component.collapseFraction)

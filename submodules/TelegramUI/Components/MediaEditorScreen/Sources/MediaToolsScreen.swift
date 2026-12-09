@@ -573,7 +573,9 @@ private final class MediaToolsScreenComponent: Component {
                 height: buttonSize.height
             )
             transition.setFrame(view: self.buttonsBackgroundView, frame: buttonsBackgroundFrame)
-            self.buttonsBackgroundView.update(size: buttonsBackgroundFrame.size, cornerRadius: buttonsBackgroundFrame.height * 0.5, isDark: true, tintColor: .init(kind: .panel), isInteractive: true, transition: transition)
+            // OldGram: no liquid glass: the tools' panel is not interactive: each tool is a `Button` that dims its own icon
+            // on press, which the panel's flat press dim would dim twice.
+            self.buttonsBackgroundView.update(size: buttonsBackgroundFrame.size, cornerRadius: buttonsBackgroundFrame.height * 0.5, isDark: true, tintColor: .init(kind: .panel), isInteractive: false, transition: transition)
 
             var buttonOriginX: CGFloat = 0.0
             

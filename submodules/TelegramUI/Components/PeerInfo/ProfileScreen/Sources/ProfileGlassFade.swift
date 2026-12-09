@@ -48,10 +48,8 @@ final class ProfileGlassFade {
 }
 
 /// Whether the glass is UIKit's (iOS 26 and on, not the custom one): only its tint is stepped by hand.
+/// OldGram: no liquid glass: never: the panels are classic and take a tint change in the normal transition.
 func profileGlassIsNative() -> Bool {
-    if #available(iOS 26.0, *), !GlassBackgroundView.useCustomGlassImpl {
-        return true
-    }
     return false
 }
 

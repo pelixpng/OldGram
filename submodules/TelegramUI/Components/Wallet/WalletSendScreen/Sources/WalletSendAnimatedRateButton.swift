@@ -101,7 +101,9 @@ final class WalletSendAnimatedRateButton: UIControl {
     }
 
     private func updateTouchEffect(isActive: Bool = true) {
-        let isEnabled = isActive && UIApplication.shared.applicationState == .active && self.window != nil && self.visible && self.isEnabled && !UIAccessibility.isReduceMotionEnabled
+        // OldGram: no liquid glass: the recognizer only drives the classic flat press dim (`TouchEffect`: no lift, no
+        // stretch toward the finger), which is not motion, so the button keeps its press feedback under Reduce Motion.
+        let isEnabled = isActive && UIApplication.shared.applicationState == .active && self.window != nil && self.visible && self.isEnabled
         self.glassHighlightRecognizer.isEnabled = isEnabled
         if !isEnabled {
             self.layer.removeAnimation(forKey: "sublayerTransform")

@@ -11,6 +11,7 @@ swift_library(
     ],
     deps = [
         "//submodules/Display",
+        "//submodules/AsyncDisplayKit",
         "//submodules/TelegramCore",
         "//submodules/SSignalKit/SwiftSignalKit",
         "//submodules/ComponentFlow",
@@ -22,6 +23,8 @@ swift_library(
         "//submodules/TelegramUIPreferences",
         "//submodules/AccountContext",
         "//submodules/TelegramUI/Components/Chat/ChatCompanion",
+        # OldGram: no liquid glass: the classic segmented control.
+        "//submodules/SegmentedControlNode",
     ],
     visibility = [
         "//visibility:public",

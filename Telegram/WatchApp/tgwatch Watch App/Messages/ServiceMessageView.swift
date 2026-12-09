@@ -12,7 +12,8 @@ struct ServiceMessageView: View {
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 4)
-                .glassEffect(in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                // OldGram: no liquid glass: a flat translucent grey pill.
+                .background(Color.white.opacity(0.16), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             Spacer()
         }
         .padding(.vertical, 2)

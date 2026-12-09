@@ -265,7 +265,10 @@ public final class HeaderPanelContainerComponent: Component {
             }
             
             transition.setFrame(view: self.backgroundView, frame: backgroundFrame)
-            self.backgroundView.update(size: backgroundFrame.size, cornerRadius: cornerRadius, isDark: component.theme.overallDarkAppearance, tintColor: .init(kind: component.preferClearGlass ? .clear : .panel), isInteractive: true, transition: transition)
+            // OldGram: no liquid glass: the panels' container is not interactive: each classic panel gives its own press
+            // feedback (the pinned message dims its text, its buttons dim themselves, the tabs move their selection), so
+            // the flat press dim of the whole container would dim them twice and dim the panels that were not pressed.
+            self.backgroundView.update(size: backgroundFrame.size, cornerRadius: cornerRadius, isDark: component.theme.overallDarkAppearance, tintColor: .init(kind: component.preferClearGlass ? .clear : .panel), isInteractive: false, transition: transition)
             
             transition.setAlpha(view: self.backgroundContainer, alpha: (component.tabs != nil || !component.panels.isEmpty) ? 1.0 : 0.0)
             

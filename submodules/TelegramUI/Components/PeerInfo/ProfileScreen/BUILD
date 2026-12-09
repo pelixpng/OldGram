@@ -225,6 +225,8 @@ swift_library(
         "Tests/**/*.swift",
     ]),
     deps = [
+        # OldGram: no liquid glass: the scroller's switch rule names the app's classic switch (`ClassicSwitchView`).
+        "//submodules/Display",
         "//submodules/TelegramUI/Components/CoreList",
         "//submodules/TelegramUI/Components/PeerInfo/ProfileModel",
     ],

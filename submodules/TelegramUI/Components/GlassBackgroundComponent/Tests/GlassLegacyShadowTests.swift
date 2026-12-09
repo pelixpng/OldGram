@@ -2,45 +2,29 @@ import XCTest
 import UIKit
 @testable import GlassBackgroundComponent
 
-/// The custom glass (below iOS 26, or `useCustomGlassImpl`) draws its shadow into an image with a 40 pt blur: it depends
-/// on the shape alone, so a tint, a variant or a visibility change keeps the image (the user's decision of 2026-11-13:
-/// the profile's tint steps redrew it every frame).
+/// OldGram: no liquid glass: the custom glass is the classic panel, which casts no glass shadow and has no rim image: no
+/// shadow or foreground view, whatever the shape, the tint or the variant, and the shadow images are gone for every
+/// caller.
 final class GlassLegacyShadowTests: XCTestCase {
-    private func legacyGlass() -> GlassBackgroundView {
-        let previous = GlassBackgroundView.useCustomGlassImpl
-        GlassBackgroundView.useCustomGlassImpl = true
-        defer {
-            GlassBackgroundView.useCustomGlassImpl = previous
-        }
-        return GlassBackgroundView(frame: CGRect(x: 0.0, y: 0.0, width: 48.0, height: 48.0))
-    }
-
     private func tint(_ color: UIColor) -> GlassBackgroundView.TintColor {
         return GlassBackgroundView.TintColor(kind: .custom(style: .default, color: color))
     }
 
-    func testTintVariantAndVisibilityKeepTheShadowImage() {
-        let glass = self.legacyGlass()
+    func testTheClassicPanelHasNoShadowOrRimImage() {
+        let glass = GlassBackgroundView(frame: CGRect(x: 0.0, y: 0.0, width: 48.0, height: 48.0))
         let size = CGSize(width: 48.0, height: 48.0)
         glass.update(size: size, cornerRadius: 24.0, isDark: false, tintColor: self.tint(.red), transition: .immediate)
-        guard let first = glass.shadowView?.image else {
-            return XCTFail("no shadow image on the custom glass")
-        }
-        glass.update(size: size, cornerRadius: 24.0, isDark: false, tintColor: self.tint(.blue), transition: .immediate)
-        XCTAssertTrue(glass.shadowView?.image === first, "a tint change redrew the shadow")
-        glass.update(size: size, cornerRadius: 24.0, isDark: true, tintColor: self.tint(.blue), transition: .immediate)
-        XCTAssertTrue(glass.shadowView?.image === first, "a variant change redrew the shadow")
-        glass.update(size: size, cornerRadius: 24.0, isDark: true, tintColor: self.tint(.blue), isVisible: false, transition: .immediate)
-        XCTAssertTrue(glass.shadowView?.image === first, "a visibility change redrew the shadow")
-        XCTAssertEqual(glass.shadowView?.alpha ?? -1.0, 0.0, accuracy: 0.001, "the visibility still hides the shadow")
+        XCTAssertNil(glass.shadowView, "no glass shadow under the panel")
+        glass.update(size: size, cornerRadius: 12.0, isDark: true, tintColor: .init(kind: .panel), transition: .immediate)
+        XCTAssertNil(glass.shadowView)
+        glass.update(size: size, cornerRadii: GlassBackgroundView.CornerRadii(topLeft: 8.0, topRight: 24.0, bottomLeft: 8.0, bottomRight: 24.0), isDark: false, tintColor: .init(kind: .clear), transition: .immediate)
+        XCTAssertNil(glass.shadowView)
+        XCTAssertFalse(glass.subviews.contains(where: { $0 is UIImageView }), "no rim or shadow image over or under the panel")
     }
 
-    func testShapeChangeRedrawsTheShadowImage() {
-        let glass = self.legacyGlass()
-        let size = CGSize(width: 48.0, height: 48.0)
-        glass.update(size: size, cornerRadius: 24.0, isDark: false, tintColor: self.tint(.red), transition: .immediate)
-        let first = glass.shadowView?.image
-        glass.update(size: size, cornerRadius: 12.0, isDark: false, tintColor: self.tint(.red), transition: .immediate)
-        XCTAssertFalse(glass.shadowView?.image === first)
+    func testTheShadowImagesAreGone() {
+        XCTAssertNil(GlassBackgroundView.generateLegacyShadowImage(cornerRadius: 24.0))
+        XCTAssertNil(GlassBackgroundView.generateLegacyShadowImage(cornerRadius: 24.0, shadowInset: 32.0, shadowIntensity: 0.18, shadowBlur: 64.0))
+        XCTAssertNil(GlassBackgroundView.generateLegacyShadowImage(cornerRadii: GlassBackgroundView.CornerRadii(topLeft: 8.0, topRight: 24.0, bottomLeft: 8.0, bottomRight: 24.0)))
     }
 }

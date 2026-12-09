@@ -157,18 +157,19 @@ public final class GlassControlGroupComponent: Component {
             guard let params = self.lastGlassParams else {
                 return
             }
-            self.backgroundView.update(size: params.size, cornerRadius: params.size.height * 0.5, isDark: params.isDark, tintColor: params.tintColor, isInteractive: true, isVisible: !isHidden, transition: transition)
+            // OldGram: no liquid glass: a classic panel, not interactive (each item dims on press).
+            self.backgroundView.update(size: params.size, cornerRadius: params.size.height * 0.5, isDark: params.isDark, tintColor: params.tintColor, isInteractive: false, isVisible: !isHidden, transition: transition)
         }
 
-        /// The source for a context menu one of the group's items opens: the group's glass, which morphs into the menu
-        /// whole, as a navigation-bar pill of several buttons does.
+        /// The source for a context menu one of the group's items opens: the group's panel.
+        /// OldGram: no liquid glass: the panel does not morph into the menu.
         public var menuSourceView: UIView {
             return self.backgroundView
         }
 
         override public init(frame: CGRect) {
             self.backgroundView = GlassBackgroundView()
-            self.backgroundView.morphsIntoContextMenu = true
+            // OldGram: no liquid glass: the panel does not morph into a context menu its items open.
             
             super.init(frame: frame)
             
@@ -288,7 +289,8 @@ public final class GlassControlGroupComponent: Component {
                             }
                         },
                         isEnabled: item.action != nil,
-                        animateAlpha: false,
+                        // OldGram: no liquid glass: the classic press, the item's dim (the glass's interactive press is gone).
+                        animateAlpha: true,
                         animateScale: false,
                         animateContents: false,
                         accessibility: glassControlItemAccessibilityLabel(item).map { ComponentAccessibility(label: $0) }
@@ -338,7 +340,8 @@ public final class GlassControlGroupComponent: Component {
             
             self.lastGlassParams = (size, tintColor, component.theme.overallDarkAppearance)
             self.backgroundView.nativeBlurRadius = component.glassBlurRadius
-            self.backgroundView.update(size: size, cornerRadius: size.height * 0.5, isDark: component.theme.overallDarkAppearance, tintColor: tintColor, isInteractive: true, isVisible: !self.isGlassHidden, transition: transition)
+            // OldGram: no liquid glass: a classic panel, not interactive (each item dims on press).
+            self.backgroundView.update(size: size, cornerRadius: size.height * 0.5, isDark: component.theme.overallDarkAppearance, tintColor: tintColor, isInteractive: false, isVisible: !self.isGlassHidden, transition: transition)
             self.backgroundView.isUserInteractionEnabled = isInteractive
             
             return size

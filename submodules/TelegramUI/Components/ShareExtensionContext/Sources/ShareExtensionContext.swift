@@ -175,9 +175,8 @@ public class ShareRootControllerImpl {
         defaultNavigationBarImpl = { presentationData in
             return NavigationBarNode(presentationData: presentationData)
         }
-        defaultNavigationBarTransitionRenderer = { bottom, top in
-            return makeNavigationBarTransitionRenderer(bottom: bottom, top: top)
-        }
+        // OldGram: no liquid glass: no glass platter renderer (`defaultNavigationBarTransitionRenderer`) is installed, so a
+        // push or pop slides the bars with their screens, as before glass.
         makeContextControllerImpl = { context, presentationData, configuration, recognizer, gesture, workaroundUseLegacyImplementation, disableScreenshots, hideReactionPanelTail in
             return ContextControllerImpl(
                 context: context,

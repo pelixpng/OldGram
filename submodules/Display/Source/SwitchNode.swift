@@ -2,29 +2,20 @@ import Foundation
 import UIKit
 import AsyncDisplayKit
 
-private final class SwitchNodeViewLayer: CALayer {
-    override func setNeedsDisplay() {
-    }
-}
-
-private final class SwitchNodeView: UISwitch {
-    override class var layerClass: AnyClass {
-        if #available(iOS 26.0, *) {
-            return super.layerClass
-        } else {
-            return SwitchNodeViewLayer.self
-        }
-    }
-}
-
+// OldGram: no liquid glass: the switch is the app's classic switch (`ClassicSwitchView`), not UIKit's UISwitch, which
+// is Liquid Glass on iOS 26 and later.
 open class SwitchNode: ASDisplayNode {
     public var valueUpdated: ((Bool) -> Void)?
+    
+    private var switchView: ClassicSwitchView {
+        return self.view as! ClassicSwitchView
+    }
     
     public var frameColor = UIColor(rgb: 0xe0e0e0) {
         didSet {
             if self.isNodeLoaded {
                 if oldValue != self.frameColor {
-                    (self.view as! UISwitch).tintColor = self.frameColor
+                    self.switchView.tintColor = self.frameColor
                 }
             }
         }
@@ -32,7 +23,7 @@ open class SwitchNode: ASDisplayNode {
     public var handleColor = UIColor(rgb: 0xffffff) {
         didSet {
             if self.isNodeLoaded {
-                //(self.view as! UISwitch).thumbTintColor = self.handleColor
+                //self.switchView.thumbTintColor = self.handleColor
             }
         }
     }
@@ -40,7 +31,7 @@ open class SwitchNode: ASDisplayNode {
         didSet {
             if self.isNodeLoaded {
                 if oldValue != self.contentColor {
-                    (self.view as! UISwitch).onTintColor = self.contentColor
+                    self.switchView.onTintColor = self.contentColor
                 }
             }
         }
@@ -54,7 +45,7 @@ open class SwitchNode: ASDisplayNode {
             if (value != self._isOn) {
                 self._isOn = value
                 if self.isNodeLoaded {
-                    (self.view as! UISwitch).setOn(value, animated: false)
+                    self.switchView.setOn(value, animated: false)
                 }
             }
         }
@@ -64,7 +55,7 @@ open class SwitchNode: ASDisplayNode {
         super.init()
         
         self.setViewBlock({
-            return SwitchNodeView()
+            return ClassicSwitchView()
         })
     }
     
@@ -73,31 +64,28 @@ open class SwitchNode: ASDisplayNode {
         
         self.view.isAccessibilityElement = false
         
-        (self.view as! UISwitch).backgroundColor = self.backgroundColor
-        (self.view as! UISwitch).tintColor = self.frameColor
-        (self.view as! UISwitch).onTintColor = self.contentColor
+        self.switchView.backgroundColor = self.backgroundColor
+        self.switchView.tintColor = self.frameColor
+        self.switchView.onTintColor = self.contentColor
         
-        (self.view as! UISwitch).setOn(self._isOn, animated: false)
+        self.switchView.setOn(self._isOn, animated: false)
         
-        (self.view as! UISwitch).addTarget(self, action: #selector(switchValueChanged(_:)), for: .valueChanged)
+        self.switchView.addTarget(self, action: #selector(switchValueChanged(_:)), for: .valueChanged)
     }
     
     public func setOn(_ value: Bool, animated: Bool) {
         self._isOn = value
         if self.isNodeLoaded {
-            (self.view as! UISwitch).setOn(value, animated: animated)
+            self.switchView.setOn(value, animated: animated)
         }
     }
     
     override open func calculateSizeThatFits(_ constrainedSize: CGSize) -> CGSize {
-        if #available(iOS 26.0, *) {
-            return CGSize(width: 63.0, height: 28.0)
-        } else {
-            return CGSize(width: 51.0, height: 31.0)
-        }
+        // OldGram: no liquid glass: the classic 51×31 switch on every iOS (UIKit's glass switch is 63×28).
+        return CGSize(width: 51.0, height: 31.0)
     }
     
-    @objc func switchValueChanged(_ view: UISwitch) {
+    @objc func switchValueChanged(_ view: ClassicSwitchView) {
         self._isOn = view.isOn
         self.valueUpdated?(view.isOn)
     }

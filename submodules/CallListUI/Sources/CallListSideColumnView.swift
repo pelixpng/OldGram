@@ -13,7 +13,9 @@ import SideColumnLayout
 final class CallListSideColumnView: UIView {
     private let glassContainer: GlassBackgroundContainerView
     private let circle: GlassContextExtractableContainer
-    private let button: HighlightableButton
+    // OldGram: no liquid glass: a highlight-tracking button, whose only press feedback is its icon's dim below (a
+    // `HighlightableButton` dimmed itself too, under the icon's dim and the glass's).
+    private let button: HighlightTrackingButton
     private let iconView: UIImageView
     private var iconTheme: PresentationTheme?
 
@@ -22,7 +24,8 @@ final class CallListSideColumnView: UIView {
     override init(frame: CGRect) {
         self.glassContainer = GlassBackgroundContainerView()
         self.circle = GlassContextExtractableContainer()
-        self.button = HighlightableButton()
+        // OldGram: no liquid glass: no self-dimming button (see `button`).
+        self.button = HighlightTrackingButton()
         self.iconView = UIImageView()
         self.iconView.isUserInteractionEnabled = false
 
@@ -75,7 +78,9 @@ final class CallListSideColumnView: UIView {
         glassTransition.updateFrame(view: self.glassContainer, frame: CGRect(origin: CGPoint(), size: size))
         self.glassContainer.update(size: size, isDark: isDark, transition: ComponentTransition(glassTransition))
         glassTransition.updateFrame(view: self.circle, frame: circleFrame)
-        self.circle.update(size: circleFrame.size, cornerRadius: circleFrame.width * 0.5, isDark: isDark, tintColor: .init(kind: .panel), isInteractive: true, transition: ComponentTransition(glassTransition))
+        // OldGram: no liquid glass: not interactive: the button's icon dims itself while pressed, so the panel's press dim
+        // would dim it twice.
+        self.circle.update(size: circleFrame.size, cornerRadius: circleFrame.width * 0.5, isDark: isDark, tintColor: .init(kind: .panel), isInteractive: false, transition: ComponentTransition(glassTransition))
         glassTransition.updateFrame(view: self.button, frame: CGRect(origin: CGPoint(), size: circleFrame.size))
 
         if self.iconTheme !== theme {

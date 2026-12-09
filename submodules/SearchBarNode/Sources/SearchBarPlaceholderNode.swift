@@ -384,7 +384,10 @@ public final class SearchBarPlaceholderContentView: UIView {
             let isDark = params.backgroundColor.hsb.b < 0.5
             if params.isActive || params.displayGlassBackgroundWhenInactive {
                 self.glassBackgroundContainerView?.update(size: backgroundFrame.size, isDark: isDark, transition: ComponentTransition(transition))
-                glassBackgroundView.update(size: backgroundFrame.size, cornerRadius: backgroundFrame.height * 0.5, isDark: isDark, tintColor: .init(kind: params.preferClearGlass ? .clear : .panel), isInteractive: true, transition: ComponentTransition(transition))
+                // OldGram: no liquid glass: only the inactive placeholder is a button (it opens the search), so only it
+                // dims on press; the active field is a classic text field's background, which does not dim around its
+                // loupe.
+                glassBackgroundView.update(size: backgroundFrame.size, cornerRadius: backgroundFrame.height * 0.5, isDark: isDark, tintColor: .init(kind: params.preferClearGlass ? .clear : .panel), isInteractive: !params.isActive, transition: ComponentTransition(transition))
             }
             
             if params.isActive {

@@ -7,7 +7,9 @@ import GlassBackgroundComponent
 final class GlassContextExtractableContainerTests: XCTestCase {
     // Renewing the glass (ending UIKit's press on it) while a context menu has the container extracted would swap the
     // effect view out from under the menu's morph: it does nothing then.
-    func test_renewGlass_whileExtracted_keepsTheEffectView() {
+    // OldGram: no liquid glass: skipped, there is no native effect view to renew.
+    func test_renewGlass_whileExtracted_keepsTheEffectView() throws {
+        try navigationBarSkipRemovedGlass("there is no native glass, so no UIKit press to end and no effect view to renew")
         let container = GlassContextExtractableContainer()
         container.update(size: CGSize(width: 44.0, height: 44.0), cornerRadius: 22.0, isDark: false, tintColor: GlassBackgroundView.TintColor(kind: .panel), isInteractive: true, transition: .immediate)
         guard let before = navigationBarTestGlassEffectView(content: container.contentView, container: container) else {
