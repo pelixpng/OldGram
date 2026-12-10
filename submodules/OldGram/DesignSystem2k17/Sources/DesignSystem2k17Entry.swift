@@ -19,21 +19,26 @@ public final class DesignSystem2k17Entry: OldGramDesignSystemEntry {
     }
 
     public func makeRootTabs(context: AccountContext, chatListController: ViewController, settingsController: ViewController) -> OldGramRootTabs? {
-        // News, Search, Messages, Notifications, More, under the 2к17 bar. Messages is Telegram's chat list; News,
-        // Search and Notifications are empty for now.
+        // News, Search, Messages, Notifications, More, under the 2к17 bar. Messages is Telegram's chat list; News and
+        // Search are empty for now.
         // OldGram: Messages shows only chats with people and groups; channels are left out of it (and of its archive).
         if let messagesController = chatListController as? ChatListController {
             messagesController.oldGramHidesChannels = true
         }
         let icons: [TabBar2k17Icon] = [.news, .search, .messages, .notifications, .menu]
+        // OldGram: the contacts' birthdays, shared by Notifications (today's and tomorrow's) and More (its birthdays
+        // block and the list of all of them), so that a read made as either tab appears serves both.
+        let birthdays = ContactBirthdays2k17(context: context)
         let controllers: [ViewController] = [
             EmptyTabScreen2k17(context: context, icon: .news),
             EmptyTabScreen2k17(context: context, icon: .search),
             chatListController,
-            EmptyTabScreen2k17(context: context, icon: .notifications),
+            // OldGram: the bell is VK's notifications: birthdays and reactions to the account's stories, and the replies
+            // to its comments (Telegram's Replies chat).
+            NotificationsScreen2k17(context: context, birthdays: birthdays),
             // OldGram: the menu tab is More, as in 2017: Telegram's settings are behind its gear rather than a tab of
             // their own, so the root shows them by selecting More and pushing them (`settingsHostIndex`).
-            MoreScreen2k17(context: context, settingsController: settingsController)
+            MoreScreen2k17(context: context, settingsController: settingsController, birthdays: birthdays)
         ]
         let bar: TabBarControllerCustomBar = TabBar2k17(context: context, icons: icons)
         return OldGramRootTabs(controllers: controllers, selectedIndex: 2, bar: bar, settingsHostIndex: 4)

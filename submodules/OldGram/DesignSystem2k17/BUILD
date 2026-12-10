@@ -23,6 +23,11 @@ swift_library(
         "//submodules/TelegramCore:TelegramCore",
         "//submodules/AvatarNode:AvatarNode",
         "//submodules/LocalizedPeerData:LocalizedPeerData",
+        # OldGram: the Notifications tab (Screens/Notifications): the stories' and the replies' previews, Telegram's
+        # descriptions of a reply's media, and the stand-in avatar of a reply known only by its author's name.
+        "//submodules/DirectMediaImageCache:DirectMediaImageCache",
+        "//submodules/TelegramStringFormatting:TelegramStringFormatting",
+        "//submodules/PersistentStringHash:PersistentStringHash",
     ],
     visibility = [
         # Only TelegramUI may depend on a design system (and the system's own modules, if it is split

@@ -6,7 +6,7 @@ import SwiftSignalKit
 import AccountContext
 import TelegramPresentationData
 
-// OldGram: a 2к17 tab that has nothing in it yet (News, Search, Notifications): an empty screen in the list's
+// OldGram: a 2к17 tab that has nothing in it yet (News, Search): an empty screen in the list's
 // background colour, without a navigation bar, that follows the theme.
 public final class EmptyTabScreen2k17: ViewController {
     private let icon: TabBar2k17Icon

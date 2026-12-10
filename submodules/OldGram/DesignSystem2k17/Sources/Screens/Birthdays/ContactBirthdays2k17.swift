@@ -6,11 +6,12 @@ import AccountContext
 import LocalizedPeerData
 
 // OldGram: the contacts' birthdays that the 2к17 More tab shows under its sections (MoreScreen2k17) and lists in full
-// (BirthdaysScreen2k17). Telegram knows a contact's birthday from two places: the server's list
+// (BirthdaysScreen2k17), and that the Notifications tab shows for today and tomorrow (NotificationsEvents2k17).
+// Telegram knows a contact's birthday from two places: the server's list
 // (AccountStateManager.contactBirthdays, from contacts.getBirthdays, which has only the birthdays from yesterday to
 // tomorrow) and the contact's cached full info (known for the contacts whose full info was loaded). Both are merged, the
 // server's winning. The server's list is followed live; the cached ones are read once at each reload, which the screens
-// make as they appear (the first read is the More tab's first appearance, not the tab's creation at launch, where it would
+// make as they appear (the first read is a tab's first appearance, not the tab's creation at launch, where it would
 // compete with the launch for the database), since a live view of every contact's cached data would be too much for an
 // account with thousands of contacts. Nothing is shown before the first reload. The days until each birthday are counted
 // from the day of the last update, and counted again on a new day (UIApplication.significantTimeChangeNotification: at
@@ -182,7 +183,9 @@ func contactBirthday2k17DateText(_ entry: ContactBirthday2k17, strings: MoreScre
     }
 }
 
-/// An account's contacts' birthdays, for the More tab and the list of all of them, which share one. Main thread only.
+/// An account's contacts' birthdays, for the More tab and the list of all of them, which share one, and for the
+/// Notifications tab's birthdays (NotificationsEvents2k17), which may share it too (MoreScreen2k17's init that takes one).
+/// Main thread only.
 final class ContactBirthdays2k17 {
     private let context: AccountContext
     /// The server's birthdays (yesterday to tomorrow), followed live.
@@ -194,10 +197,17 @@ final class ContactBirthdays2k17 {
     /// The observer of a new day, which counts the days again.
     private var significantTimeChangeObserver: NSObjectProtocol?
     private let entriesPromise = ValuePromise<[ContactBirthday2k17]>([], ignoreRepeated: true)
+    private let loadedEntriesPromise = ValuePromise<[ContactBirthday2k17]?>(nil, ignoreRepeated: true)
 
     /// The birthdays to show, the nearest first; empty while none is known.
     var entries: Signal<[ContactBirthday2k17], NoError> {
         return self.entriesPromise.get()
+    }
+
+    /// The same birthdays, but nil until the contacts were first read (`entries` gives an empty list then): for a screen
+    /// that tells "not read yet" from "none" (the Notifications tab's empty text).
+    var loadedEntries: Signal<[ContactBirthday2k17]?, NoError> {
+        return self.loadedEntriesPromise.get()
     }
 
     init(context: AccountContext) {
@@ -211,7 +221,7 @@ final class ContactBirthdays2k17 {
             self.serverBirthdays = birthdays
             self.update()
         })
-        // The contacts and their cached birthdays are first read at the first reload (MoreScreen2k17.viewWillAppear),
+        // The contacts and their cached birthdays are first read at the first reload (a tab's viewWillAppear),
         // not here: the tab is made at launch, and the read decodes every contact's cached full info on the database's
         // queue.
 
@@ -269,11 +279,13 @@ final class ContactBirthdays2k17 {
         guard let contacts = self.contacts else {
             return
         }
-        self.entriesPromise.set(contactBirthdays2k17Entries(
+        let entries = contactBirthdays2k17Entries(
             contacts: contacts.peers,
             cachedBirthdays: contacts.cachedBirthdays,
             serverBirthdays: self.serverBirthdays,
             today: CalendarDay2k17(date: Date())
-        ))
+        )
+        self.entriesPromise.set(entries)
+        self.loadedEntriesPromise.set(entries)
     }
 }

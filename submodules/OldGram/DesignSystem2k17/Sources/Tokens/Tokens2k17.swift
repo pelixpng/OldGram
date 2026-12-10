@@ -295,4 +295,171 @@ public enum Tokens2k17 {
             itemHighlightedBackground: UIColor(rgb: 0x313135)
         )
     }
+
+    // OldGram: the Notifications tab's tokens (NotificationsScreen2k17), measured from a photo of the 2017 screen.
+    /// The Notifications tab (NotificationsScreen2k17): More's blue bar (Tokens2k17.More.barHeight and its colours) with a
+    /// segmented control in its middle and nothing on either side (VK's gear on the right is left out), then one list per
+    /// segment: white rows on white, hairlines between them. Measured from a photo of the 2017 screen on a 320 pt iPhone at
+    /// 2.089 px per point (the screen's edges, 668.5 px apart; the 29 pt control, the gear's 28 pt right inset, the 48 pt
+    /// avatar at 12 and the text at 72 agree with that scale and with Tokens2k17.More), and from a later dark VK
+    /// screenshot for the preview on the right (scaled to its 48 pt avatar). Sizes come from cap heights, x-heights and word
+    /// widths against SF, weights from the ink per glyph area (the names carry SemiBold's), baselines from the ink's
+    /// half-height edges; circles were fitted to the avatar's and the badges' edges. A copy of these numbers laid over the
+    /// photo lands within 0.16 pt of its baselines on 8 of 9 lines. Colours that the photo shows as More's are More's.
+    public enum Notifications {
+        /// The segmented control ("Уведомления | Комментарии"): two equal segments with a line between them, centred in
+        /// the bar.
+        public static let segmentedHeight: CGFloat = 29.0
+        /// A segment's least width; a segment grows to its title's width plus segmentedTitlePadding on each side, and the
+        /// other one with it.
+        public static let segmentWidth: CGFloat = 102.0
+        public static let segmentedTitlePadding: CGFloat = 7.5
+        /// The line between the segments, in the border's colour.
+        public static let segmentedDividerWidth: CGFloat = 1.0
+        public static let segmentedBorderWidth: CGFloat = 1.0
+        /// The outer corner radius (inside the border it is this less the border's width).
+        public static let segmentedCornerRadius: CGFloat = 4.0
+        public static let segmentedFont: UIFont = UIFont.systemFont(ofSize: 13.0)
+        /// The control's centre, from the bar's top (below the status bar): the bar's middle. The photo has it at 21.7,
+        /// where it shows the bar's items 0.3 to 0.7 pt higher than the More screenshot does.
+        public static let segmentedCenterY: CGFloat = 22.0
+        /// The titles' baseline, from the control's top; each title is centred in its segment.
+        public static let segmentedTitleBaseline: CGFloat = 19.15
+        /// A pressed segment that is not selected: the selected one's fill at this alpha (not in the photo: UIKit's of
+        /// the time).
+        public static let segmentedHighlightedAlpha: CGFloat = 0.2
+
+        /// A row: the avatar with its badge, the text (the name and what happened, then a reply's words), the date line
+        /// under it, and a preview on the right for a story or a reply's media. Rows are at least this tall.
+        public static let minRowHeight: CGFloat = 72.0
+        public static let avatarSize: CGFloat = 48.0
+        /// The avatar's left edge, inside the left safe inset.
+        public static let avatarLeft: CGFloat = 12.0
+        /// The avatar's top, from the row's top: it stays at the top of a taller row.
+        public static let avatarTop: CGFloat = 12.0
+        /// The badge circle (a like's heart, a birthday's gift); its square shares the avatar square's bottom-right corner.
+        public static let badgeSize: CGFloat = 16.0
+        /// The ring in the row's background colour that cuts the badge out of the avatar.
+        public static let badgeRingWidth: CGFloat = 2.0
+        /// The square the birthday badge's gift is drawn in: MoreIcon2k17.gift's 24 pt drawing scaled down to it (not in
+        /// the photo: VK had no birthday badge).
+        public static let giftGlyphSize: CGFloat = 10.0
+        /// The text's left edge, inside the left safe inset, and its right inset when the row has no preview.
+        public static let textLeft: CGFloat = 72.0
+        public static let textRightInset: CGFloat = 12.0
+        /// The name, in the link colour.
+        public static let nameFont: UIFont = UIFont.systemFont(ofSize: 14.0, weight: .semibold)
+        /// What happened, the replied-to comment (in the link colour) and the reply's words.
+        public static let textFont: UIFont = UIFont.systemFont(ofSize: 14.0)
+        public static let dateFont: UIFont = UIFont.systemFont(ofSize: 13.0)
+        /// Every line is this far below the one before, the date line too (UILabel's own pitch for 14 pt SF would be
+        /// 16.7 pt).
+        public static let lineHeight: CGFloat = 18.0
+        /// The first line's baseline, from the row's top.
+        public static let firstBaseline: CGFloat = 24.0
+        /// The row's bottom edge, from the date's baseline: a row is max(minRowHeight, firstBaseline + lineHeight × lines
+        /// + this) tall, the lines being the text's, without the date's.
+        public static let dateBaselineToBottom: CGFloat = 14.75
+        /// The most lines of the name with what happened and the replied-to comment: the comment is cut shorter to fit
+        /// them (its closing mark stays); without one, or when even its marks do not fit, the last line ends in an
+        /// ellipsis.
+        public static let headerMaxLines: Int = 3
+        /// The most lines of a reply's own words, under the name; the last one ends in an ellipsis.
+        public static let replyTextMaxLines: Int = 4
+        /// The most characters of the replied-to comment shown before an ellipsis, inside the quotation marks (fewer when
+        /// the header would need more than headerMaxLines lines).
+        public static let quoteMaxLength: Int = 80
+        /// The preview of the story or of the reply's photo or video: a square as large as the avatar, top-aligned with it,
+        /// thumbnailRightInset from the right safe inset (as the avatar is from the left one); the text then stops
+        /// thumbnailSpacing before it.
+        public static let thumbnailSize: CGFloat = 48.0
+        public static let thumbnailCornerRadius: CGFloat = 2.0
+        public static let thumbnailRightInset: CGFloat = 12.0
+        public static let thumbnailSpacing: CGFloat = 12.0
+        /// The hairline along a row's bottom edge, this far in from both sides (inside the safe insets). The photo shows
+        /// its left end at 4.65; the scroll indicator hides its right end.
+        public static let separatorInset: CGFloat = 4.5
+        /// The dimming over the avatar of a row whose opening waits for the server, under a spinner (not in the photo).
+        public static let pendingDimAlpha: CGFloat = 0.4
+        /// The text of an empty list, centred in it (not in the photo), and its side insets.
+        public static let emptyFont: UIFont = UIFont.systemFont(ofSize: 15.0)
+        public static let emptyTextInset: CGFloat = 16.0
+        /// The space under the last row while more rows are being loaded, with a spinner in its middle.
+        public static let loadingFooterHeight: CGFloat = 44.0
+        /// How long a pressed row's highlight takes to fade once the finger lifts: the birthday rows'.
+        public static let highlightFadeDuration: Double = More.Birthdays.highlightFadeDuration
+
+        public struct Colors {
+            /// The bar, and the status bar's area above it: More's.
+            public let barBackground: UIColor
+            /// A hairline under the bar, where the bar and the list are the same colour (night); nil for none (day: the
+            /// photo goes straight from the blue to the white).
+            public let barSeparator: UIColor?
+            /// The segmented control's border, the line between the segments, the selected segment's fill and the other
+            /// one's title.
+            public let segmentedForeground: UIColor
+            /// The selected segment's title: the bar's colour, as if the bar showed through the fill.
+            public let segmentedSelectedTitle: UIColor
+            /// The list and its rows (the badges' rings too).
+            public let background: UIColor
+            /// A row while it is pressed.
+            public let itemHighlightedBackground: UIColor
+            public let separator: UIColor
+            /// The names, the replied-to comments, and the description of a reply's media.
+            public let link: UIColor
+            /// What happened, and a reply's words.
+            public let text: UIColor
+            /// The date line, an empty list's text and the spinners.
+            public let date: UIColor
+            /// A like's badge: the tab bar's badge red.
+            public let likeBadge: UIColor
+            /// A birthday's badge: the More tab's birthday gift blue.
+            public let birthdayBadge: UIColor
+            /// The heart and the gift on the badges.
+            public let badgeGlyph: UIColor
+            /// Behind a preview that is not loaded yet.
+            public let thumbnailPlaceholder: UIColor
+        }
+
+        /// The Classic (day) theme. The photo's names and links read as More's link blue and its hairlines as More's (both
+        /// measured the same way, from the ink against the white rows); its date grey is lighter than More's, #8e8e93
+        /// (luma 141 to 144 from the ink); its like badge is the tab bar's badge red. The birthday badge is More's gift.
+        public static let day = Colors(
+            barBackground: More.day.barBackground,
+            barSeparator: nil,
+            segmentedForeground: More.day.barForeground,
+            segmentedSelectedTitle: More.day.barBackground,
+            background: More.day.itemBackground,
+            itemHighlightedBackground: More.day.itemHighlightedBackground,
+            separator: More.day.separator,
+            link: More.day.link,
+            text: More.day.primaryText,
+            date: UIColor(rgb: 0x8e8e93),
+            likeBadge: TabBar.day.badge,
+            birthdayBadge: More.day.gift,
+            badgeGlyph: UIColor(rgb: 0xffffff),
+            thumbnailPlaceholder: More.day.background
+        )
+
+        /// The Night theme (PresentationTheme.overallDarkAppearance): More's night bar and rows. The dark VK screenshot
+        /// agrees with these within its JPEG (rows #191919, hairlines about #3a3a3a, links about #71aaeb, the badge
+        /// #d3534d); its text and date are a little darker (#e5e6e8, #7b7b7b), More's are kept. The bar and the rows are
+        /// one colour at night, so a hairline divides them.
+        public static let night = Colors(
+            barBackground: More.night.barBackground,
+            barSeparator: More.night.separator,
+            segmentedForeground: More.night.barForeground,
+            segmentedSelectedTitle: More.night.barBackground,
+            background: More.night.itemBackground,
+            itemHighlightedBackground: More.night.itemHighlightedBackground,
+            separator: More.night.separator,
+            link: More.night.link,
+            text: More.night.primaryText,
+            date: More.night.secondaryText,
+            likeBadge: TabBar.night.badge,
+            birthdayBadge: More.night.gift,
+            badgeGlyph: UIColor(rgb: 0xffffff),
+            thumbnailPlaceholder: More.night.itemHighlightedBackground
+        )
+    }
 }
