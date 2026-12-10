@@ -62,11 +62,14 @@ public protocol ChatListController: ViewController {
     var subChatRemovalUndone: ((EnginePeer.Id, Int64) -> Void)? { get set }
 
     /// OldGram: the list leaves out channels (a `TelegramChannel` whose info is `.broadcast`, what a chat folder's
-    /// "Channels" type means), filtered by the database so that paging, holes and scrolling work as usual: users, bots,
-    /// groups, supergroups and forums stay, pinned chats keep their place and the archive row stays (its preview without
-    /// channels). The archive the list opens leaves them out too, and the list's tab badge does not count them. Search
-    /// still finds them. Off by default, with the list exactly as upstream; switching it reloads the list from its top,
-    /// also once the list is on screen. Set by the 2к17 design system on its Messages tab.
+    /// "Channels" type means) and the Replies chat (the service user @replies, `PeerId.isReplies`), which the 2к17
+    /// design system's Notifications tab shows instead. They are filtered by the database so that paging, holes and
+    /// scrolling work as usual: users, other bots, groups, supergroups and forums stay, pinned chats keep their place
+    /// (a pinned channel or Replies chat leaves; only a channel pinned in a folder stays) and the archive row stays (its
+    /// preview without them). The archive the list opens leaves them out too, and the list's tab badge does not count
+    /// them. Search still finds them, and a notification or a link still opens them. Off by default, with the list
+    /// exactly as upstream; switching it reloads the list from its top, also once the list is on screen. Set by the 2к17
+    /// design system on its Messages tab. The name is older than the Replies chat's part in it.
     var oldGramHidesChannels: Bool { get set }
 }
 

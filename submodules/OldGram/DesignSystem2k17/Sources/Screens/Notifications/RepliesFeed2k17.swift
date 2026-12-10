@@ -21,7 +21,9 @@ import PersistentStringHash
 // The chat's history is followed as Telegram's own chat screens follow one (AccountViewTracker's history view around
 // the newest messages): what is stored comes at once, and the gaps in it (holes) are fetched from the server while it
 // is followed, the first page of a chat never opened included. The history is followed while the feed exists, so new
-// replies come in as they arrive. Nothing here marks the chat read.
+// replies come in as they arrive. The feed marks nothing read itself: it gives the chat's newest message
+// (RepliesFeedState2k17.newestIndex), which the screen reads up to while the Comments segment is on screen
+// (NotificationsScreen2k17).
 //
 // The Replies user is in the account's database once the account has had a reply (or opened the chat). If it is not,
 // it is resolved by its username (once, cached for two days by Telegram, a failed resolution too): a history view of a
@@ -31,6 +33,8 @@ import PersistentStringHash
 struct NotificationsReply2k17: Equatable {
     /// The message in the Replies chat: the row's identity.
     let id: EngineMessage.Id
+    /// Its place in the chat's history, for whether it is read (EnginePeerReadCounters.isIncomingMessageIndexRead).
+    let index: EngineMessage.Index
     /// Who replied, for the avatar: the person, or the channel they replied as. When only their name is known (a
     /// signature), a stand-in user with that name, as Telegram's Replies chat draws it (letters on a colour).
     let author: EnginePeer
@@ -64,11 +68,14 @@ struct RepliesFeedState2k17: Equatable {
     let canLoadMore: Bool
     /// Whether older replies are being loaded (a spinner under the rows).
     let isLoadingMore: Bool
+    /// The chat's newest message, a reply or not, once the history has been loaded up to it with nothing missing after
+    /// it: what reading the chat reads up to, as opening it does. Nil until then; it stays while a grown window loads.
+    let newestIndex: EngineMessage.Index?
 }
 
 /// The Replies user's id: the production servers' first, the test servers' second (the order reversed on the test
-/// servers). TelegramCore knows the two only as PeerId.isReplies.
-private func repliesFeed2k17PeerIds(testingEnvironment: Bool) -> (EnginePeer.Id, EnginePeer.Id) {
+/// servers). TelegramCore knows the two only as PeerId.isReplies. The bell's badge counts both (NotificationsScreen2k17).
+func repliesFeed2k17PeerIds(testingEnvironment: Bool) -> (EnginePeer.Id, EnginePeer.Id) {
     let production = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(1271266957))
     let test = EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(708513))
     return testingEnvironment ? (test, production) : (production, test)
@@ -199,6 +206,7 @@ func notificationsReply2k17(message: EngineMessage, repliesPeer: EnginePeer, pre
 
     return NotificationsReply2k17(
         id: message.id,
+        index: message.index,
         author: effectiveAuthor,
         authorName: effectiveAuthor.displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder),
         commentText: commentText,
@@ -232,6 +240,8 @@ final class RepliesFeed2k17 {
         let hasEarlierEntries: Bool
         /// A part of the history beyond the messages is not stored yet (it is fetched once it is in the window).
         let holeEarlier: Bool
+        /// The chat's newest message, when the view holds it with nothing missing after it and is not loading.
+        let newestIndex: EngineMessage.Index?
     }
 
     private let context: AccountContext
@@ -248,7 +258,9 @@ final class RepliesFeed2k17 {
     private var page: Page?
     /// The rows shown: the last page's, kept while a grown window has nothing yet.
     private var replies: [NotificationsReply2k17] = []
-    private let statePromise = ValuePromise<RepliesFeedState2k17>(RepliesFeedState2k17(replies: [], isLoading: true, canLoadMore: false, isLoadingMore: false), ignoreRepeated: true)
+    /// The chat's newest message, the last one a page knew (RepliesFeedState2k17.newestIndex).
+    private var newestIndex: EngineMessage.Index?
+    private let statePromise = ValuePromise<RepliesFeedState2k17>(RepliesFeedState2k17(replies: [], isLoading: true, canLoadMore: false, isLoadingMore: false, newestIndex: nil), ignoreRepeated: true)
 
     /// The rows and how far they are loaded, as they change (also with the app's language and name order). Delivered
     /// on the main queue. Nothing is loaded before the first reload().
@@ -359,7 +371,14 @@ final class RepliesFeed2k17 {
                     replies.append(reply)
                 }
             }
-            return Page(count: count, replies: replies, entryCount: view.entries.count, isLoading: view.isLoading, hasEarlierEntries: view.earlierId != nil, holeEarlier: view.holeEarlier)
+            // The newest message, unless more of the history after it is still to come.
+            let newestIndex: EngineMessage.Index?
+            if view.isLoading || view.laterId != nil || view.holeLater {
+                newestIndex = nil
+            } else {
+                newestIndex = messages.last?.index
+            }
+            return Page(count: count, replies: replies, entryCount: view.entries.count, isLoading: view.isLoading, hasEarlierEntries: view.earlierId != nil, holeEarlier: view.holeEarlier, newestIndex: newestIndex)
         }
         self.historyDisposable.set((signal
         |> deliverOnMainQueue).start(next: { [weak self] page in
@@ -370,6 +389,9 @@ final class RepliesFeed2k17 {
             // A grown window may first come empty and loading: the rows shown stay until it has its messages.
             if !(page.isLoading && page.replies.isEmpty) {
                 self.replies = page.replies
+            }
+            if let newestIndex = page.newestIndex {
+                self.newestIndex = newestIndex
             }
             self.publish()
         }))
@@ -398,6 +420,6 @@ final class RepliesFeed2k17 {
                 isLoadingMore = page.isLoading || (!isWindowFull && page.holeEarlier)
             }
         }
-        self.statePromise.set(RepliesFeedState2k17(replies: self.replies, isLoading: isLoading, canLoadMore: canLoadMore, isLoadingMore: isLoadingMore))
+        self.statePromise.set(RepliesFeedState2k17(replies: self.replies, isLoading: isLoading, canLoadMore: canLoadMore, isLoadingMore: isLoadingMore, newestIndex: self.newestIndex))
     }
 }

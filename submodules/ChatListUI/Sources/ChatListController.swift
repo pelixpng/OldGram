@@ -542,12 +542,12 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
             }
         }
         
-        // OldGram: while `oldGramHidesChannels` is on, the tab badge leaves out the channels the list does not show
-        // (`oldGramTotalUnreadCountWithoutChannels`); off, it is upstream's count.
+        // OldGram: while `oldGramHidesChannels` is on, the tab badge leaves out the channels and the Replies chat, which
+        // the list does not show (`oldGramMessagesTabTotalUnreadCount`); off, it is upstream's count.
         let tabBadgeCount: Signal<(Int32, RenderedTotalUnreadCountType), NoError> = self.oldGramHidesChannelsValue.get()
         |> mapToSignal { hidesChannels -> Signal<(Int32, RenderedTotalUnreadCountType), NoError> in
             if hidesChannels {
-                return oldGramTotalUnreadCountWithoutChannels(accountManager: context.sharedContext.accountManager, engine: context.engine)
+                return oldGramMessagesTabTotalUnreadCount(accountManager: context.sharedContext.accountManager, engine: context.engine)
             } else {
                 return renderedTotalUnreadCount(accountManager: context.sharedContext.accountManager, engine: context.engine)
             }
@@ -8207,23 +8207,112 @@ public func chatListSideListTitleView(in view: UIView) -> ChatTitleComponent.Vie
     return nil
 }
 
-/// OldGram: `renderedTotalUnreadCount(accountManager:engine:)` without channels (the `.channel` counter tag: a
-/// `TelegramChannel` whose info is `.broadcast`), for the tab badge of a list that hides them
-/// (`ChatListControllerImpl.oldGramHidesChannels`). The user's own settings are read, not changed: the app icon badge
-/// and the Notifications settings keep them.
-private func oldGramTotalUnreadCountWithoutChannels(accountManager: AccountManager<TelegramAccountManagerTypes>, engine: TelegramEngine) -> Signal<(Int32, RenderedTotalUnreadCountType), NoError> {
+/// OldGram: `renderedTotalUnreadCount(accountManager:engine:)` without the chats the 2к17 Messages tab's list leaves
+/// out (`chatListPeerIsLeftOutOfMessagesTab`), for the tab badge of a list that hides them (`oldGramHidesChannels`, both
+/// chat list screens): channels, whose counter tag (`.channel`: a `TelegramChannel` whose info is `.broadcast`) it does
+/// not read, and the Replies chat, whose part of the total it takes away (`oldGramRepliesChatUnreadContribution`; the
+/// Notifications tab counts it on its own badge). The total and the Replies chat's state come from one read of the
+/// database, so that they always agree. The user's own settings are read, not changed: the app icon badge and the
+/// Notifications settings keep both.
+public func oldGramMessagesTabTotalUnreadCount(accountManager: AccountManager<TelegramAccountManagerTypes>, engine: TelegramEngine) -> Signal<(Int32, RenderedTotalUnreadCountType), NoError> {
+    // The Replies user's ids, the production servers' and the test servers' (`PeerId.isReplies`): only the account's
+    // own servers' one is ever stored.
+    let repliesPeerIds: [EnginePeer.Id] = [
+        EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(1271266957)),
+        EnginePeer.Id(namespace: Namespaces.Peer.CloudUser, id: EnginePeer.Id.Id._internalFromInt64Value(708513))
+    ]
     return combineLatest(
         accountManager.sharedData(keys: [ApplicationSpecificSharedDataKeys.inAppNotificationSettings]),
         engine.data.subscribe(
-            TelegramEngine.EngineData.Item.Messages.TotalReadCounters()
+            TelegramEngine.EngineData.Item.Messages.TotalReadCounters(),
+            TelegramEngine.EngineData.Item.NotificationSettings.Global(),
+            EngineDataMap(repliesPeerIds.map(TelegramEngine.EngineData.Item.Peer.Peer.init(id:))),
+            EngineDataMap(repliesPeerIds.map(TelegramEngine.EngineData.Item.Peer.IsContact.init(id:))),
+            EngineDataMap(repliesPeerIds.map(TelegramEngine.EngineData.Item.Peer.NotificationSettings.init(id:))),
+            EngineDataMap(repliesPeerIds.map(TelegramEngine.EngineData.Item.Messages.PeerReadCounters.init(id:))),
+            EngineDataMap(repliesPeerIds.map(TelegramEngine.EngineData.Item.Messages.ChatListIndex.init(id:))),
+            EngineDataMap(repliesPeerIds.map(TelegramEngine.EngineData.Item.Messages.ChatListGroup.init(id:)))
         )
     )
-    |> map { sharedData, totalReadCounters -> (Int32, RenderedTotalUnreadCountType) in
+    |> map { sharedData, data -> (Int32, RenderedTotalUnreadCountType) in
+        let (totalReadCounters, globalSettings, peers, contactFlags, notificationSettings, readCounters, chatListIndices, chatListGroups) = data
         var inAppSettings: InAppNotificationSettings = sharedData.entries[ApplicationSpecificSharedDataKeys.inAppNotificationSettings]?.get(InAppNotificationSettings.self) ?? .defaultSettings
         inAppSettings.totalUnreadCountIncludeTags = inAppSettings.totalUnreadCountIncludeTags.subtracting(.channel)
-        return renderedTotalUnreadCount(inAppSettings: inAppSettings, totalUnreadState: totalReadCounters._asCounters())
+        let (total, type) = renderedTotalUnreadCount(inAppSettings: inAppSettings, totalUnreadState: totalReadCounters._asCounters())
+        let category = inAppSettings.totalUnreadCountDisplayStyle.category
+        let statsType = inAppSettings.totalUnreadCountDisplayCategory.statsType
+
+        // What the Replies chat adds, by counter tag.
+        var removedByTag: [EnginePeerSummaryCounterTags: Int32] = [:]
+        for peerId in repliesPeerIds {
+            guard let peerNotificationSettings = notificationSettings[peerId], let peerReadCounters = readCounters[peerId] else {
+                continue
+            }
+            let isInRootChatList = chatListIndices[peerId].flatMap({ $0 }) != nil && chatListGroups[peerId].flatMap({ $0 }) == .root
+            if let contribution = oldGramRepliesChatUnreadContribution(peer: peers[peerId].flatMap({ $0 }), isContact: contactFlags[peerId] ?? false, isInRootChatList: isInRootChatList, muteState: peerNotificationSettings.muteState, privateChatsEnabled: globalSettings.privateChats.enabled, readCounters: peerReadCounters, category: category, statsType: statsType, includeTags: inAppSettings.totalUnreadCountIncludeTags) {
+                removedByTag[contribution.tag, default: 0] += contribution.count
+            }
+        }
+        // Never more than the tag's own count: the badge never goes below zero, and another chat's count under the same
+        // tag stays, should the total have counted the Replies chat differently (after Postbox's full recount a chat
+        // marked unread with no unread message may count 0, `debugReindexUnreadCounts`).
+        var count = total
+        for (tag, removed) in removedByTag {
+            count -= max(0, min(totalReadCounters.count(for: category, in: statsType, with: tag), removed))
+        }
+        return (max(0, count), type)
     }
     |> distinctUntilChanged(isEqual: { lhs, rhs in
         return lhs == rhs
     })
+}
+
+/// OldGram: what the Replies chat adds to the root chat list's unread total (`TotalReadCounters`), as Postbox counts a
+/// chat into it (`ChatListIndexTable`), in the part `renderedTotalUnreadCount` reads (`category`, `statsType`,
+/// `includeTags`): the chat's counter tag and its count there; nil when it adds nothing there.
+/// - `peer` is the Replies user (nil when it is not stored). Its tag is the database's (`peerSummaryCounterTags`): a
+///   bot's when the server calls it one (`botInfo`), else a contact's or a non-contact's (`isContact`).
+/// - `isInRootChatList`: it has an entry in the root chat list (the total is the root list's alone: an archived chat,
+///   or one with no entry, adds nothing).
+/// - The filtered category leaves a muted chat out: `muteState` muted (until any date: Postbox drops the mute when it
+///   ends), or the default with the global setting of private chats, bots included, off (`privateChatsEnabled`).
+///   Settings never stored read as unmuted (the engine's default), where Postbox takes the global setting; the cap at
+///   the tag's own count (`oldGramMessagesTabTotalUnreadCount`) keeps that rare case from taking more than the tag has.
+/// - In messages it counts its unread messages, 1 when it is only marked unread; in chats, 1 when it is unread.
+func oldGramRepliesChatUnreadContribution(peer: EnginePeer?, isContact: Bool, isInRootChatList: Bool, muteState: EnginePeer.NotificationSettings.MuteState, privateChatsEnabled: Bool, readCounters: EnginePeerReadCounters, category: EngineChatListTotalUnreadStateCategory, statsType: EngineChatListTotalUnreadStateStats, includeTags: EnginePeerSummaryCounterTags) -> (tag: EnginePeerSummaryCounterTags, count: Int32)? {
+    guard isInRootChatList, let peer, case .user = peer else {
+        return nil
+    }
+    let tag = telegramPostboxSeedConfiguration.peerSummaryCounterTags(peer._asPeer(), isContact)
+    if !includeTags.contains(tag) {
+        return nil
+    }
+    switch category {
+    case .raw:
+        break
+    case .filtered:
+        let isMuted: Bool
+        switch muteState {
+        case .unmuted:
+            isMuted = false
+        case .muted:
+            isMuted = true
+        case .default:
+            isMuted = !privateChatsEnabled
+        }
+        if isMuted {
+            return nil
+        }
+    }
+    let count: Int32
+    switch statsType {
+    case .messages:
+        count = max(readCounters.count, readCounters.markedUnread ? 1 : 0)
+    case .chats:
+        count = readCounters.isUnread ? 1 : 0
+    }
+    if count <= 0 {
+        return nil
+    }
+    return (tag, count)
 }

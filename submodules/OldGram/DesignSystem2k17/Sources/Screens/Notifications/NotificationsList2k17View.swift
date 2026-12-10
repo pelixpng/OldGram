@@ -48,6 +48,8 @@ final class NotificationsList2k17View: UIView, UITableViewDataSource, UITableVie
     private var bottomInset: CGFloat = 0.0
     /// The target whose row shows a spinner over its avatar.
     private var pendingTarget: NotificationsTarget2k17?
+    /// The rows tinted as new (the replies seen unread with the Comments segment on screen).
+    private var newRowIds = Set<NotificationsRow2k17.Id>()
 
     /// A tap on a row.
     var rowSelected: ((NotificationsRow2k17) -> Void)?
@@ -152,6 +154,20 @@ final class NotificationsList2k17View: UIView, UITableViewDataSource, UITableVie
                 continue
             }
             cell.update(isPending: self.isPending(self.items[indexPath.row].row))
+        }
+    }
+
+    /// The rows tinted as new; the others are not. Only the rows' colour changes: they are not laid out again.
+    func update(newRowIds: Set<NotificationsRow2k17.Id>) {
+        if self.newRowIds == newRowIds {
+            return
+        }
+        self.newRowIds = newRowIds
+        for indexPath in self.tableView.indexPathsForVisibleRows ?? [] {
+            guard indexPath.row < self.items.count, let cell = self.tableView.cellForRow(at: indexPath) as? NotificationsRow2k17Cell else {
+                continue
+            }
+            cell.update(isNew: self.newRowIds.contains(self.items[indexPath.row].row.id))
         }
     }
 
@@ -313,7 +329,7 @@ final class NotificationsList2k17View: UIView, UITableViewDataSource, UITableVie
         if let cell = cell as? NotificationsRow2k17Cell, indexPath.row < self.items.count {
             let item = self.items[indexPath.row]
             // The last row has no hairline under it.
-            cell.update(context: self.context, theme: self.theme, colors: self.colors, row: item.row, layout: item.layout, hasSeparator: indexPath.row != self.items.count - 1, isPending: self.isPending(item.row), thumbnails: self.thumbnails)
+            cell.update(context: self.context, theme: self.theme, colors: self.colors, row: item.row, layout: item.layout, hasSeparator: indexPath.row != self.items.count - 1, isPending: self.isPending(item.row), isNew: self.newRowIds.contains(item.row.id), thumbnails: self.thumbnails)
         }
         return cell
     }

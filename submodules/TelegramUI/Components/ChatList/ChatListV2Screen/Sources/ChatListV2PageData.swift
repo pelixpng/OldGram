@@ -167,8 +167,8 @@ final class ChatListV2PageData {
     private struct Request: Equatable {
         var location: ChatListNodeLocation
         var unreadOnly: Bool
-        /// OldGram: channels are left out (`hidesChannels` when the request was made), so switching it makes a new
-        /// request, which the tracker waits for like any other.
+        /// OldGram: channels and the Replies chat are left out (`hidesChannels` when the request was made), so switching
+        /// it makes a new request, which the tracker waits for like any other.
         var hidesChannels: Bool
     }
     private let locationRequest: ValuePromise<Request>
@@ -539,7 +539,7 @@ final class ChatListV2PageData {
     private var locationRequestValue: ChatListNodeLocation
     /// "Show Unread" is on for this page.
     private(set) var isUnreadOnly = false
-    /// OldGram: the list leaves out channels (`chatListViewForLocation(hidesChannels:)`, for
+    /// OldGram: the list leaves out channels and the Replies chat (`chatListViewForLocation(hidesChannels:)`, for
     /// `ChatListController.oldGramHidesChannels`). Read when a request is made (`setLocationRequest`), so windows moved
     /// later, "Show Unread" and a folder's new definition keep it.
     private(set) var hidesChannels: Bool
