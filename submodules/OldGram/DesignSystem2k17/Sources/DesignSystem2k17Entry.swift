@@ -21,6 +21,10 @@ public final class DesignSystem2k17Entry: OldGramDesignSystemEntry {
     public func makeRootTabs(context: AccountContext, chatListController: ViewController, settingsController: ViewController) -> OldGramRootTabs? {
         // News, Search, Messages, Notifications, Settings, under the 2к17 bar. Messages and Settings are Telegram's
         // chat list and settings; the other tabs are empty for now.
+        // OldGram: Messages shows only chats with people and groups; channels are left out of it (and of its archive).
+        if let messagesController = chatListController as? ChatListController {
+            messagesController.oldGramHidesChannels = true
+        }
         let icons: [TabBar2k17Icon] = [.news, .search, .messages, .notifications, .menu]
         let controllers: [ViewController] = [
             EmptyTabScreen2k17(context: context, icon: .news),

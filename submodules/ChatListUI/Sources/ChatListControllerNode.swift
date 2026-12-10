@@ -97,6 +97,10 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
     /// Called when the list in the "Show Unread" mode has nothing unread left.
     var unreadOnlyBecameEmpty: (() -> Void)?
     
+    /// OldGram: every tab's list leaves out channels (`ChatListNode.hidesChannels`), those made later included, for
+    /// `ChatListControllerImpl.oldGramHidesChannels`.
+    private(set) var hidesChannels: Bool
+    
     var hintUpdatedStoryExpansion: Bool = false
     var ignoreStoryUnlockedScrolling: Bool = false
     var tempTopInset: CGFloat = 0.0 {
@@ -506,6 +510,8 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
         previewing: Bool,
         controlsHistoryPreload: Bool,
         isInlineMode: Bool,
+        // OldGram: the initial `hidesChannels`; off for every list but a `ChatListControllerImpl`'s that hides channels.
+        hidesChannels: Bool = false,
         presentationData: PresentationData,
         animationCache: AnimationCache,
         animationRenderer: MultiAnimationRenderer,
@@ -520,6 +526,8 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
         self.chatListMode = chatListMode
         self.previewing = previewing
         self.isInlineMode = isInlineMode
+        // OldGram: before the first list is made below, which takes it.
+        self.hidesChannels = hidesChannels
         self.filterBecameEmpty = filterBecameEmpty
         self.filterEmptyAction = filterEmptyAction
         self.secondaryEmptyAction = secondaryEmptyAction
@@ -548,7 +556,7 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
             self?.secondaryEmptyAction()
         }, openArchiveSettings: { [weak self] in
             self?.openArchiveSettings()
-        }, autoSetReady: true, isMainTab: nil)
+        }, autoSetReady: true, isMainTab: nil, hidesChannels: self.hidesChannels) // OldGram: the container's `hidesChannels`.
         self.itemNodes[.all] = itemNode
         self.addSubnode(itemNode)
         
@@ -1028,6 +1036,21 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
         }
     }
     
+    /// OldGram: switches `hidesChannels` for every tab's list there is (each reloads from its top, the one being made
+    /// included) and for the ones made later.
+    func setHidesChannels(_ value: Bool) {
+        if self.hidesChannels == value {
+            return
+        }
+        self.hidesChannels = value
+        for (_, itemNode) in self.itemNodes {
+            itemNode.listNode.setHidesChannels(value)
+        }
+        if let (_, itemNode, _) = self.pendingItemNode {
+            itemNode.listNode.setHidesChannels(value)
+        }
+    }
+    
     public func updateEnableAdjacentFilterLoading(_ value: Bool) {
         if value != self.enableAdjacentFilterLoading {
             self.enableAdjacentFilterLoading = value
@@ -1065,7 +1088,7 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
                     self?.secondaryEmptyAction()
                 }, openArchiveSettings: { [weak self] in
                     self?.openArchiveSettings()
-                }, autoSetReady: !animated, isMainTab: index == 0)
+                }, autoSetReady: !animated, isMainTab: index == 0, hidesChannels: self.hidesChannels) // OldGram: the container's `hidesChannels`.
                 self.applyUnreadOnly(itemNode: itemNode)
                 self.pendingItemNode?.2.dispose()
                 let disposable = MetaDisposable()
@@ -1212,7 +1235,7 @@ public final class ChatListContainerNode: ASDisplayNode, ASGestureRecognizerDele
                         self?.secondaryEmptyAction()
                     }, openArchiveSettings: { [weak self] in
                         self?.openArchiveSettings()
-                    }, autoSetReady: false, isMainTab: i == 0)
+                    }, autoSetReady: false, isMainTab: i == 0, hidesChannels: self.hidesChannels) // OldGram: the container's `hidesChannels`.
                     itemNode.listNode.tempTopInset = self.tempTopInset
                     self.itemNodes[id] = itemNode
                 }
@@ -1352,7 +1375,9 @@ final class ChatListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
     
     let debugListView = ListViewImpl()
     
-    init(context: AccountContext, location: ChatListControllerLocation, previewing: Bool, controlsHistoryPreload: Bool, presentationData: PresentationData, animationCache: AnimationCache, animationRenderer: MultiAnimationRenderer, controller: ChatListControllerImpl) {
+    // OldGram: `hidesChannels` is the controller's `oldGramHidesChannels` when its node is made; later changes reach the
+    // lists through `mainContainerNode.setHidesChannels`.
+    init(context: AccountContext, location: ChatListControllerLocation, previewing: Bool, controlsHistoryPreload: Bool, presentationData: PresentationData, animationCache: AnimationCache, animationRenderer: MultiAnimationRenderer, controller: ChatListControllerImpl, hidesChannels: Bool) {
         self.context = context
         self.location = location
         self.presentationData = presentationData
@@ -1363,7 +1388,8 @@ final class ChatListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
         var filterEmptyAction: ((ChatListFilter?) -> Void)?
         var secondaryEmptyAction: (() -> Void)?
         var openArchiveSettings: (() -> Void)?
-        self.mainContainerNode = ChatListContainerNode(context: context, controller: controller, location: location, previewing: previewing, controlsHistoryPreload: controlsHistoryPreload, isInlineMode: controller.isSideList, presentationData: presentationData, animationCache: animationCache, animationRenderer: animationRenderer, filterBecameEmpty: { filter in
+        // OldGram: the main list hides channels with the controller (`hidesChannels`); inline forum lists never do.
+        self.mainContainerNode = ChatListContainerNode(context: context, controller: controller, location: location, previewing: previewing, controlsHistoryPreload: controlsHistoryPreload, isInlineMode: controller.isSideList, hidesChannels: hidesChannels, presentationData: presentationData, animationCache: animationCache, animationRenderer: animationRenderer, filterBecameEmpty: { filter in
             filterBecameEmpty?(filter)
         }, filterEmptyAction: { filter in
             filterEmptyAction?(filter)

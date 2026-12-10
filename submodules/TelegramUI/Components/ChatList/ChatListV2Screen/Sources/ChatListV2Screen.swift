@@ -37,6 +37,21 @@ public final class ChatListV2Screen: ViewControllerComponentContainer, ChatListC
     public var subChatRemovalConfirmed: ((EnginePeer.Id, Int64) -> Void)?
     public var subChatRemovalUndone: ((EnginePeer.Id, Int64) -> Void)?
 
+    /// OldGram: `ChatListController.oldGramHidesChannels`. Applies at once, before or after the pages are on screen:
+    /// every page's data reads its list again from the top (`ChatListV2ScreenShared.setHidesChannels`; the root page's
+    /// data exists from `init`, pages made later start with it), and the tab badge follows `oldGramHidesChannelsValue`.
+    public var oldGramHidesChannels: Bool = false {
+        didSet {
+            if self.oldGramHidesChannels == oldValue {
+                return
+            }
+            self.shared.setHidesChannels(self.oldGramHidesChannels)
+            self.oldGramHidesChannelsValue.set(self.oldGramHidesChannels)
+        }
+    }
+    /// OldGram: `oldGramHidesChannels` for the tab badge.
+    private let oldGramHidesChannelsValue = ValuePromise<Bool>(false, ignoreRepeated: true)
+
     let shared: ChatListV2ScreenShared
     private let readyValue = Promise<Bool>()
     override public var ready: Promise<Bool> {
@@ -304,7 +319,17 @@ public final class ChatListV2Screen: ViewControllerComponentContainer, ChatListC
         |> take(1))
 
         // The Chats tab's badge: the total unread count (CLC:522-533).
-        self.badgeDisposable = (combineLatest(renderedTotalUnreadCount(accountManager: context.sharedContext.accountManager, engine: context.engine), context.sharedContext.presentationData) |> deliverOnMainQueue).startStrict(next: { [weak self] count, presentationData in
+        // OldGram: while `oldGramHidesChannels` is on, the count leaves out the channels the list does not show
+        // (`chatListV2TotalUnreadCountWithoutChannels`); off, it is upstream's.
+        let tabBadgeCount: Signal<(Int32, RenderedTotalUnreadCountType), NoError> = self.oldGramHidesChannelsValue.get()
+        |> mapToSignal { hidesChannels -> Signal<(Int32, RenderedTotalUnreadCountType), NoError> in
+            if hidesChannels {
+                return chatListV2TotalUnreadCountWithoutChannels(context: context)
+            } else {
+                return renderedTotalUnreadCount(accountManager: context.sharedContext.accountManager, engine: context.engine)
+            }
+        }
+        self.badgeDisposable = (combineLatest(tabBadgeCount, context.sharedContext.presentationData) |> deliverOnMainQueue).startStrict(next: { [weak self] count, presentationData in
             guard let self else {
                 return
             }
@@ -758,6 +783,27 @@ public final class ChatListV2Screen: ViewControllerComponentContainer, ChatListC
     public var listContentsReady: Signal<Bool, NoError> {
         return self.shared.listContentsReady.get()
     }
+}
+
+/// OldGram: the tab badge's count, `renderedTotalUnreadCount(accountManager:engine:)` without channels (the `.channel`
+/// counter tag: a `TelegramChannel` whose info is `.broadcast`), for a screen that hides them
+/// (`ChatListV2Screen.oldGramHidesChannels`). Only this count's copy of the user's settings leaves them out: the app icon
+/// badge and the Notifications settings keep them.
+private func chatListV2TotalUnreadCountWithoutChannels(context: AccountContext) -> Signal<(Int32, RenderedTotalUnreadCountType), NoError> {
+    return combineLatest(
+        context.sharedContext.accountManager.sharedData(keys: [ApplicationSpecificSharedDataKeys.inAppNotificationSettings]),
+        context.engine.data.subscribe(
+            TelegramEngine.EngineData.Item.Messages.TotalReadCounters()
+        )
+    )
+    |> map { sharedData, totalReadCounters -> (Int32, RenderedTotalUnreadCountType) in
+        var inAppSettings: InAppNotificationSettings = sharedData.entries[ApplicationSpecificSharedDataKeys.inAppNotificationSettings]?.get(InAppNotificationSettings.self) ?? .defaultSettings
+        inAppSettings.totalUnreadCountIncludeTags = inAppSettings.totalUnreadCountIncludeTags.subtracting(.channel)
+        return renderedTotalUnreadCount(inAppSettings: inAppSettings, totalUnreadState: totalReadCounters._asCounters())
+    }
+    |> distinctUntilChanged(isEqual: { lhs, rhs in
+        return lhs == rhs
+    })
 }
 
 /// A header button's menu anchor (CLC: `HeaderContextReferenceContentSource`).
