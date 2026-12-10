@@ -150,6 +150,22 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
     private var badgeDisposable: Disposable?
     private var badgeIconDisposable: Disposable?
     
+    /// OldGram: `ChatListController.oldGramHidesChannels`. Applies at once: the lists reload from their top (the node
+    /// takes the value when it is made, `loadDisplayNode`), and the tab badge follows `oldGramHidesChannelsValue`.
+    public var oldGramHidesChannels: Bool = false {
+        didSet {
+            if self.oldGramHidesChannels == oldValue {
+                return
+            }
+            self.oldGramHidesChannelsValue.set(self.oldGramHidesChannels)
+            if self.isNodeLoaded {
+                self.chatListDisplayNode.mainContainerNode.setHidesChannels(self.oldGramHidesChannels)
+            }
+        }
+    }
+    /// OldGram: `oldGramHidesChannels` for the tab badge.
+    private let oldGramHidesChannelsValue = ValuePromise<Bool>(false, ignoreRepeated: true)
+    
     private var didAppear = false
     private var dismissSearchOnDisappear = false
     public var onDidAppear: (() -> Void)?
@@ -526,7 +542,17 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
             }
         }
         
-        self.badgeDisposable = (combineLatest(renderedTotalUnreadCount(accountManager: context.sharedContext.accountManager, engine: context.engine), self.presentationDataValue.get()) |> deliverOnMainQueue).startStrict(next: { [weak self] count, presentationData in
+        // OldGram: while `oldGramHidesChannels` is on, the tab badge leaves out the channels the list does not show
+        // (`oldGramTotalUnreadCountWithoutChannels`); off, it is upstream's count.
+        let tabBadgeCount: Signal<(Int32, RenderedTotalUnreadCountType), NoError> = self.oldGramHidesChannelsValue.get()
+        |> mapToSignal { hidesChannels -> Signal<(Int32, RenderedTotalUnreadCountType), NoError> in
+            if hidesChannels {
+                return oldGramTotalUnreadCountWithoutChannels(accountManager: context.sharedContext.accountManager, engine: context.engine)
+            } else {
+                return renderedTotalUnreadCount(accountManager: context.sharedContext.accountManager, engine: context.engine)
+            }
+        }
+        self.badgeDisposable = (combineLatest(tabBadgeCount, self.presentationDataValue.get()) |> deliverOnMainQueue).startStrict(next: { [weak self] count, presentationData in
             if let strongSelf = self {
                 if count.0 == 0 {
                     strongSelf.tabBarItem.badgeValue = ""
@@ -1152,7 +1178,8 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
     }
     
     override public func loadDisplayNode() {
-        self.displayNode = ChatListControllerNode(context: self.context, location: self.location, previewing: self.previewing, controlsHistoryPreload: self.controlsHistoryPreload, presentationData: self.presentationData, animationCache: self.animationCache, animationRenderer: self.animationRenderer, controller: self)
+        // OldGram: the lists start with the current `oldGramHidesChannels`.
+        self.displayNode = ChatListControllerNode(context: self.context, location: self.location, previewing: self.previewing, controlsHistoryPreload: self.controlsHistoryPreload, presentationData: self.presentationData, animationCache: self.animationCache, animationRenderer: self.animationRenderer, controller: self, hidesChannels: self.oldGramHidesChannels)
         
         self.chatListDisplayNode.navigationBar = self.navigationBar
         
@@ -1438,6 +1465,10 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
                 
                 if let navigationController = self.navigationController as? NavigationController {
                     let chatListController = self.context.sharedContext.makeChatListController(context: self.context, location: .chatList(groupId: groupId), controlsHistoryPreload: false, hideNetworkActivityStatus: false, previewing: false, enableDebugActions: false, isSideList: false)
+                    // OldGram: the archive opened from a list that hides channels hides them too.
+                    if self.oldGramHidesChannels {
+                        chatListController.oldGramHidesChannels = true
+                    }
                     chatListController.navigationPresentation = .master
                     navigationController.pushViewController(chatListController)
                 }
@@ -1750,6 +1781,10 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
                 break
             case let .groupReference(groupReference):
                 let chatListController = strongSelf.context.sharedContext.makeChatListController(context: strongSelf.context, location: .chatList(groupId: groupReference.groupId), controlsHistoryPreload: false, hideNetworkActivityStatus: true, previewing: true, enableDebugActions: false, isSideList: false)
+                // OldGram: the archive's preview, from a list that hides channels, hides them too.
+                if strongSelf.oldGramHidesChannels {
+                    chatListController.oldGramHidesChannels = true
+                }
                 chatListController.navigationPresentation = .master
                 let contextController = makeContextController(presentationData: strongSelf.presentationData, source: .controller(ContextControllerContentSourceImpl(controller: chatListController, sourceNode: node, navigationController: strongSelf.navigationController as? NavigationController)), items: archiveContextMenuItems(context: strongSelf.context, group: groupReference.groupId, chatListController: strongSelf) |> map { ContextController.Items(content: .list($0)) }, gesture: gesture)
                 strongSelf.presentInGlobalOverlay(contextController)
@@ -8168,4 +8203,25 @@ public func chatListSideListTitleView(in view: UIView) -> ChatTitleComponent.Vie
         }
     }
     return nil
+}
+
+/// OldGram: `renderedTotalUnreadCount(accountManager:engine:)` without channels (the `.channel` counter tag: a
+/// `TelegramChannel` whose info is `.broadcast`), for the tab badge of a list that hides them
+/// (`ChatListControllerImpl.oldGramHidesChannels`). The user's own settings are read, not changed: the app icon badge
+/// and the Notifications settings keep them.
+private func oldGramTotalUnreadCountWithoutChannels(accountManager: AccountManager<TelegramAccountManagerTypes>, engine: TelegramEngine) -> Signal<(Int32, RenderedTotalUnreadCountType), NoError> {
+    return combineLatest(
+        accountManager.sharedData(keys: [ApplicationSpecificSharedDataKeys.inAppNotificationSettings]),
+        engine.data.subscribe(
+            TelegramEngine.EngineData.Item.Messages.TotalReadCounters()
+        )
+    )
+    |> map { sharedData, totalReadCounters -> (Int32, RenderedTotalUnreadCountType) in
+        var inAppSettings: InAppNotificationSettings = sharedData.entries[ApplicationSpecificSharedDataKeys.inAppNotificationSettings]?.get(InAppNotificationSettings.self) ?? .defaultSettings
+        inAppSettings.totalUnreadCountIncludeTags = inAppSettings.totalUnreadCountIncludeTags.subtracting(.channel)
+        return renderedTotalUnreadCount(inAppSettings: inAppSettings, totalUnreadState: totalReadCounters._asCounters())
+    }
+    |> distinctUntilChanged(isEqual: { lhs, rhs in
+        return lhs == rhs
+    })
 }

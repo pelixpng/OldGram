@@ -406,14 +406,23 @@ public struct ChatListFilterPredicate {
     /// a kind).
     public var messageCounterKind: MessageCounterKind?
     public var includeAdditionalPeerGroupIds: [PeerGroupId]
+    /// OldGram: the predicate only narrows the group being viewed (the 2к17 Messages tab's list without channels), where
+    /// a folder's (false) lays the list out as the folder. The view keeps the layout it has with no predicate: the
+    /// group's spaces, pinned chats in their pinned places, and in the root list the archive row and the additional
+    /// items, whose preview and items leave out the chats the predicate rejects. `includes` reads no group rule, as the
+    /// group of every space is the one viewed. `pinnedPeerIds` and `includeAdditionalPeerGroupIds` add no spaces to such
+    /// a view, so it is made with none.
+    public var keepsGroupLayout: Bool
     public var include: (Peer, Bool, Bool, Bool, Bool?) -> Bool
 
-    public init(includePeerIds: Set<PeerId>, excludePeerIds: Set<PeerId>, pinnedPeerIds: [PeerId], messageCounterKind: MessageCounterKind?, includeAdditionalPeerGroupIds: [PeerGroupId], include: @escaping (Peer, Bool, Bool, Bool, Bool?) -> Bool) {
+    // OldGram: `keepsGroupLayout`, false by default, before `include` so that every call made before it compiles as is.
+    public init(includePeerIds: Set<PeerId>, excludePeerIds: Set<PeerId>, pinnedPeerIds: [PeerId], messageCounterKind: MessageCounterKind?, includeAdditionalPeerGroupIds: [PeerGroupId], keepsGroupLayout: Bool = false, include: @escaping (Peer, Bool, Bool, Bool, Bool?) -> Bool) {
         self.includePeerIds = includePeerIds
         self.excludePeerIds = excludePeerIds
         self.pinnedPeerIds = pinnedPeerIds
         self.messageCounterKind = messageCounterKind
         self.includeAdditionalPeerGroupIds = includeAdditionalPeerGroupIds
+        self.keepsGroupLayout = keepsGroupLayout
         self.include = include
     }
     
@@ -433,7 +442,8 @@ public struct ChatListFilterPredicate {
         if self.includePeerIds.contains(includePeerId) {
             return true
         }
-        if groupId != .root {
+        // OldGram: a predicate that keeps the group's layout is read for the group viewed only, which needs no listing.
+        if groupId != .root, !self.keepsGroupLayout {
             if !self.includeAdditionalPeerGroupIds.contains(groupId) {
                 return false
             }
@@ -536,6 +546,37 @@ public struct ChatListViewReadState: Equatable {
     }
 }
 
+/// OldGram: the chats whose verdict under `predicate` `transaction` may have changed with no operation on their chat list
+/// entries: those whose notification settings, thread summary, cached data or counter key of the predicate's kind
+/// changed, the state the view's spaces test their chats on again (`ChatListViewSpaceState.replay`). For the root
+/// list's archive row and additional items under a predicate that keeps the group's layout.
+private func chatListFilterPredicateRetestedPeerIds(transaction: PostboxTransaction, predicate: ChatListFilterPredicate) -> Set<PeerId> {
+    var result = transaction.updatedPeerThreadsSummaries
+    result.formUnion(transaction.currentUpdatedPeerNotificationSettings.keys)
+    result.formUnion(transaction.currentUpdatedCachedPeerData.keys)
+    if let kind = predicate.messageCounterKind {
+        for key in transaction.currentUpdatedMessageCounterStats.keys where key.threadId == nil && key.kind == kind {
+            result.insert(key.peerId)
+        }
+    }
+    return result
+}
+
+/// OldGram: whether `transaction` may have changed `predicate`'s verdict on a chat of a group (the archive) with no
+/// operation on the group: the global notification settings changed, or a grouped chat's own state that the view's
+/// spaces test their chats on again (`chatListFilterPredicateRetestedPeerIds`).
+private func chatListGroupPreviewNeedsRetest(postbox: PostboxImpl, transaction: PostboxTransaction, predicate: ChatListFilterPredicate) -> Bool {
+    if transaction.updatedGlobalNotificationSettings {
+        return true
+    }
+    for peerId in chatListFilterPredicateRetestedPeerIds(transaction: transaction, predicate: predicate) {
+        if let peerGroupId = postbox.chatListTable.getPeerChatListIndex(peerId: peerId)?.0, peerGroupId != .root {
+            return true
+        }
+    }
+    return false
+}
+
 final class MutableChatListView {
     let groupId: PeerGroupId
     let filterPredicate: ChatListFilterPredicate?
@@ -576,7 +617,9 @@ final class MutableChatListView {
         var spaces: [ChatListViewSpace] = [
             .group(groupId: self.groupId, pinned: .notPinned, predicate: filterPredicate)
         ]
-        if let filterPredicate = self.filterPredicate {
+        // OldGram: a predicate that keeps the group's layout reads the group's spaces of no predicate, pinned chats in
+        // their pinned places (`ChatListFilterPredicate.keepsGroupLayout`); only a folder's lays out its own.
+        if let filterPredicate = self.filterPredicate, !filterPredicate.keepsGroupLayout {
             spaces.append(.group(groupId: self.groupId, pinned: .includePinnedAsUnpinned, predicate: filterPredicate))
             for additionalGroupId in filterPredicate.includeAdditionalPeerGroupIds {
                 spaces.append(.group(groupId: additionalGroupId, pinned: .notPinned, predicate: filterPredicate))
@@ -594,22 +637,16 @@ final class MutableChatListView {
         
         self.count = count
         
-        if case .root = groupId, self.filterPredicate == nil {
+        // OldGram: the root list keeps its additional items and archive row with a predicate that keeps the group's
+        // layout, as with none, each leaving out the chats the predicate rejects (`reloadAdditionalItemEntries`,
+        // `reloadGroups`). The group entries are set first, as the additional items are read by a method now.
+        self.groupEntries = []
+        if case .root = groupId, self.filterPredicate?.keepsGroupLayout ?? true {
             let items = postbox.additionalChatListItemsTable.get()
             self.additionalItems = items
             self.additionalItemIds = Set(items.map { $0.peerId })
-            for item in items {
-                if let entry = postbox.chatListTable.getStandalone(peerId: item.peerId, messageHistoryTable: postbox.messageHistoryTable, includeIfNoHistory: item.includeIfNoHistory) {
-                    self.additionalItemEntries.append(MutableChatListAdditionalItemEntry(
-                        entry: MutableChatListEntry(entry, cachedDataTable: postbox.cachedPeerDataTable, readStateTable: postbox.readStateTable, messageHistoryTable: postbox.messageHistoryTable),
-                        info: item
-                    ))
-                }
-            }
-            self.groupEntries = []
-            self.reloadGroups(postbox: postbox)
-        } else {
-            self.groupEntries = []
+            self.reloadAdditionalItemEntries(postbox: postbox, currentTransaction: currentTransaction)
+            self.reloadGroups(postbox: postbox, currentTransaction: currentTransaction)
         }
         
         self.displaySavedMessagesAsTopicList = postbox.preferencesTable.get(key: self.displaySavedMessagesAsTopicListPreferencesKey)
@@ -617,13 +654,23 @@ final class MutableChatListView {
         self.accountPeer = self.accountPeerId.flatMap(postbox.peerTable.get)
     }
     
-    private func reloadGroups(postbox: PostboxImpl) {
+    /// OldGram: `currentTransaction` reads the global notification settings a predicate's test of the archived chats
+    /// needs.
+    private func reloadGroups(postbox: PostboxImpl, currentTransaction: Transaction) {
         self.groupEntries.removeAll()
-        if case .root = self.groupId, self.filterPredicate == nil {
+        // OldGram: also with a predicate that keeps the group's layout (`ChatListFilterPredicate.keepsGroupLayout`).
+        if case .root = self.groupId, self.filterPredicate?.keepsGroupLayout ?? true {
             for groupId in postbox.chatListTable.existingGroups() {
                 var foundIndices: [(ChatListIndex, MessageIndex)] = []
                 var unpinnedCount = 0
                 let maxCount = 8
+                // OldGram: with a predicate the preview shows the chats it takes, tested as the view's spaces test theirs,
+                // and steps over the others. After `maxRejectedCount` of those it stops, so that a group of rejected chats
+                // is not read whole on every reload. The row stays while the group has a chat (`rejectedCount`), as it
+                // does with no predicate, its preview then empty.
+                let predicate: ((ChatListIntermediateEntry) -> Bool)? = self.filterPredicate.map { mappedChatListFilterPredicate(postbox: postbox, currentTransaction: currentTransaction, groupId: groupId, predicate: $0) }
+                let maxRejectedCount = 200
+                var rejectedCount = 0
                 
                 var upperBound: (ChatListIndex, Bool)?
                 inner: while true {
@@ -631,6 +678,15 @@ final class MutableChatListView {
                         switch entry {
                             case let .message(index, messageIndex):
                                 if let messageIndex = messageIndex, !postbox.isChatHidden(peerId: messageIndex.id.peerId) {
+                                    // OldGram: a chat the predicate rejects is stepped over (see `maxRejectedCount`).
+                                    if let predicate, !predicate(.message(index, messageIndex)) {
+                                        rejectedCount += 1
+                                        if rejectedCount >= maxRejectedCount {
+                                            break inner
+                                        }
+                                        upperBound = (entry.index, true)
+                                        continue inner
+                                    }
                                     foundIndices.append((index, messageIndex))
                                     if index.pinningIndex == nil {
                                         unpinnedCount += 1
@@ -657,7 +713,8 @@ final class MutableChatListView {
                     foundIndices.removeSubrange(maxCount...)
                 }
                 
-                if !foundIndices.isEmpty {
+                // OldGram: a group whose chats a predicate all rejected keeps its row (`rejectedCount`).
+                if !foundIndices.isEmpty || rejectedCount > 0 {
                     var message: Message?
                     var renderedPeers: [ChatListGroupReferencePeer] = []
                     for (index, messageIndex) in foundIndices {
@@ -709,7 +766,8 @@ final class MutableChatListView {
         let currentDisplaySavedMessagesAsTopicList = self.displaySavedMessagesAsTopicList
         let currentAccountPeer = self.accountPeer
         
-        self.reloadGroups(postbox: postbox)
+        // OldGram: `reloadGroups` takes the transaction now.
+        self.reloadGroups(postbox: postbox, currentTransaction: currentTransaction)
         
         if self.groupEntries != currentGroupEntries {
             updated = true
@@ -771,7 +829,8 @@ final class MutableChatListView {
             }
         }
         
-        if case .root = self.groupId, self.filterPredicate == nil {
+        // OldGram: also with a predicate that keeps the group's layout (`ChatListFilterPredicate.keepsGroupLayout`).
+        if case .root = self.groupId, self.filterPredicate?.keepsGroupLayout ?? true {
             var invalidatedGroups = false
             for (groupId, groupOperations) in operations {
                 if case .group = groupId, !groupOperations.isEmpty {
@@ -783,8 +842,18 @@ final class MutableChatListView {
             }
             
             if invalidatedGroups {
-                self.reloadGroups(postbox: postbox)
+                // OldGram: `reloadGroups` takes the transaction now.
+                self.reloadGroups(postbox: postbox, currentTransaction: currentTransaction)
                 hasChanges = true
+            } else if let filterPredicate = self.filterPredicate, chatListGroupPreviewNeedsRetest(postbox: postbox, transaction: transaction, predicate: filterPredicate) {
+                // OldGram: a predicate's verdict on an archived chat can change with no operation on its group, and the
+                // preview is read again then (the reload also reads the unread state the branch below updates). The
+                // view reports a change only if the row did change.
+                let previousGroupEntries = self.groupEntries
+                self.reloadGroups(postbox: postbox, currentTransaction: currentTransaction)
+                if self.groupEntries != previousGroupEntries {
+                    hasChanges = true
+                }
             } else {
                 for i in 0 ..< self.groupEntries.count {
                     if let updatedState = transaction.currentUpdatedTotalUnreadSummaries[self.groupEntries[i].groupId] {
@@ -824,7 +893,8 @@ final class MutableChatListView {
         }
         
         var updateAdditionalItems = false
-        if case .root = self.groupId, self.filterPredicate == nil, let items = transaction.replacedAdditionalChatListItems {
+        // OldGram: also with a predicate that keeps the group's layout (`ChatListFilterPredicate.keepsGroupLayout`).
+        if case .root = self.groupId, self.filterPredicate?.keepsGroupLayout ?? true, let items = transaction.replacedAdditionalChatListItems {
             self.additionalItems = items
             self.additionalItemIds = Set(items.map { $0.peerId })
             updateAdditionalItems = true
@@ -840,19 +910,37 @@ final class MutableChatListView {
                 updateAdditionalItems = true
             }
         }
+        // OldGram: with a predicate the items are tested again when its verdict on them may change, as the archive row's
+        // preview is, and when the hidden chats change (its test leaves those out too).
+        if let filterPredicate = self.filterPredicate, !self.additionalItemIds.isEmpty, transaction.updatedGlobalNotificationSettings || hasFilterChanges || !self.additionalItemIds.isDisjoint(with: chatListFilterPredicateRetestedPeerIds(transaction: transaction, predicate: filterPredicate)) {
+            updateAdditionalItems = true
+        }
         if updateAdditionalItems {
-            self.additionalItemEntries.removeAll()
-            for item in self.additionalItems {
-                if let entry = postbox.chatListTable.getStandalone(peerId: item.peerId, messageHistoryTable: postbox.messageHistoryTable, includeIfNoHistory: item.includeIfNoHistory) {
-                    self.additionalItemEntries.append(MutableChatListAdditionalItemEntry(
-                        entry: MutableChatListEntry(entry, cachedDataTable: postbox.cachedPeerDataTable, readStateTable: postbox.readStateTable, messageHistoryTable: postbox.messageHistoryTable),
-                        info: item
-                    ))
-                }
-            }
+            // OldGram: read by `reloadAdditionalItemEntries`, which also serves the view's init.
+            self.reloadAdditionalItemEntries(postbox: postbox, currentTransaction: currentTransaction)
             hasChanges = true
         }
         return hasChanges
+    }
+    
+    /// OldGram: reads the additional items' entries (the root list's PSA and proxy promo chats) from the table, as the view
+    /// did inline before. With a predicate (one that keeps the group's layout: a folder's view has no additional items)
+    /// an item whose chat it rejects is left out, tested as the view's spaces test their chats; so is an item whose peer
+    /// is not stored yet, which is read again once it is (`currentUpdatedPeers`).
+    private func reloadAdditionalItemEntries(postbox: PostboxImpl, currentTransaction: Transaction) {
+        let predicate: ((ChatListIntermediateEntry) -> Bool)? = self.filterPredicate.map { mappedChatListFilterPredicate(postbox: postbox, currentTransaction: currentTransaction, groupId: self.groupId, predicate: $0) }
+        self.additionalItemEntries.removeAll()
+        for item in self.additionalItems {
+            if let entry = postbox.chatListTable.getStandalone(peerId: item.peerId, messageHistoryTable: postbox.messageHistoryTable, includeIfNoHistory: item.includeIfNoHistory) {
+                if let predicate, !predicate(entry) {
+                    continue
+                }
+                self.additionalItemEntries.append(MutableChatListAdditionalItemEntry(
+                    entry: MutableChatListEntry(entry, cachedDataTable: postbox.cachedPeerDataTable, readStateTable: postbox.readStateTable, messageHistoryTable: postbox.messageHistoryTable),
+                    info: item
+                ))
+            }
+        }
     }
     
     func complete(postbox: PostboxImpl, context: MutableChatListViewReplayContext) {

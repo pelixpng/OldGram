@@ -167,6 +167,9 @@ final class ChatListV2PageData {
     private struct Request: Equatable {
         var location: ChatListNodeLocation
         var unreadOnly: Bool
+        /// OldGram: channels are left out (`hidesChannels` when the request was made), so switching it makes a new
+        /// request, which the tracker waits for like any other.
+        var hidesChannels: Bool
     }
     private let locationRequest: ValuePromise<Request>
     private var disposable: Disposable?
@@ -190,11 +193,15 @@ final class ChatListV2PageData {
         return self.requests.isPending
     }
 
-    init(context: AccountContext, location: ChatListControllerLocation, filter: ChatListFilter?, presentationData: ChatListPresentationData, isSideList: Bool) {
+    // OldGram: `hidesChannels` is the initial `hidesChannels` (a folder's page made while the screen hides channels),
+    // carried by the first request; off for every other page.
+    init(context: AccountContext, location: ChatListControllerLocation, filter: ChatListFilter?, presentationData: ChatListPresentationData, isSideList: Bool, hidesChannels: Bool = false) {
         self.context = context
         self.location = location
         self.filter = filter
-        let initialRequest = Request(location: .initial(count: ChatListV2Window.initialCount, filter: filter), unreadOnly: false)
+        // OldGram: set before the first request, which carries it.
+        self.hidesChannels = hidesChannels
+        let initialRequest = Request(location: .initial(count: ChatListV2Window.initialCount, filter: filter), unreadOnly: false, hidesChannels: hidesChannels)
         self.locationRequest = ValuePromise(initialRequest, ignoreRepeated: true)
         self.requests = ChatListV2RequestTracker(initial: initialRequest)
         self.locationRequestValue = .initial(count: ChatListV2Window.initialCount, filter: filter)
@@ -213,7 +220,8 @@ final class ChatListV2PageData {
                 navigationCount = count
             }
             #endif
-            let view = chatListViewForLocation(chatListLocation: location, location: request.location, account: account, shouldLoadCanMessagePeer: false, unreadOnly: request.unreadOnly, navigationCount: navigationCount)
+            // OldGram: channels left out as the request carries it (`hidesChannels` when it was made).
+            let view = chatListViewForLocation(chatListLocation: location, location: request.location, account: account, shouldLoadCanMessagePeer: false, unreadOnly: request.unreadOnly, navigationCount: navigationCount, hidesChannels: request.hidesChannels)
             |> map { update -> (ChatListNodeViewUpdate, Request) in
                 return (update, request)
             }
@@ -531,6 +539,10 @@ final class ChatListV2PageData {
     private var locationRequestValue: ChatListNodeLocation
     /// "Show Unread" is on for this page.
     private(set) var isUnreadOnly = false
+    /// OldGram: the list leaves out channels (`chatListViewForLocation(hidesChannels:)`, for
+    /// `ChatListController.oldGramHidesChannels`). Read when a request is made (`setLocationRequest`), so windows moved
+    /// later, "Show Unread" and a folder's new definition keep it.
+    private(set) var hidesChannels: Bool
     /// The last rows read with "Show Unread" on had no chat (`ChatListContainerItemNode.isUnreadOnlyEmpty`).
     private(set) var isUnreadOnlyEmpty = false
     /// "Show Unread" found nothing unread (the screen ends it, as `unreadOnlyBecameEmpty` does).
@@ -541,7 +553,8 @@ final class ChatListV2PageData {
     @discardableResult
     private func setLocationRequest(_ request: ChatListNodeLocation) -> Bool {
         self.locationRequestValue = request
-        let value = Request(location: request, unreadOnly: self.isUnreadOnly)
+        // OldGram: the request also carries the current `hidesChannels`.
+        let value = Request(location: request, unreadOnly: self.isUnreadOnly, hidesChannels: self.hidesChannels)
         guard self.requests.make(value) else {
             return false
         }
@@ -556,6 +569,17 @@ final class ChatListV2PageData {
         }
         self.isUnreadOnly = value
         self.isUnreadOnlyEmpty = false
+        self.setLocationRequest(.initial(count: ChatListV2Window.initialCount, filter: self.filter))
+    }
+
+    /// OldGram: channels left out or brought back (`ChatListController.oldGramHidesChannels`): the list is read again
+    /// from its top, as "Show Unread" does (`ChatListNode.setHidesChannels`). The new value makes the request a new one,
+    /// so it is sent even while another waits for its view, and only its own view ends the wait.
+    func setHidesChannels(_ value: Bool) {
+        if self.hidesChannels == value {
+            return
+        }
+        self.hidesChannels = value
         self.setLocationRequest(.initial(count: ChatListV2Window.initialCount, filter: self.filter))
     }
 

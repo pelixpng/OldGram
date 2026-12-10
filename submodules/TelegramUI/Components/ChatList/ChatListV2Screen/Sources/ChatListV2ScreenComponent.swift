@@ -64,6 +64,9 @@ final class ChatListV2ScreenShared {
 
     /// Hosted by the chat side list (`ChatListV2Screen.isSideList`).
     let isSideList: Bool
+    /// OldGram: the root's and the folders' pages leave out channels (`ChatListV2Screen.oldGramHidesChannels`); pages
+    /// made later start with it. The inline forum's page never reads it (a forum's list ignores it).
+    private(set) var hidesChannels = false
 
     init(context: AccountContext, location: ChatListControllerLocation, presentationData: ChatListPresentationData, isSideList: Bool) {
         self.context = context
@@ -100,7 +103,8 @@ final class ChatListV2ScreenShared {
             current.updateFilter(filter)
             return current
         }
-        let data = ChatListV2PageData(context: self.context, location: self.location, filter: filter, presentationData: self.presentationData, isSideList: self.isSideList)
+        // OldGram: a folder's page made while channels are hidden starts without them.
+        let data = ChatListV2PageData(context: self.context, location: self.location, filter: filter, presentationData: self.presentationData, isSideList: self.isSideList, hidesChannels: self.hidesChannels)
         self.folderPageData[id] = data
         self.onPageDataCreated?(data)
         return data
@@ -111,6 +115,19 @@ final class ChatListV2ScreenShared {
         self.presentationData = presentationData
         for data in self.allPageData {
             data.updatePresentationData(presentationData)
+        }
+    }
+
+    /// OldGram: channels hidden or shown (`ChatListV2Screen.oldGramHidesChannels`): every page's data that exists reads
+    /// its list again from the top (`ChatListV2PageData.setHidesChannels`), whether or not its page view is made yet;
+    /// pages made later start with the value (`pageData(for:)`).
+    func setHidesChannels(_ value: Bool) {
+        if self.hidesChannels == value {
+            return
+        }
+        self.hidesChannels = value
+        for data in self.allPageData {
+            data.setHidesChannels(value)
         }
     }
 

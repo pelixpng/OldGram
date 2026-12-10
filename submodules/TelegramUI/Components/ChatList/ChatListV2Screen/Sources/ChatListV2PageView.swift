@@ -670,7 +670,8 @@ final class ChatListV2PageView: UIView {
             guard index < 10, case let .chatList(groupId) = host.location else {
                 return
             }
-            let _ = (chatListViewForLocation(chatListLocation: .chatList(groupId: groupId), location: .initial(count: 10, filter: self.data.filter), account: host.context.account, shouldLoadCanMessagePeer: false, unreadOnly: self.data.isUnreadOnly)
+            // OldGram: the chats the list shows, without channels while it hides them (`ChatListV2PageData.hidesChannels`).
+            let _ = (chatListViewForLocation(chatListLocation: .chatList(groupId: groupId), location: .initial(count: 10, filter: self.data.filter), account: host.context.account, shouldLoadCanMessagePeer: false, unreadOnly: self.data.isUnreadOnly, hidesChannels: self.data.hidesChannels)
             |> take(1)
             |> deliverOnMainQueue).startStandalone(next: { [weak self] update in
                 guard let self else {

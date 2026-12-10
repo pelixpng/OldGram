@@ -1548,6 +1548,10 @@ public final class ChatListNode: ListViewImpl {
     private let chatListLocation = ValuePromise<ChatListNodeLocationRequest>()
     /// The temporary "Show Unread" mode: only the chats of the current filter that have something unread.
     public private(set) var isUnreadOnly: Bool = false
+    /// OldGram: the list leaves out channels (`chatListViewForLocation(hidesChannels:)`), for
+    /// `ChatListController.oldGramHidesChannels`. Every view request carries the value it was made with
+    /// (`setChatListLocation`), so paging and scrolling read it as it is now.
+    public private(set) var hidesChannels: Bool = false
     private let chatListDisposable = MetaDisposable()
     private var activityStatusesDisposable: Disposable?
     
@@ -1670,10 +1674,13 @@ public final class ChatListNode: ListViewImpl {
     
     public var synchronousDrawingWhenNotAnimated: Bool = false
     
-    public init(context: AccountContext, location: ChatListControllerLocation, chatListFilter: ChatListFilter? = nil, previewing: Bool, fillPreloadItems: Bool, mode: ChatListNodeMode, isPeerEnabled: ((EnginePeer) -> Bool)? = nil, theme: PresentationTheme, fontSize: PresentationFontSize, strings: PresentationStrings, dateTimeFormat: PresentationDateTimeFormat, nameSortOrder: PresentationPersonNameOrder, nameDisplayOrder: PresentationPersonNameOrder, animationCache: AnimationCache, animationRenderer: MultiAnimationRenderer, disableAnimations: Bool, isInlineMode: Bool, isSideList: Bool = false, autoSetReady: Bool, isMainTab: Bool?) {
+    // OldGram: `hidesChannels` is the initial `hidesChannels`, off unless a list that hides channels makes the node.
+    public init(context: AccountContext, location: ChatListControllerLocation, chatListFilter: ChatListFilter? = nil, previewing: Bool, fillPreloadItems: Bool, mode: ChatListNodeMode, isPeerEnabled: ((EnginePeer) -> Bool)? = nil, theme: PresentationTheme, fontSize: PresentationFontSize, strings: PresentationStrings, dateTimeFormat: PresentationDateTimeFormat, nameSortOrder: PresentationPersonNameOrder, nameDisplayOrder: PresentationPersonNameOrder, animationCache: AnimationCache, animationRenderer: MultiAnimationRenderer, disableAnimations: Bool, isInlineMode: Bool, isSideList: Bool = false, autoSetReady: Bool, isMainTab: Bool?, hidesChannels: Bool = false) {
         self.context = context
         self.location = location
         self.isSideList = isSideList
+        // OldGram: set before the first view request (`setChatListLocation(initialLocation)` below), which carries it.
+        self.hidesChannels = hidesChannels
         self.chatListFilter = chatListFilter
         self.chatListFilterValue.set(.single(chatListFilter))
         self.fillPreloadItems = fillPreloadItems
@@ -2221,7 +2228,8 @@ public final class ChatListNode: ListViewImpl {
         |> distinctUntilChanged
         |> mapToSignal { request -> Signal<(ChatListNodeViewUpdate, ChatListFilter?), NoError> in
             let listLocation = request.location
-            return chatListViewForLocation(chatListLocation: location, location: listLocation, account: context.account, shouldLoadCanMessagePeer: shouldLoadCanMessagePeer, unreadOnly: request.unreadOnly)
+            // OldGram: `hidesChannels` as the request carries it, the node's value when the request was made.
+            return chatListViewForLocation(chatListLocation: location, location: listLocation, account: context.account, shouldLoadCanMessagePeer: shouldLoadCanMessagePeer, unreadOnly: request.unreadOnly, hidesChannels: request.hidesChannels)
             |> map { update in
                 return (update, listLocation.filter)
             }
@@ -4038,7 +4046,8 @@ public final class ChatListNode: ListViewImpl {
     
     private func setChatListLocation(_ location: ChatListNodeLocation) {
         self.currentLocation = location
-        self.chatListLocation.set(ChatListNodeLocationRequest(location: location, unreadOnly: self.isUnreadOnly))
+        // OldGram: the request also carries the current `hidesChannels`.
+        self.chatListLocation.set(ChatListNodeLocationRequest(location: location, unreadOnly: self.isUnreadOnly, hidesChannels: self.hidesChannels))
     }
     
     /// Turns the "Show Unread" mode on or off, reloading the list from its top.
@@ -4047,6 +4056,16 @@ public final class ChatListNode: ListViewImpl {
             return
         }
         self.isUnreadOnly = value
+        self.setChatListLocation(.initial(count: 50, filter: self.chatListFilter))
+    }
+    
+    /// OldGram: turns `hidesChannels` on or off, reloading the list from its top, as a change of filter or of the
+    /// "Show Unread" mode does.
+    public func setHidesChannels(_ value: Bool) {
+        if self.hidesChannels == value {
+            return
+        }
+        self.hidesChannels = value
         self.setChatListLocation(.initial(count: 50, filter: self.chatListFilter))
     }
     
@@ -4190,7 +4209,8 @@ public final class ChatListNode: ListViewImpl {
                         shouldLoadCanMessagePeer = false
                     }
                     
-                    let _ = (chatListViewForLocation(chatListLocation: .chatList(groupId: groupId), location: .initial(count: 10, filter: filter), account: self.context.account, shouldLoadCanMessagePeer: shouldLoadCanMessagePeer, unreadOnly: self.isUnreadOnly)
+                    // OldGram: the chats the list shows, without channels while it hides them (`hidesChannels`).
+                    let _ = (chatListViewForLocation(chatListLocation: .chatList(groupId: groupId), location: .initial(count: 10, filter: filter), account: self.context.account, shouldLoadCanMessagePeer: shouldLoadCanMessagePeer, unreadOnly: self.isUnreadOnly, hidesChannels: self.hidesChannels)
                     |> take(1)
                     |> deliverOnMainQueue).startStandalone(next: { update in
                         let items = update.list.items
@@ -4631,6 +4651,8 @@ func chatListItemTags(location: ChatListControllerLocation, accountPeerId: Engin
 private struct ChatListNodeLocationRequest: Equatable {
     let location: ChatListNodeLocation
     let unreadOnly: Bool
+    /// OldGram: `ChatListNode.hidesChannels` when the request was made.
+    let hidesChannels: Bool
 }
 
 private struct ChatListNodeAccountPeerState: Equatable {

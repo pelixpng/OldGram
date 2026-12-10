@@ -225,6 +225,10 @@ extension ChatListV2Screen {
                 
                 if let navigationController = self.navigationController as? NavigationController {
                     let chatListController = self.context.sharedContext.makeChatListController(context: self.context, location: .chatList(groupId: groupId), controlsHistoryPreload: false, hideNetworkActivityStatus: false, previewing: false, enableDebugActions: false, isSideList: false)
+                    // OldGram: the archive opened from a list that hides channels hides them too.
+                    if self.oldGramHidesChannels {
+                        chatListController.oldGramHidesChannels = true
+                    }
                     chatListController.navigationPresentation = .master
                     navigationController.pushViewController(chatListController)
                 }
@@ -300,6 +304,10 @@ extension ChatListV2Screen {
                 break
             case let .groupReference(groupReference):
                 let chatListController = strongSelf.context.sharedContext.makeChatListController(context: strongSelf.context, location: .chatList(groupId: groupReference.groupId), controlsHistoryPreload: false, hideNetworkActivityStatus: true, previewing: true, enableDebugActions: false, isSideList: false)
+                // OldGram: the archive's preview, from a list that hides channels, hides them too.
+                if strongSelf.oldGramHidesChannels {
+                    chatListController.oldGramHidesChannels = true
+                }
                 chatListController.navigationPresentation = .master
                 let contextController = makeContextController(presentationData: strongSelf.presentationData, source: .controller(ChatListV2ContextControllerContentSource(controller: chatListController, sourceNode: node, navigationController: strongSelf.navigationController as? NavigationController)), items: archiveContextMenuItems(context: strongSelf.context, group: groupReference.groupId, chatListController: strongSelf) |> map { ContextController.Items(content: .list($0)) }, gesture: gesture)
                 strongSelf.presentInGlobalOverlay(contextController)
