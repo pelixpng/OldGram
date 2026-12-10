@@ -2070,7 +2070,10 @@ private final class GiftAuctionBidScreenComponent: Component {
                                 if let navigationController = controller.navigationController as? NavigationController {
                                     let navigateToChat = {
                                         var controllers = navigationController.viewControllers
-                                        controllers = controllers.filter { !($0 is GiftAuctionBidScreen) && !($0 is GiftSetupScreenProtocol) && !($0 is GiftOptionsScreenProtocol) && !($0 is PeerInfoScreen) && !($0 is ContactSelectionController) }
+                                        // OldGram: the root's Settings stay when pushed on its stack (2к17's More pushes them); as a tab (2к14, Telegram's
+                                        // tabs) they are never in the stack and the filter is as before.
+                                        let settingsController = (navigationController as? TelegramRootControllerInterface)?.getSettingsController()
+                                        controllers = controllers.filter { $0 === settingsController || (!($0 is GiftAuctionBidScreen) && !($0 is GiftSetupScreenProtocol) && !($0 is GiftOptionsScreenProtocol) && !($0 is PeerInfoScreen) && !($0 is ContactSelectionController)) }
                                                                             
                                         var foundController = false
                                         for controller in controllers.reversed() {

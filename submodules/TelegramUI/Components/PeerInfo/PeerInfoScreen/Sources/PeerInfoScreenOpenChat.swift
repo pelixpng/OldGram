@@ -204,6 +204,9 @@ extension PeerInfoScreenNode {
                     var indexesToRemove = Set<Int>()
                     var keptCurrentChatController = false
                     var index: Int = viewControllers.count - 1
+                    // OldGram: the root's Settings stay when pushed on its stack (2к17's More pushes them), as a tab
+                    // stays; as a tab (2к14, Telegram's tabs) they are never in the stack and nothing changes.
+                    let settingsController = (navigationController as? TelegramRootControllerInterface)?.getSettingsController()
                     for controller in viewControllers.reversed() {
                         if let controller = controller as? ChatController, case let .peer(peerId) = controller.chatLocation {
                             if peerId == currentPeerId && !keptCurrentChatController {
@@ -211,7 +214,7 @@ extension PeerInfoScreenNode {
                             } else {
                                 indexesToRemove.insert(index)
                             }
-                        } else if controller is PeerInfoScreen {
+                        } else if controller is PeerInfoScreen && controller !== settingsController {
                             indexesToRemove.insert(index)
                         }
                         index -= 1

@@ -19,6 +19,10 @@ swift_library(
         "//submodules/UIKitRuntimeUtils:UIKitRuntimeUtils",
         "//submodules/TabBarUI:TabBarUI",
         "//submodules/OldGram/DesignSystemCore:OldGramDesignSystemCore",
+        # OldGram: the More tab (MoreScreen2k17): the account's peer, its avatar and its name.
+        "//submodules/TelegramCore:TelegramCore",
+        "//submodules/AvatarNode:AvatarNode",
+        "//submodules/LocalizedPeerData:LocalizedPeerData",
     ],
     visibility = [
         # Only TelegramUI may depend on a design system (and the system's own modules, if it is split

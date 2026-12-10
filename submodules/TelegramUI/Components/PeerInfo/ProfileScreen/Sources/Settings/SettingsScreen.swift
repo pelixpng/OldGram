@@ -158,7 +158,8 @@ public final class SettingsScreen: ViewControllerComponentContainer, PeerInfoScr
             self?.performBarKey(key)
         }
         self.barKeys = barKeys
-        barKeys.update(isEditing: false, presentationData: presentationData, buttonColor: nil, animated: false)
+        // OldGram: not pushed yet (`oldGramIsPushed`): the page's layout applies the keys again once it is.
+        barKeys.update(isEditing: false, isPushed: false, presentationData: presentationData, buttonColor: nil, animated: false)
         self.search = SettingsSearch(controller: self)
         // Today's re-tap on the selected tab: the page back to its top, animated.
         self.scrollToTop = { [weak self] in
@@ -345,10 +346,100 @@ public final class SettingsScreen: ViewControllerComponentContainer, PeerInfoScr
         super.viewDidDisappear(animated)
         if self.collapsesPhotoOnDisappear {
             self.collapsesPhotoOnDisappear = false
-            if self.parent == nil {
+            // OldGram: not while pushed Settings is only covered by a screen pushed over it (2к17's More pushes it): it
+            // is still in its stack, and leaving the stack resets it (`oldGramResetAfterLeavingStack`).
+            if self.parent == nil && !self.oldGramIsPushed {
                 self.collapseExpandedPhoto()
             }
         }
+        // OldGram: pushed Settings that left its stack while on the screen (a pop) resets now that it is off it, unless
+        // it was pushed again meanwhile.
+        if self.oldGramResetsOnDisappear {
+            self.oldGramResetsOnDisappear = false
+            if !self.oldGramIsPushed {
+                self.oldGramResetAfterLeavingStack()
+            }
+        }
+    }
+
+    // OldGram: Settings pushed on a navigation stack (2к17's More pushes it, `TelegramRootController` too) rather than
+    // shown as a tab. The watch on its stack while it is pushed, and whether it left the stack while on the screen.
+    private let oldGramNavigationStackDisposable = MetaDisposable()
+    private var oldGramResetsOnDisappear = false
+
+    /// OldGram: whether Settings is pushed on a navigation stack (2к17's More pushes it), decided by where it is: neither
+    /// a tab nor its stack's root. It then has the bar's back button (QR moves to the right, `SettingsBarKeys`) and resets
+    /// when it leaves the stack. A tab (2к14, Telegram's own tabs) is never pushed.
+    var oldGramIsPushed: Bool {
+        guard !(self.parent is TabBarController), let navigationController = self.navigationController as? NavigationController, let index = navigationController.viewControllers.firstIndex(where: { $0 === self }) else {
+            return false
+        }
+        return index > 0
+    }
+
+    /// OldGram: pushed Settings has no swipe back while editing, as today's Settings (`PeerInfoScreenNode.didLoad`) and
+    /// profile v2: Cancel's X leaves edit mode, a swipe would drop the drafts. A tab's swipes between tabs stay as they are.
+    override public func displayNodeDidLoad() {
+        super.displayNodeDidLoad()
+        self.displayNode.view.disablesInteractiveTransitionGestureRecognizerNow = { [weak self] in
+            guard let self else {
+                return false
+            }
+            return self.oldGramIsPushed && (self.pageView?.isEditing ?? false)
+        }
+    }
+
+    /// OldGram: the stack sets it on every change of the stack: a push (again) lays the page out, so the bar's keys follow
+    /// where Settings is (`oldGramIsPushed`). Only when that differs from the keys applied: a screen pushed over Settings
+    /// or popped back to it sets it too, and the page goes on as it was.
+    override public var previousItem: NavigationPreviousAction? {
+        didSet {
+            if let barKeys = self.barKeys, barKeys.appliedIsPushed != self.oldGramIsPushed {
+                self.pageView?.state?.updated(transition: .immediate)
+            }
+        }
+    }
+
+    override public func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        // OldGram: pushed Settings watches its stack. Whenever it leaves it (back, a swipe, a pop to the root, even while
+        // covered by a screen pushed over it), the next push shows it fresh (`oldGramDidLeaveNavigationStack`).
+        if self.oldGramIsPushed, let navigationController = self.navigationController as? NavigationController {
+            self.oldGramNavigationStackDisposable.set((navigationController.viewControllersSignal
+            |> filter { [weak self] controllers -> Bool in
+                guard let self else {
+                    return false
+                }
+                return !controllers.contains(where: { $0 === self })
+            }
+            |> take(1)
+            |> deliverOnMainQueue).startStrict(next: { [weak self] _ in
+                self?.oldGramDidLeaveNavigationStack()
+            }))
+        }
+    }
+
+    /// OldGram: pushed Settings left its stack: it resets at once if off the screen, else once off it (a pop's transition
+    /// still shows it).
+    private func oldGramDidLeaveNavigationStack() {
+        if self.isViewLoaded, self.view.window != nil {
+            self.oldGramResetsOnDisappear = true
+        } else {
+            self.oldGramResetAfterLeavingStack()
+        }
+    }
+
+    /// OldGram: the next push shows Settings fresh: without the search, edit mode (its drafts dropped, as Cancel drops
+    /// them), the expanded photo or a pending collapse it was left with. The stack's navigation controller, which
+    /// `navigationController` still returns after a pop, goes too: off its stack Settings pushes and presents as an
+    /// off-screen tab does (`ProfileActionEnvironment.fallbackNavigationController`), not through a screen that is not in
+    /// a window.
+    private func oldGramResetAfterLeavingStack() {
+        self.collapsesPhotoOnDisappear = false
+        self.navigation_setNavigationController(nil)
+        self.search?.deactivate()
+        self.cancelEditing()
+        self.collapseExpandedPhoto()
     }
 
     private func collapseExpandedPhoto() {
@@ -439,6 +530,8 @@ public final class SettingsScreen: ViewControllerComponentContainer, PeerInfoScr
         self.logoutConfirmationDisposable.dispose()
         self.personalChannelsDisposable?.dispose()
         self.orbitGiftsDisposable?.dispose()
+        // OldGram: the watch on pushed Settings' stack (`viewWillAppear`).
+        self.oldGramNavigationStackDisposable.dispose()
     }
 
     /// Today's Settings' data (`PeerInfoScreenImpl(isSettings: true)`: the controller's sessions and accounts, the node's

@@ -1565,7 +1565,9 @@ public class ChatListControllerImpl: TelegramBaseController, ChatListController,
                             guard let tabController = self.parent as? TabBarController else {
                                 return nil
                             }
-                            guard let settingsController = tabController.controllers.first(where: { $0 is PeerInfoScreen }) as? PeerInfoScreen else {
+                            // OldGram: with no settings tab (2к17's More pushes them), the last tab: More there, as the
+                            // settings tab is last among Telegram's tabs.
+                            guard let settingsController = tabController.controllers.first(where: { $0 is PeerInfoScreen }) ?? tabController.controllers.last else {
                                 return nil
                             }
                             guard let tabFrame = tabController.frameForControllerTab(controller: settingsController) else {

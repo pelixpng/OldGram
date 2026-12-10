@@ -223,6 +223,12 @@ private final class TabBar2k17ItemView: UIControl {
 
         super.init(frame: frame)
 
+        // Transparent contents, so that the whole tab gets touches and not only its icon's pixels: a layer that
+        // renders nothing gets no real touches (root CLAUDE.md, "iOS 26/27 windows and touch delivery").
+        self.layer.contents = generateImage(CGSize(width: 1.0, height: 1.0), opaque: false, rotatedContext: { size, context in
+            context.clear(CGRect(origin: CGPoint(), size: size))
+        })?.cgImage
+
         self.addSubview(self.iconView)
         self.addSubview(self.badgeView)
 

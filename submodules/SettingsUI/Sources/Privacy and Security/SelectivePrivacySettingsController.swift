@@ -1659,7 +1659,13 @@ public func selectivePrivacySettingsController(
             dismissImpl?()
         } else if let rootController = context.sharedContext.mainWindow?.viewController as? TelegramRootControllerInterface {
             rootController.openBirthdaySetup()
-            rootController.popToRoot(animated: true)
+            // OldGram: Settings pushed on the root's stack (2к17's More pushes them) are already back on top, in the
+            // birthday's edit mode (`openBirthdaySetup`): a pop to the root would close them and their edit mode. Settings
+            // as a tab (2к14, Telegram's tabs) are never in the stack, and the stack goes back to the root as before.
+            let settingsController = rootController.getSettingsController()
+            if !rootController.viewControllers.contains(where: { $0 === settingsController }) {
+                rootController.popToRoot(animated: true)
+            }
         }
     }, updateDisallowedGifts: kind == .giftsAutoSave ? { type, value in
         updateState { state in

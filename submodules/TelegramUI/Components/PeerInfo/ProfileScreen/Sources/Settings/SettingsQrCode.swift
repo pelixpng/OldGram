@@ -19,7 +19,9 @@ extension SettingsScreen {
             temporary = true
         }
         let qrController = self.context.sharedContext.makeChatQrCodeScreen(context: self.context, peer: peer, threadId: nil, temporary: temporary)
-        if fromNavigationButton, let qrController = qrController as? ChatQrCodeScreen {
+        // OldGram: pushed Settings (2к17's More) has QR on the right and the back button in the left capsule the
+        // expansion lends (`SettingsQrCodeExpansionSource`): there the QR screen is pushed as any other.
+        if fromNavigationButton, !self.oldGramIsPushed, let qrController = qrController as? ChatQrCodeScreen {
             guard !self.isPreparingQrCode else {
                 return
             }

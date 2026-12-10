@@ -1394,8 +1394,14 @@ public func createGiveawayController(context: AccountContext, updatedPresentatio
                         if case .purchased = status {
                             if let controller, let navigationController = controller.navigationController as? NavigationController {
                                 var controllers = navigationController.viewControllers
+                                // OldGram: the walk stops below the root's Settings when they are pushed on its stack (2к17's More pushes
+                                // them), so they stay; as a tab (2к14, Telegram's tabs) they are never in the stack and the walk is as before.
+                                let settingsController = (navigationController as? TelegramRootControllerInterface)?.getSettingsController()
                                 var count = 0
                                 for c in controllers.reversed() {
+                                    if c === settingsController {
+                                        break
+                                    }
                                     if c is PeerInfoScreen {
                                         if case .giveaway = state.mode {
                                             count += 1
@@ -1507,8 +1513,14 @@ public func createGiveawayController(context: AccountContext, updatedPresentatio
             |> deliverOnMainQueue).startStandalone(completed: {
                 if let controller, let navigationController = controller.navigationController as? NavigationController {
                     var controllers = navigationController.viewControllers
+                    // OldGram: the walk stops below the root's Settings when they are pushed on its stack (2к17's More pushes
+                    // them), so they stay; as a tab (2к14, Telegram's tabs) they are never in the stack and the walk is as before.
+                    let settingsController = (navigationController as? TelegramRootControllerInterface)?.getSettingsController()
                     var count = 0
                     for c in controllers.reversed() {
+                        if c === settingsController {
+                            break
+                        }
                         if c is PeerInfoScreen {
                             if case .giveaway = state.mode {
                                 count += 1

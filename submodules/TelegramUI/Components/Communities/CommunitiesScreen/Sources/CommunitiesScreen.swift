@@ -231,7 +231,13 @@ private final class CommunitiesScreenComponent: Component {
                 return
             }
             var viewControllers = navigationController.viewControllers
+            // OldGram: the root's Settings stay when pushed on its stack (2к17's More pushes them); as a tab (2к14, Telegram's
+            // tabs) they are never in the stack and the filter is as before.
+            let settingsController = (navigationController as? TelegramRootControllerInterface)?.getSettingsController()
             viewControllers = viewControllers.filter { c in
+                if c === settingsController {
+                    return true
+                }
                 if c is CommunitiesScreen || c is PeerInfoScreen || c === additionalController {
                     return false
                 } else {
