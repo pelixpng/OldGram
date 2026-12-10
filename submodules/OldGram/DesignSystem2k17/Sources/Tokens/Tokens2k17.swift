@@ -152,6 +152,80 @@ public enum Tokens2k17 {
         public static let badgeHorizontalPadding: CGFloat = 6.0
         public static let badgeFont: UIFont = UIFont.systemFont(ofSize: 14.0, weight: .medium)
 
+        /// The back button of a screen pushed from this one (BirthdaysScreen2k17), on the same bar: a chevron
+        /// (MoreIcon2k17.back). Neither screenshot has one: it is placed and drawn as iOS's back indicator of the time.
+        public static let backSize = CGSize(width: 14.0, height: 22.0)
+        /// The chevron's apex in its rectangle.
+        public static let backApex = CGPoint(x: 2.3, y: 11.0)
+        /// The chevron's left edge, from the bar's left edge inside the left safe inset.
+        public static let backLeft: CGFloat = 8.0
+        /// The chevron's centre, from the bar's top (below the status bar).
+        public static let backCenterY: CGFloat = 22.0
+        /// The back button's square tap target, centred on the chevron.
+        public static let backTapSize: CGFloat = 44.0
+
+        // OldGram: the contacts' birthdays under the sections, measured from a second screenshot of the 2017 screen.
+        /// The contacts' birthdays block under the sections (MoreScreen2k17), and the rows of the list of all of them
+        /// (BirthdaysScreen2k17). Measured from a second screenshot of the 2017 screen, on a 375 x 667 pt iPhone, which
+        /// shows the block's top 82 pt above the tab bar: its header and the top of the first row. The picture is a JPEG
+        /// of the screen in a phone's frame at 1.2793 px per point (fitted to the section rows' hairlines, which repeat
+        /// every 56.29 px), the screen's left edge 4.7 px into it and its top 31.77 px above it; with that, the elements
+        /// it shares with the first screenshot (the profile row's avatar and name, the separators' left ends, the 49 pt
+        /// tab bar, the blocks' edges) land within 0.1 pt of their known places, and its 16 pt gap above the block and the
+        /// block's hairlines are the sections' (Tokens2k17.More.blockGap). Sizes come from the texts' widths against the
+        /// first screenshot's 17 pt rows (Inter standing in for SF to compare different words) and from x-heights,
+        /// weights from the ink per letter, colours from the ink per channel against the name's; the avatar is a circle
+        /// fitted to its edge. Baselines are where the ink falls to half below letters without descenders, compared with
+        /// the HTML canvas copy of this code at the screenshot's scale and blur (about 1 px): the copy's texts land as
+        /// far from the screenshot's as those whose baselines are known (the profile name, the section titles) do, within
+        /// a quarter point. The picture cuts the first row off at the tab bar, 42 pt into it: the row's height, its date
+        /// line and the hairline between rows follow the profile row and the section rows of the first screenshot.
+        public enum Birthdays {
+            /// The most rows the block shows; "show all" opens the list of all of them.
+            public static let maxRows: Int = 3
+
+            /// The header ("Birthdays" and "show all"), from the block's top to the first row's. The avatar's centre is
+            /// 76.4 pt below the block's top in the screenshot: 36 pt (half a row) below this.
+            public static let headerHeight: CGFloat = 40.0
+            public static let headerFont: UIFont = UIFont.systemFont(ofSize: 17.0, weight: .semibold)
+            /// The header's left edge, inside the left safe inset (the avatars' too).
+            public static let headerLeft: CGFloat = 12.0
+            /// The header's baseline, from the block's top; "show all" shares it.
+            public static let headerBaseline: CGFloat = 30.4
+            /// "Show all": a link in the header's right end.
+            public static let linkFont: UIFont = UIFont.systemFont(ofSize: 15.0)
+            /// The link's right edge, from the block's right edge inside the right safe inset.
+            public static let linkRightInset: CGFloat = 12.0
+            /// How far the link's tap target reaches left of its text; it spans the header's height and reaches the
+            /// block's right edge.
+            public static let linkTapLeftOutset: CGFloat = 12.0
+            /// The space kept between the header and the link.
+            public static let headerTrailingSpacing: CGFloat = 8.0
+
+            /// A contact's row: the avatar, the name, the date under it, and the gift glyph. As tall as the profile row,
+            /// with its avatar and text column.
+            public static let rowHeight: CGFloat = More.profileRowHeight
+            /// The avatar's diameter; it is centred in the row vertically.
+            public static let avatarSize: CGFloat = More.avatarSize
+            public static let avatarLeft: CGFloat = More.avatarLeft
+            /// The name's and the date's left edge.
+            public static let textLeft: CGFloat = More.profileTextLeft
+            public static let nameFont: UIFont = UIFont.systemFont(ofSize: 16.0)
+            /// The name's baseline, from the row's top.
+            public static let nameBaseline: CGFloat = 33.5
+            /// The date ("Today", "Tomorrow", "15 December"): the profile row's subtitle, in its place.
+            public static let dateFont: UIFont = More.subtitleFont
+            public static let dateBaseline: CGFloat = More.subtitleBaseline
+            /// The square the gift glyph is drawn in (MoreIcon2k17.gift), centred in the row vertically.
+            public static let giftSize: CGFloat = 24.0
+            /// The gift square's right edge, from the row's right edge inside the right safe inset.
+            public static let giftRightInset: CGFloat = 12.0
+            /// Where the hairline between two rows starts (the text's left edge); it runs to the row's right edge.
+            public static let separatorLeft: CGFloat = More.profileTextLeft
+            /// How long a pressed row's highlight takes to fade once the finger lifts.
+            public static let highlightFadeDuration: Double = 0.3
+        }
+
         public struct Colors {
             /// The bar, and the status bar's area above it.
             public let barBackground: UIColor
@@ -171,10 +245,19 @@ public enum Tokens2k17 {
             public let chevron: UIColor
             public let badge: UIColor
             public let badgeText: UIColor
+            // OldGram: the birthdays block's colours.
+            /// The birthdays block's "show all".
+            public let link: UIColor
+            /// The gift glyph of a birthday row.
+            public let gift: UIColor
+            /// A tappable row while it is pressed (a birthday row).
+            public let itemHighlightedBackground: UIColor
         }
 
         /// The Classic (day) theme. Flat areas are medians of the screenshot's pixels (the white rows are 254 in it);
-        /// thin shapes (text, hairlines, the chevron) come from their integrated darkness against the white rows.
+        /// thin shapes (text, hairlines, the chevron) come from their integrated darkness against the white rows. The
+        /// birthdays block's link and gift come from the second screenshot the same way (the link is a greyer, darker
+        /// blue than the bar; the gift is the bar's blue); the pressed row is the grey of the time's table cells.
         public static let day = Colors(
             barBackground: UIColor(rgb: 0x567db6),
             barForeground: UIColor(rgb: 0xffffff),
@@ -186,11 +269,15 @@ public enum Tokens2k17 {
             icon: UIColor(rgb: 0xacaeb2),
             chevron: UIColor(rgb: 0xc7c7cc),
             badge: UIColor(rgb: 0xb8bbbf),
-            badgeText: UIColor(rgb: 0xffffff)
+            badgeText: UIColor(rgb: 0xffffff),
+            link: UIColor(rgb: 0x416380),
+            gift: UIColor(rgb: 0x567db6),
+            itemHighlightedBackground: UIColor(rgb: 0xd9d9d9)
         )
 
         /// The Night theme (PresentationTheme.overallDarkAppearance): the dark bar, hairlines and greys of
-        /// Tokens2k17.TabBar.night, a black grouped background and light text.
+        /// Tokens2k17.TabBar.night, a black grouped background and light text. The link and the gift take the night
+        /// bar's blue (Tokens2k17.TabBar.night.selectedIcon); a pressed row is Telegram's night list's.
         public static let night = Colors(
             barBackground: UIColor(rgb: 0x1c1c1d),
             barForeground: UIColor(rgb: 0xffffff),
@@ -202,7 +289,10 @@ public enum Tokens2k17 {
             icon: UIColor(rgb: 0x8e8e93),
             chevron: UIColor(rgb: 0x5a5a5e),
             badge: UIColor(rgb: 0x5a5a5e),
-            badgeText: UIColor(rgb: 0xffffff)
+            badgeText: UIColor(rgb: 0xffffff),
+            link: UIColor(rgb: 0x6fa1e0),
+            gift: UIColor(rgb: 0x6fa1e0),
+            itemHighlightedBackground: UIColor(rgb: 0x313135)
         )
     }
 }
