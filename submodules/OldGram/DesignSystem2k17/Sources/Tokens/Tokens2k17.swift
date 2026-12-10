@@ -152,13 +152,17 @@ public enum Tokens2k17 {
         public static let badgeHorizontalPadding: CGFloat = 6.0
         public static let badgeFont: UIFont = UIFont.systemFont(ofSize: 14.0, weight: .medium)
 
-        /// The back button of a screen pushed from this one (BirthdaysScreen2k17), on the same bar: a chevron
-        /// (MoreIcon2k17.back). Neither screenshot has one: it is placed and drawn as iOS's back indicator of the time.
+        // OldGram: the back chevron, placed where the Friends screenshot (Tokens2k17.Friends) has VK's.
+        /// The back button of a screen pushed from this one (BirthdaysScreen2k17, FriendsScreen2k17), on the same bar: a
+        /// chevron (MoreIcon2k17.back), drawn as iOS's back indicator of the time. The More screenshots have none; the
+        /// Friends screenshot's has the same stroke, ink and height within its JPEG, and sits level with this one.
         public static let backSize = CGSize(width: 14.0, height: 22.0)
         /// The chevron's apex in its rectangle.
         public static let backApex = CGPoint(x: 2.3, y: 11.0)
-        /// The chevron's left edge, from the bar's left edge inside the left safe inset.
-        public static let backLeft: CGFloat = 8.0
+        /// The chevron's rectangle's left edge, from the bar's left edge inside the left safe inset. Its ink starts
+        /// 0.46 pt inside the rectangle. In the Friends screenshot VK's ink spans x 12.3 to 23.4 pt, and its ink centroid
+        /// is 3.2 pt right of this chevron's at a left edge of 8 (the guess before), so 11.
+        public static let backLeft: CGFloat = 11.0
         /// The chevron's centre, from the bar's top (below the status bar).
         public static let backCenterY: CGFloat = 22.0
         /// The back button's square tap target, centred on the chevron.
@@ -467,6 +471,233 @@ public enum Tokens2k17 {
             birthdayBadge: More.night.gift,
             badgeGlyph: UIColor(rgb: 0xffffff),
             thumbnailPlaceholder: More.night.itemHighlightedBackground
+        )
+    }
+
+    // OldGram: the Friends screen's tokens (FriendsScreen2k17), measured from a screenshot of VK's 2017 "Друзья".
+    /// The Friends screen (FriendsScreen2k17), which the More tab's "Друзья" pushes: More's blue bar with the back chevron,
+    /// the title and a "+", a grey band with a round search field under it, the contacts in a plain list with a section
+    /// per letter (and "Important" first) and UIKit's section index on the right, and a toolbar at the bottom with the
+    /// "N друзей | M онлайн" control. Measured from a screenshot of VK's screen of 2017: a 397 x 691 px JPEG of a
+    /// 375 x 667 pt iPhone, at 1.0667 px per point across (the tab bar's five equal tabs, 79.975 px apart) and 1.069 down
+    /// (the 48 pt rows, 51.30 px apart; the bar's bottom at 64.08 pt; the picture's bottom at the screen's), its status bar
+    /// and 3 px on the right cut off. Sizes come from cap heights and from Inter renderings fitted to the pixels (with SF's
+    /// width factor and tracking), weights from the ink against the black first names, colours from flat areas and from
+    /// the fitted darkness of text and hairlines; the whole geometry was drawn over the screenshot to check it. Edges are
+    /// good to about 0.3 pt and text sizes to about 0.5 pt. What the screenshot does not show (the field while editing,
+    /// Cancel, a pressed row, the empty texts, the night colours) follows UIKit's conventions of the time and the other
+    /// 2к17 screens. The bar is More's (barHeight, titleFont, titleBaseline, back*): VK's title baseline measures 27.6
+    /// (More's 28.3) and its back chevron sits 3 to 4 pt further right, More's are kept so that the pushed screens' bars
+    /// match. VK's dropdown chevron after the title is not drawn (there are no lists to switch), and neither is VK's QR
+    /// scanner glyph left of the "+": Telegram has no public route to its scanner (Telegram's new contact screen, which
+    /// the "+" opens, has its own "Add via QR").
+    public enum Friends {
+        /// The "+" (Telegram's new contact screen): two strokes across a square this size, centred in it. Measured: arms
+        /// 19.8 x 19.4 pt, stroke 1.8 (1.75 upright, 1.85 across).
+        public static let addSize: CGFloat = 19.5
+        public static let addStrokeWidth: CGFloat = 1.8
+        /// The "+"'s centre, from the bar's right edge inside the right safe inset (measured 30.0), and from the bar's top
+        /// (measured 22.1: More's back chevron's centre).
+        public static let addCenterRightInset: CGFloat = 30.0
+        public static let addCenterY: CGFloat = More.backCenterY
+        /// The "+" button's square tap target, centred on it.
+        public static let addTapSize: CGFloat = More.backTapSize
+
+        /// The band under the bar, the search field centred in it vertically (measured 8.1 / 32.1 / 7.8).
+        public static let searchBandHeight: CGFloat = 48.0
+        public static let searchFieldHeight: CGFloat = 32.0
+        /// Measured 15.55 (15 and 16 fit about as well): a capsule.
+        public static let searchFieldCornerRadius: CGFloat = 16.0
+        /// The field's left edge from the band's, inside the left safe inset (measured 7.92).
+        public static let searchFieldLeftInset: CGFloat = 8.0
+        /// The field's right edge from the band's, inside the right safe inset (measured 16.0): VK's field kept clear of
+        /// the section index's column.
+        public static let searchFieldRightInset: CGFloat = 16.0
+        /// The placeholder "Поиск" and the typed text (measured 15.0 to 15.5, regular). The text is centred in the field
+        /// vertically, which puts its baseline 21.4 below the field's top, where the placeholder's measures.
+        public static let searchFont: UIFont = UIFont.systemFont(ofSize: 15.0)
+        /// The magnifier (FriendsIcon2k17.search), in a square this size: a ring (its radius to the stroke's centre, and
+        /// its stroke) and a handle at 45 degrees down to the right, ending this far from the ring's centre with its round
+        /// cap. Measured: ring radius 5.0, stroke about 1.0, handle to 11.1, the glyph 13.4 pt square. The handle's stroke
+        /// is not measured (it looks a little heavier than the ring's, as UIKit's glyph of the time).
+        public static let searchGlyphSize: CGFloat = 13.5
+        public static let searchGlyphRingRadius: CGFloat = 5.0
+        public static let searchGlyphRingWidth: CGFloat = 1.0
+        public static let searchGlyphHandleWidth: CGFloat = 1.4
+        public static let searchGlyphHandleEnd: CGFloat = 11.1
+        /// The magnifier's square's centre, from the field's top: the ring's centre measures 14.4 (1.6 above the field's
+        /// middle), and the ring's outer edge touches the square's top and left sides, which puts the square's centre 1.25
+        /// below and right of the ring's.
+        public static let searchGlyphCenterY: CGFloat = 15.65
+        /// The space between the magnifier and the placeholder (measured 6.0). The two are centred together in an empty
+        /// field that is not being edited (measured: 184.0 against the field's 183.5).
+        public static let searchGlyphSpacing: CGFloat = 6.0
+        /// While the field is being edited or holds text, the magnifier sits this far from the field's left edge, the text
+        /// after it: UIKit's search field of the time (not in the screenshot).
+        public static let searchGlyphEditingLeft: CGFloat = 8.0
+        /// "Cancel" right of the field while searching, the field shortened for it: UIKit's search bar of the time (not
+        /// in the screenshot). Its right edge is this far from the band's (inside the right safe inset), the field this far
+        /// before it.
+        public static let cancelFont: UIFont = UIFont.systemFont(ofSize: 17.0)
+        public static let cancelRightInset: CGFloat = 8.0
+        public static let cancelSpacing: CGFloat = 8.0
+        /// How long the field takes to move between its resting and its editing layout.
+        public static let searchAnimationDuration: Double = 0.2
+
+        /// A section's header: the list's white, with a hairline along its top edge from sectionHeaderSeparatorLeft
+        /// (measured 11.5 to 11.6) to the right edge. Every header but the first has sectionSpacing of white above it
+        /// (measured 8.0); a section's last row has no hairline under it.
+        public static let sectionHeaderHeight: CGFloat = 44.0
+        public static let sectionSpacing: CGFloat = 8.0
+        /// Uppercase, letter-spaced (the best fit is SemiBold 13 with 0.37 more than SF's own tracking).
+        public static let sectionHeaderFont: UIFont = UIFont.systemFont(ofSize: 13.0, weight: .semibold)
+        public static let sectionHeaderKern: CGFloat = 0.4
+        /// The title's left edge, inside the left safe inset (measured 12.06 to 12.1), and its baseline from the header's
+        /// top (below the spacing; measured 27.61 and 27.70).
+        public static let sectionHeaderLeft: CGFloat = 12.0
+        public static let sectionHeaderBaseline: CGFloat = 27.75
+        public static let sectionHeaderSeparatorLeft: CGFloat = 12.0
+
+        /// A contact's row: the avatar, then the first name (regular) and the last name (medium), centred vertically.
+        /// Measured: pitch 47.99.
+        public static let rowHeight: CGFloat = 48.0
+        /// The avatar's diameter (measured 39.92 to 40.26) and left edge inside the left safe inset (11.81 to 12.15); it is
+        /// centred in the row vertically.
+        public static let avatarSize: CGFloat = 40.0
+        public static let avatarLeft: CGFloat = More.avatarLeft
+        /// The name's left edge inside the left safe inset (measured 64.2 to 64.5), and how far before the row's content
+        /// ends (which UITableView narrows for the section index) it stops (not measured).
+        public static let nameLeft: CGFloat = 64.0
+        public static let nameRightInset: CGFloat = 12.0
+        /// 17 pt (cap heights give 17.3). The first name is regular; the last name measures Medium (1.15 to 1.20 times
+        /// Regular's ink, where SemiBold would carry 1.29 to 1.34), More's name font; a name without a last name shows
+        /// its first name in it.
+        public static let firstNameFont: UIFont = More.rowTitleFont
+        public static let lastNameFont: UIFont = More.nameFont
+        /// The name's baseline, from the row's top (measured 30.04 to 30.49): a 17 pt line centred in the row.
+        public static let nameBaseline: CGFloat = 30.0
+        /// The hairline between two rows, from here (inside the left safe inset; measured 9.53 to 10.17, left of the
+        /// avatar) to the row's right edge, under the section index too.
+        public static let separatorLeft: CGFloat = 10.0
+        /// How long a pressed row's highlight takes to fade once the finger lifts: the birthday rows'.
+        public static let highlightFadeDuration: Double = More.Birthdays.highlightFadeDuration
+
+        /// The toolbar at the bottom (measured 44.0 tall, a hairline along its top), the safe area under it in its colour.
+        /// VK had it above the tab bar; this screen is pushed over the tabs, so it is at the bottom of the screen.
+        public static let toolbarHeight: CGFloat = 44.0
+        /// The "N друзей | M онлайн" control: a capsule (measured 32.0 tall, radius 16, a 1.06 pt border) centred in the
+        /// toolbar, segmentedSideInset from its sides (inside the bottom edge's side insets; measured 7.96 and 8.04), two
+        /// equal segments.
+        public static let segmentedHeight: CGFloat = 32.0
+        public static let segmentedSideInset: CGFloat = 8.0
+        public static let segmentedCornerRadius: CGFloat = 16.0
+        public static let segmentedBorderWidth: CGFloat = Notifications.segmentedBorderWidth
+        /// The line between the segments, in the tint: it merges with the selected segment's fill.
+        public static let segmentedDividerWidth: CGFloat = 1.0
+        /// Both titles (measured Regular 15.0; "100 друзей", white on grey, fits 14.5 to 15). Centred vertically, which puts
+        /// the baseline 21.3 below the control's top (measured 21.05), and horizontally in their segments.
+        public static let segmentedFont: UIFont = UIFont.systemFont(ofSize: 15.0)
+        /// The least space between a title and its segment's sides (not measured).
+        public static let segmentedTitlePadding: CGFloat = 8.0
+        /// A pressed segment that is not selected: the selected fill at this alpha (UIKit's of the time, as Notifications').
+        public static let segmentedHighlightedAlpha: CGFloat = Notifications.segmentedHighlightedAlpha
+
+        /// The text of an empty list (no contacts, nobody online, nothing found), centred in the list: Notifications'.
+        public static let emptyFont: UIFont = Notifications.emptyFont
+        public static let emptyTextInset: CGFloat = Notifications.emptyTextInset
+
+        public struct Colors {
+            /// The bar, and the status bar's area above it: More's.
+            public let barBackground: UIColor
+            /// The title and the bar's glyphs.
+            public let barForeground: UIColor
+            /// A hairline under the bar where the bar and the band are close in colour (night); nil for none (day).
+            public let barSeparator: UIColor?
+            /// The band under the bar.
+            public let searchBandBackground: UIColor
+            public let searchFieldBackground: UIColor
+            public let searchText: UIColor
+            /// The placeholder and the magnifier.
+            public let searchPlaceholder: UIColor
+            /// "Cancel" right of the field, the field's caret, and the section index.
+            public let accent: UIColor
+            /// The list, its rows and its headers.
+            public let background: UIColor
+            /// A row while it is pressed.
+            public let itemHighlightedBackground: UIColor
+            public let sectionHeaderText: UIColor
+            /// The hairlines between rows, along the headers' tops and along the toolbar's top.
+            public let separator: UIColor
+            public let name: UIColor
+            /// The swipe action behind a row ("Add to Important"); UIKit draws its title white.
+            public let swipeAction: UIColor
+            /// The toolbar, and the safe area under it.
+            public let toolbarBackground: UIColor
+            /// The control's border, the line between its segments and the selected segment's fill.
+            public let segmentedTint: UIColor
+            /// The segment that is not selected, and its title.
+            public let segmentedBackground: UIColor
+            public let segmentedTitle: UIColor
+            public let segmentedSelectedTitle: UIColor
+            public let emptyText: UIColor
+        }
+
+        /// The Classic (day) theme. The bar is More's (the screenshot's JPEG has #5c80b4 for More's #567db6); the band
+        /// measures #ecedf1 (More's grouped background, #ededf2); the field, the list and the toolbar are white (the
+        /// toolbar measures #fefefe, as this VK version's white tab bar); the placeholder, the magnifier and the headers'
+        /// grey fit luma 134 to 148, #8e8e93 (Notifications' date grey); the index is the selected tab's blue (the same
+        /// channel ratios under the JPEG's chroma loss); the hairlines are More's (the toolbar's integrates to exactly
+        /// More's; the rows' about 20 % darker, within the JPEG's error); the selected segment's fill measures #9da1ac and
+        /// the other segment's title the same grey. Cancel, the swipe action and a pressed row are not in the screenshot:
+        /// the index's blue, and More's pressed grey.
+        public static let day = Colors(
+            barBackground: More.day.barBackground,
+            barForeground: More.day.barForeground,
+            barSeparator: nil,
+            searchBandBackground: More.day.background,
+            searchFieldBackground: More.day.itemBackground,
+            searchText: More.day.primaryText,
+            searchPlaceholder: Notifications.day.date,
+            accent: TabBar.day.selectedIcon,
+            background: More.day.itemBackground,
+            itemHighlightedBackground: More.day.itemHighlightedBackground,
+            sectionHeaderText: Notifications.day.date,
+            separator: More.day.separator,
+            name: More.day.primaryText,
+            swipeAction: TabBar.day.selectedIcon,
+            toolbarBackground: More.day.itemBackground,
+            segmentedTint: UIColor(rgb: 0x9da1ac),
+            segmentedBackground: More.day.itemBackground,
+            segmentedTitle: UIColor(rgb: 0x9da1ac),
+            segmentedSelectedTitle: UIColor(rgb: 0xffffff),
+            emptyText: Notifications.day.date
+        )
+
+        /// The Night theme (PresentationTheme.overallDarkAppearance), on More's night mapping: the dark bar (a hairline
+        /// under it, the band being black), the band on the grouped background, the field, the list and the toolbar in
+        /// the rows' colour, light text, the night tab bar's blue for the index; the control's fill and border are More's
+        /// night badge grey, the other segment's title More's night grey.
+        public static let night = Colors(
+            barBackground: More.night.barBackground,
+            barForeground: More.night.barForeground,
+            barSeparator: More.night.separator,
+            searchBandBackground: More.night.background,
+            searchFieldBackground: More.night.itemBackground,
+            searchText: More.night.primaryText,
+            searchPlaceholder: More.night.secondaryText,
+            accent: TabBar.night.selectedIcon,
+            background: More.night.itemBackground,
+            itemHighlightedBackground: More.night.itemHighlightedBackground,
+            sectionHeaderText: More.night.secondaryText,
+            separator: More.night.separator,
+            name: More.night.primaryText,
+            swipeAction: TabBar.night.selectedIcon,
+            toolbarBackground: More.night.itemBackground,
+            segmentedTint: More.night.badge,
+            segmentedBackground: More.night.itemBackground,
+            segmentedTitle: More.night.secondaryText,
+            segmentedSelectedTitle: UIColor(rgb: 0xffffff),
+            emptyText: More.night.secondaryText
         )
     }
 }

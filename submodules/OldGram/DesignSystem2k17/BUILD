@@ -28,6 +28,8 @@ swift_library(
         "//submodules/DirectMediaImageCache:DirectMediaImageCache",
         "//submodules/TelegramStringFormatting:TelegramStringFormatting",
         "//submodules/PersistentStringHash:PersistentStringHash",
+        # OldGram: the Friends screen (Screens/Friends): Telegram's name sort order setting (PresentationPersonNameOrder).
+        "//submodules/TelegramUIPreferences:TelegramUIPreferences",
     ],
     visibility = [
         # Only TelegramUI may depend on a design system (and the system's own modules, if it is split
