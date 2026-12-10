@@ -12,10 +12,12 @@ import UIKitRuntimeUtils
 
 // OldGram: the 2к17 More tab (Ещё), behind the bar's menu icon. It is the screen the 2017 app showed before its settings:
 // a blue bar with the title and a gear, the account's profile row, then the sections (Friends, Groups, Photos, Music,
-// Videos, Bookmarks, Documents; 2017's Games is left out) on a grouped background. For now it is only drawn: the rows
-// do nothing. The gear opens Telegram's settings, pushed on the stack this tab is on, since 2к17 has them behind the gear
-// rather than as a tab (OldGramRootTabs.settingsHostIndex), and the tab shows the settings' badge. Metrics and colours are
-// in Tokens2k17.More, the glyphs in MoreIcon2k17.
+// Videos, Bookmarks, Documents; 2017's Games is left out) on a grouped background, and under them the contacts' nearest
+// birthdays (ContactBirthdays2k17), if any is known. The profile and section rows are only drawn: they do nothing. A
+// birthday row opens the chat with the contact, and "show all" the list of all the birthdays (BirthdaysScreen2k17). The
+// gear opens Telegram's settings, pushed on the stack this tab is on, since 2к17 has them behind the gear rather than as
+// a tab (OldGramRootTabs.settingsHostIndex), and the tab shows the settings' badge. Metrics and colours are in
+// Tokens2k17.More, the glyphs in MoreIcon2k17.
 public final class MoreScreen2k17: ViewController {
     private let context: AccountContext
     /// Telegram's settings, which the gear pushes.
@@ -29,6 +31,11 @@ public final class MoreScreen2k17: ViewController {
     private var peer: EnginePeer?
     private var presentationDataDisposable: Disposable?
     private var peerDisposable: Disposable?
+    /// The contacts' birthdays, under the sections and in the list of all of them.
+    private let birthdays: ContactBirthdays2k17
+    /// The birthdays to show, the nearest first.
+    private var birthdayEntries: [ContactBirthday2k17] = []
+    private var birthdaysDisposable: Disposable?
 
     private var contentView: MoreScreen2k17ContentView?
 
@@ -38,6 +45,7 @@ public final class MoreScreen2k17: ViewController {
         self.settingsController = settingsController
         self.settingsTabBarItem = settingsController.tabBarItem
         self.presentationData = context.sharedContext.currentPresentationData.with { $0 }
+        self.birthdays = ContactBirthdays2k17(context: context)
 
         super.init(navigationBarPresentationData: nil)
 
@@ -91,6 +99,14 @@ public final class MoreScreen2k17: ViewController {
             self.peer = peer
             self.contentView?.update(peer: peer)
         })
+        self.birthdaysDisposable = (self.birthdays.entries
+        |> deliverOnMainQueue).start(next: { [weak self] entries in
+            guard let self else {
+                return
+            }
+            self.birthdayEntries = entries
+            self.contentView?.update(birthdays: entries)
+        })
     }
 
     required public init(coder aDecoder: NSCoder) {
@@ -100,6 +116,7 @@ public final class MoreScreen2k17: ViewController {
     deinit {
         self.presentationDataDisposable?.dispose()
         self.peerDisposable?.dispose()
+        self.birthdaysDisposable?.dispose()
         if let settingsBadgeListenerKey = self.settingsBadgeListenerKey {
             self.settingsTabBarItem.removeSetBadgeListener(settingsBadgeListenerKey)
         }
@@ -108,8 +125,12 @@ public final class MoreScreen2k17: ViewController {
     override public func displayNodeDidLoad() {
         self.displayNode.backgroundColor = moreScreen2k17Colors(theme: self.presentationData.theme).background
 
-        let contentView = MoreScreen2k17ContentView(context: self.context, presentationData: self.presentationData, peer: self.peer, gearPressed: { [weak self] in
+        let contentView = MoreScreen2k17ContentView(context: self.context, presentationData: self.presentationData, peer: self.peer, birthdays: self.birthdayEntries, gearPressed: { [weak self] in
             self?.openSettings()
+        }, birthdayPressed: { [weak self] peer in
+            self?.openChat(peer: peer)
+        }, showAllBirthdaysPressed: { [weak self] in
+            self?.openAllBirthdays()
         })
         self.displayNode.view.addSubview(contentView)
         self.contentView = contentView
@@ -124,6 +145,14 @@ public final class MoreScreen2k17: ViewController {
             contentView.frame = CGRect(origin: CGPoint(), size: layout.size)
             contentView.update(layout: layout)
         }
+    }
+
+    override public func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+
+        // As the tab is selected, or the screens over it are popped: the contacts' cached birthdays are read (the first
+        // time on the tab's first appearance) and the days counted from today again.
+        self.birthdays.reload()
     }
 
     private func presentationDataUpdated() {
@@ -154,21 +183,37 @@ public final class MoreScreen2k17: ViewController {
             navigationController.pushViewController(self.settingsController)
         }
     }
+
+    /// A birthday row: the chat with the contact, on the stack this tab is on.
+    private func openChat(peer: EnginePeer) {
+        guard let navigationController = self.navigationController as? NavigationController else {
+            return
+        }
+        self.context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: navigationController, context: self.context, chatLocation: .peer(peer)))
+    }
+
+    /// "Show all": the list of all the birthdays, pushed on the stack this tab is on.
+    private func openAllBirthdays() {
+        guard let navigationController = self.navigationController as? NavigationController else {
+            return
+        }
+        navigationController.pushViewController(BirthdaysScreen2k17(context: self.context, birthdays: self.birthdays))
+    }
 }
 
 /// The More screen's colours for `theme`: night for a dark theme, day otherwise.
-private func moreScreen2k17Colors(theme: PresentationTheme) -> Tokens2k17.More.Colors {
+func moreScreen2k17Colors(theme: PresentationTheme) -> Tokens2k17.More.Colors {
     return theme.overallDarkAppearance ? Tokens2k17.More.night : Tokens2k17.More.day
 }
 
 /// `value` rounded to the nearest screen pixel.
-private func moreScreen2k17Round(_ value: CGFloat) -> CGFloat {
+func moreScreen2k17Round(_ value: CGFloat) -> CGFloat {
     return floorToScreenPixels(value + UIScreenPixel / 2.0)
 }
 
 /// The frame of a one-line label in `font` whose baseline is at `baseline`, from `x` to `maxX`. The label centres its
 /// line vertically in the frame, whose height is the line's rounded up.
-private func moreScreen2k17TextFrame(font: UIFont, x: CGFloat, baseline: CGFloat, maxX: CGFloat) -> CGRect {
+func moreScreen2k17TextFrame(font: UIFont, x: CGFloat, baseline: CGFloat, maxX: CGFloat) -> CGRect {
     let height = ceil(font.lineHeight)
     let y = moreScreen2k17Round(baseline - font.ascender - (height - font.lineHeight) / 2.0)
     return CGRect(x: x, y: y, width: max(0.0, maxX - x), height: height)
@@ -241,23 +286,34 @@ private final class MoreScreen2k17ContentView: UIView {
     private var strings: MoreScreen2k17Strings
     private var colors: Tokens2k17.More.Colors
     private var peer: EnginePeer?
+    /// The contacts' birthdays, the nearest first; the block shows the first Tokens2k17.More.Birthdays.maxRows.
+    private var birthdays: [ContactBirthday2k17]
+    /// The birthdays' dates in the app's language.
+    private var birthdayDateFormatter: DateFormatter
     private var currentLayout: ContainerViewLayout?
 
     private let barView: UIView
     private let titleLabel: UILabel
-    private let gearButton: MoreScreen2k17GearButton
-    private let scrollView: UIScrollView
+    private let gearButton: MoreScreen2k17BarButton
+    private let scrollView: MoreScreen2k17ScrollView
     private let profileBlockView: MoreScreen2k17BlockView
     private let profileRowView: MoreScreen2k17ProfileRowView
     private let sectionsBlockView: MoreScreen2k17BlockView
     private let sectionRowViews: [MoreScreen2k17SectionRowView]
+    // The birthdays block under the sections: its header, "show all", and the rows.
+    private let birthdaysBlockView: MoreScreen2k17BlockView
+    private let birthdaysHeaderLabel: UILabel
+    private let showAllBirthdaysButton: MoreScreen2k17LinkButton
+    private let birthdayRowViews: [BirthdayRow2k17View]
 
-    init(context: AccountContext, presentationData: PresentationData, peer: EnginePeer?, gearPressed: @escaping () -> Void) {
+    init(context: AccountContext, presentationData: PresentationData, peer: EnginePeer?, birthdays: [ContactBirthday2k17], gearPressed: @escaping () -> Void, birthdayPressed: @escaping (EnginePeer) -> Void, showAllBirthdaysPressed: @escaping () -> Void) {
         self.context = context
         self.presentationData = presentationData
         self.strings = MoreScreen2k17Strings(languageCode: presentationData.strings.baseLanguageCode)
         self.colors = moreScreen2k17Colors(theme: presentationData.theme)
         self.peer = peer
+        self.birthdays = birthdays
+        self.birthdayDateFormatter = contactBirthday2k17DateFormatter(languageCode: presentationData.strings.baseLanguageCode)
 
         self.barView = UIView()
 
@@ -267,10 +323,10 @@ private final class MoreScreen2k17ContentView: UIView {
         self.titleLabel.lineBreakMode = .byTruncatingTail
         self.titleLabel.accessibilityTraits = .header
 
-        self.gearButton = MoreScreen2k17GearButton()
+        self.gearButton = MoreScreen2k17BarButton()
         self.gearButton.pressed = gearPressed
 
-        self.scrollView = UIScrollView()
+        self.scrollView = MoreScreen2k17ScrollView()
         self.scrollView.contentInsetAdjustmentBehavior = .never
         self.scrollView.automaticallyAdjustsScrollIndicatorInsets = false
         self.scrollView.alwaysBounceVertical = true
@@ -288,6 +344,28 @@ private final class MoreScreen2k17ContentView: UIView {
         self.sectionRowViews = sectionRowViews
         self.sectionsBlockView = MoreScreen2k17BlockView(rowViews: sectionRowViews)
 
+        // The birthdays block. VoiceOver reads its header, then "show all", then the rows.
+        self.birthdaysHeaderLabel = UILabel()
+        self.birthdaysHeaderLabel.font = Tokens2k17.More.Birthdays.headerFont
+        self.birthdaysHeaderLabel.numberOfLines = 1
+        self.birthdaysHeaderLabel.lineBreakMode = .byTruncatingTail
+        self.birthdaysHeaderLabel.accessibilityTraits = .header
+
+        self.showAllBirthdaysButton = MoreScreen2k17LinkButton()
+        self.showAllBirthdaysButton.pressed = showAllBirthdaysPressed
+
+        let birthdayRowViews = (0 ..< Tokens2k17.More.Birthdays.maxRows).map { _ -> BirthdayRow2k17View in
+            let rowView = BirthdayRow2k17View()
+            rowView.pressed = birthdayPressed
+            return rowView
+        }
+        self.birthdayRowViews = birthdayRowViews
+        let birthdaysBlockView = MoreScreen2k17BlockView(rowViews: [self.birthdaysHeaderLabel, self.showAllBirthdaysButton])
+        for rowView in birthdayRowViews {
+            birthdaysBlockView.addRowView(rowView)
+        }
+        self.birthdaysBlockView = birthdaysBlockView
+
         super.init(frame: CGRect())
 
         self.addSubview(self.scrollView)
@@ -296,6 +374,7 @@ private final class MoreScreen2k17ContentView: UIView {
         self.barView.addSubview(self.gearButton)
         self.scrollView.addSubview(self.profileBlockView)
         self.scrollView.addSubview(self.sectionsBlockView)
+        self.scrollView.addSubview(self.birthdaysBlockView)
 
         self.updateContent()
     }
@@ -308,6 +387,7 @@ private final class MoreScreen2k17ContentView: UIView {
         self.presentationData = presentationData
         self.strings = MoreScreen2k17Strings(languageCode: presentationData.strings.baseLanguageCode)
         self.colors = moreScreen2k17Colors(theme: presentationData.theme)
+        self.birthdayDateFormatter = contactBirthday2k17DateFormatter(languageCode: presentationData.strings.baseLanguageCode)
         self.updateContent()
         if let currentLayout = self.currentLayout {
             self.update(layout: currentLayout)
@@ -317,6 +397,15 @@ private final class MoreScreen2k17ContentView: UIView {
     func update(peer: EnginePeer?) {
         self.peer = peer
         self.updateProfile()
+    }
+
+    /// The contacts' birthdays, the nearest first. The block shows the first few, and is hidden while there is none.
+    func update(birthdays: [ContactBirthday2k17]) {
+        self.birthdays = birthdays
+        self.updateBirthdays()
+        if let currentLayout = self.currentLayout {
+            self.update(layout: currentLayout)
+        }
     }
 
     func scrollToTop() {
@@ -343,11 +432,35 @@ private final class MoreScreen2k17ContentView: UIView {
             // No section has a count yet.
             rowView.update(title: rowView.section.title(strings: self.strings), badge: nil, colors: colors)
         }
+
+        // The birthdays block.
+        self.birthdaysBlockView.update(colors: colors)
+        self.birthdaysHeaderLabel.textColor = colors.primaryText
+        self.birthdaysHeaderLabel.text = self.strings.birthdays
+        self.showAllBirthdaysButton.update(title: self.strings.showAll, color: colors.link)
+        self.updateBirthdays()
     }
 
     private func updateProfile() {
         let name = self.peer?.displayTitle(strings: self.presentationData.strings, displayOrder: self.presentationData.nameDisplayOrder) ?? ""
         self.profileRowView.update(context: self.context, theme: self.presentationData.theme, peer: self.peer, name: name, subtitle: self.strings.goToProfile, colors: self.colors)
+    }
+
+    /// The birthday rows for the first birthdays, "show all" while there are more; the block itself is laid out (or
+    /// hidden) by update(layout:).
+    private func updateBirthdays() {
+        for (index, rowView) in self.birthdayRowViews.enumerated() {
+            if index < self.birthdays.count {
+                let entry = self.birthdays[index]
+                let name = entry.peer.displayTitle(strings: self.presentationData.strings, displayOrder: self.presentationData.nameDisplayOrder)
+                let date = contactBirthday2k17DateText(entry, strings: self.strings, formatter: self.birthdayDateFormatter)
+                rowView.update(context: self.context, theme: self.presentationData.theme, peer: entry.peer, name: name, date: date, colors: self.colors)
+                rowView.isHidden = false
+            } else {
+                rowView.isHidden = true
+            }
+        }
+        self.showAllBirthdaysButton.isHidden = self.birthdays.count <= Tokens2k17.More.Birthdays.maxRows
     }
 
     func update(layout: ContainerViewLayout) {
@@ -405,15 +518,47 @@ private final class MoreScreen2k17ContentView: UIView {
         }
         contentHeight += rowHeight * CGFloat(self.sectionRowViews.count) + Tokens2k17.More.blockGap
 
-        let contentSize = CGSize(width: size.width, height: contentHeight)
-        if self.scrollView.contentSize != contentSize {
-            self.scrollView.contentSize = contentSize
+        // The contacts' nearest birthdays under the sections: the header with "show all" in its right end, then a row
+        // for each. The block is hidden while no birthday is known.
+        let birthdayRowCount = min(self.birthdays.count, Tokens2k17.More.Birthdays.maxRows)
+        if birthdayRowCount == 0 {
+            self.birthdaysBlockView.isHidden = true
+        } else {
+            self.birthdaysBlockView.isHidden = false
+            let headerHeight = Tokens2k17.More.Birthdays.headerHeight
+            let birthdayRowHeight = Tokens2k17.More.Birthdays.rowHeight
+            let blockHeight = headerHeight + birthdayRowHeight * CGFloat(birthdayRowCount)
+            self.birthdaysBlockView.frame = CGRect(x: 0.0, y: contentHeight, width: size.width, height: blockHeight)
+            self.birthdaysBlockView.updateLayout()
+
+            // "Show all" keeps its width; the header is cut short before it if they do not fit side by side.
+            var headerMaxX = size.width - rightInset - Tokens2k17.More.Birthdays.linkRightInset
+            if !self.showAllBirthdaysButton.isHidden {
+                let linkWidth = self.showAllBirthdaysButton.titleWidth()
+                let linkX = headerMaxX - linkWidth
+                let linkTapX = linkX - Tokens2k17.More.Birthdays.linkTapLeftOutset
+                self.showAllBirthdaysButton.frame = CGRect(x: linkTapX, y: 0.0, width: max(0.0, size.width - linkTapX), height: headerHeight)
+                self.showAllBirthdaysButton.updateLayout(titleX: linkX - linkTapX, titleWidth: linkWidth)
+                headerMaxX = linkX - Tokens2k17.More.Birthdays.headerTrailingSpacing
+            }
+            self.birthdaysHeaderLabel.frame = moreScreen2k17TextFrame(font: Tokens2k17.More.Birthdays.headerFont, x: leftInset + Tokens2k17.More.Birthdays.headerLeft, baseline: Tokens2k17.More.Birthdays.headerBaseline, maxX: headerMaxX)
+
+            for (index, rowView) in self.birthdayRowViews.enumerated() {
+                rowView.frame = CGRect(x: 0.0, y: headerHeight + birthdayRowHeight * CGFloat(index), width: size.width, height: birthdayRowHeight)
+                // No hairline between the header and the first row; the block's own bottom hairline is along the last
+                // row's bottom edge.
+                rowView.updateLayout(leftInset: leftInset, rightInset: rightInset, hasSeparator: index != birthdayRowCount - 1)
+            }
+            contentHeight += blockHeight + Tokens2k17.More.blockGap
         }
+
+        self.scrollView.updateContentSize(CGSize(width: size.width, height: contentHeight))
     }
 }
 
-/// The bar's gear: Telegram's settings. Dimmed while pressed, as the bar buttons of the time were.
-private final class MoreScreen2k17GearButton: UIControl {
+/// A button on the bar: the More tab's gear (Telegram's settings), the back chevron of the birthdays list
+/// (BirthdaysScreen2k17). Its glyph is centred in it, and dimmed while it is pressed, as the bar buttons of the time were.
+final class MoreScreen2k17BarButton: UIControl {
     private let iconView: UIImageView
 
     var pressed: (() -> Void)?
@@ -448,7 +593,7 @@ private final class MoreScreen2k17GearButton: UIControl {
             if self.isHighlighted == oldValue {
                 return
             }
-            // The gear dims at once and comes back when the finger lifts.
+            // The glyph dims at once and comes back when the finger lifts.
             if self.isHighlighted {
                 self.iconView.layer.removeAllAnimations()
                 self.iconView.alpha = Tokens2k17.More.highlightedAlpha
@@ -463,9 +608,9 @@ private final class MoreScreen2k17GearButton: UIControl {
     override func layoutSubviews() {
         super.layoutSubviews()
 
-        // The gear is centred in the tap target.
-        let gearSize = Tokens2k17.More.gearSize
-        self.iconView.frame = CGRect(x: floorToScreenPixels((self.bounds.width - gearSize) / 2.0), y: floorToScreenPixels((self.bounds.height - gearSize) / 2.0), width: gearSize, height: gearSize)
+        // The glyph is centred in the tap target, at its own size: the gear's 22 pt square, the back chevron's 14 x 22 pt.
+        let iconSize = self.iconView.image?.size ?? CGSize()
+        self.iconView.frame = CGRect(x: floorToScreenPixels((self.bounds.width - iconSize.width) / 2.0), y: floorToScreenPixels((self.bounds.height - iconSize.height) / 2.0), width: iconSize.width, height: iconSize.height)
     }
 
     @objc private func touchUpInside() {
@@ -475,6 +620,108 @@ private final class MoreScreen2k17GearButton: UIControl {
     func update(image: UIImage, accessibilityLabel: String) {
         self.iconView.image = image
         self.accessibilityLabel = accessibilityLabel
+        // The glyph's frame follows its size.
+        self.setNeedsLayout()
+    }
+}
+
+/// The list under the bar of the More tab and of the birthdays list (BirthdaysScreen2k17). A drag that starts on a row
+/// that can be tapped (a birthday row) scrolls the list too: the row's touch is cancelled, whereas a plain UIScrollView
+/// leaves controls their touches.
+final class MoreScreen2k17ScrollView: UIScrollView {
+    override func touchesShouldCancel(in view: UIView) -> Bool {
+        return true
+    }
+
+    /// Sets the content's size, its frame and insets being set already. A UIScrollView keeps its offset when its content
+    /// gets shorter: scrolled to the end, the list would stay past its new end, grey below the last block until touched
+    /// (a birthday less after a contact was deleted, or after midnight). It is put back at its end then, unless a finger
+    /// or a fling is moving it.
+    func updateContentSize(_ contentSize: CGSize) {
+        if self.contentSize == contentSize {
+            return
+        }
+        self.contentSize = contentSize
+        if self.isTracking || self.isDecelerating {
+            return
+        }
+        let maxOffsetY = max(-self.adjustedContentInset.top, contentSize.height + self.adjustedContentInset.bottom - self.bounds.height)
+        if self.contentOffset.y > maxOffsetY {
+            self.contentOffset = CGPoint(x: self.contentOffset.x, y: maxOffsetY)
+        }
+    }
+}
+
+/// A link in a block's header (the birthdays block's "show all"): the text, dimmed while pressed. Its tap target is
+/// wider than the text (the frame its owner gives it); the text is laid out by updateLayout(titleX:titleWidth:).
+private final class MoreScreen2k17LinkButton: UIControl {
+    private let titleLabel: UILabel
+
+    var pressed: (() -> Void)?
+
+    override init(frame: CGRect) {
+        self.titleLabel = UILabel()
+        self.titleLabel.font = Tokens2k17.More.Birthdays.linkFont
+        self.titleLabel.numberOfLines = 1
+        self.titleLabel.isUserInteractionEnabled = false
+
+        super.init(frame: frame)
+
+        // Transparent contents, so that all of the tap target gets touches and not only the text's pixels: a layer
+        // that renders nothing gets no real touches (root CLAUDE.md, "iOS 26/27 windows and touch delivery").
+        self.layer.contents = generateImage(CGSize(width: 1.0, height: 1.0), opaque: false, rotatedContext: { size, context in
+            context.clear(CGRect(origin: CGPoint(), size: size))
+        })?.cgImage
+
+        self.addSubview(self.titleLabel)
+
+        self.isAccessibilityElement = true
+        self.accessibilityTraits = .button
+        self.isExclusiveTouch = true
+
+        self.addTarget(self, action: #selector(self.touchUpInside), for: .touchUpInside)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override var isHighlighted: Bool {
+        didSet {
+            if self.isHighlighted == oldValue {
+                return
+            }
+            // The text dims at once and comes back when the finger lifts, as the gear does.
+            if self.isHighlighted {
+                self.titleLabel.layer.removeAllAnimations()
+                self.titleLabel.alpha = Tokens2k17.More.highlightedAlpha
+            } else {
+                UIView.animate(withDuration: 0.2, delay: 0.0, options: [.beginFromCurrentState, .allowUserInteraction], animations: {
+                    self.titleLabel.alpha = 1.0
+                })
+            }
+        }
+    }
+
+    @objc private func touchUpInside() {
+        self.pressed?()
+    }
+
+    func update(title: String, color: UIColor) {
+        self.titleLabel.text = title
+        self.titleLabel.textColor = color
+        self.accessibilityLabel = title
+    }
+
+    /// The text's width, rounded up.
+    func titleWidth() -> CGFloat {
+        return ceil(self.titleLabel.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)).width)
+    }
+
+    /// Lays the text out `titleX` from the button's left edge, `titleWidth` wide, on the header's baseline (the button
+    /// spans the header's height from its top).
+    func updateLayout(titleX: CGFloat, titleWidth: CGFloat) {
+        self.titleLabel.frame = moreScreen2k17TextFrame(font: Tokens2k17.More.Birthdays.linkFont, x: titleX, baseline: Tokens2k17.More.Birthdays.headerBaseline, maxX: titleX + titleWidth)
     }
 }
 
@@ -482,7 +729,7 @@ private final class MoreScreen2k17GearButton: UIControl {
 /// just inside them, as the screenshot has them: the grey gap between two blocks' hairlines is all of
 /// Tokens2k17.More.blockGap, and the first row's hairline is as far from the block's top hairline as the rows' are from
 /// each other.
-private final class MoreScreen2k17BlockView: UIView {
+final class MoreScreen2k17BlockView: UIView {
     private let topSeparatorView: UIView
     private let bottomSeparatorView: UIView
 
@@ -504,6 +751,11 @@ private final class MoreScreen2k17BlockView: UIView {
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    /// Adds a row after the others (the birthdays list's rows, which come and go), under the hairlines.
+    func addRowView(_ rowView: UIView) {
+        self.insertSubview(rowView, belowSubview: self.topSeparatorView)
     }
 
     func update(colors: Tokens2k17.More.Colors) {

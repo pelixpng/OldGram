@@ -3,9 +3,10 @@ import UIKit
 import Display
 
 // OldGram: the More tab's glyphs (MoreScreen2k17), drawn in code with CoreGraphics after the 2017 originals: the section
-// rows' glyphs in a Tokens2k17.More.iconSize square (30 pt), the rows' chevron and the bar's gear. Points, y going down.
-// The geometry was fitted to a screenshot of the 2017 screen (rendered with the screenshot's blur and compared pixel by
-// pixel) and checked against it in an HTML canvas copy of this code (same primitives, same numbers). The row glyphs sit
+// rows' glyphs in a Tokens2k17.More.iconSize square (30 pt), the rows' chevron, the bar's gear, the birthday rows' gift
+// and the back chevron of the screens pushed from the tab (BirthdaysScreen2k17). Points, y going down.
+// The geometry was fitted to screenshots of the 2017 screen (rendered with the screenshot's blur and compared pixel by
+// pixel) and checked against them in an HTML canvas copy of this code (same primitives, same numbers). The row glyphs sit
 // half a point right of the square's middle, where the screenshot has them; the square itself stays on whole points
 // so that its image is never resampled.
 public enum MoreIcon2k17: CaseIterable {
@@ -27,6 +28,10 @@ public enum MoreIcon2k17: CaseIterable {
     case chevron
     /// The bar's gear (Telegram's settings).
     case gear
+    /// A gift box with a bow (a birthday row), in a Tokens2k17.More.Birthdays.giftSize square.
+    case gift
+    /// The back chevron of a screen pushed from the tab.
+    case back
 
     /// The image's size in points.
     public var size: CGSize {
@@ -37,6 +42,10 @@ public enum MoreIcon2k17: CaseIterable {
             return Tokens2k17.More.chevronSize
         case .gear:
             return CGSize(width: Tokens2k17.More.gearSize, height: Tokens2k17.More.gearSize)
+        case .gift:
+            return CGSize(width: Tokens2k17.More.Birthdays.giftSize, height: Tokens2k17.More.Birthdays.giftSize)
+        case .back:
+            return Tokens2k17.More.backSize
         }
     }
 
@@ -82,6 +91,10 @@ public enum MoreIcon2k17: CaseIterable {
             MoreIcon2k17.drawChevron(in: context)
         case .gear:
             MoreIcon2k17.drawGear(in: context)
+        case .gift:
+            MoreIcon2k17.drawGift(in: context)
+        case .back:
+            MoreIcon2k17.drawBack(in: context)
         }
     }
 
@@ -327,6 +340,49 @@ public enum MoreIcon2k17: CaseIterable {
         MoreIcon2k17.addCircle(context, center: center, radius: holeRadius)
         context.fillPath(using: .evenOdd)
     }
+
+    private static func drawGift(in context: CGContext) {
+        // The box's axis, a quarter point right of the square's middle, where the screenshot has it.
+        let axis: CGFloat = 12.25
+        let lid = CGRect(x: axis - 8.75, y: 7.55, width: 17.5, height: 4.07)
+        // The body under the lid, narrower, with a gap between them. The screenshot cuts it off at the tab bar: its
+        // bottom is where it centres the glyph in the square.
+        let body = CGRect(x: axis - 6.8, y: 14.17, width: 13.6, height: 7.43)
+        // The ribbon: a clear band down the lid and the body.
+        let ribbonWidth: CGFloat = 2.3
+
+        context.addPath(CGPath(roundedRect: lid, cornerWidth: 0.5, cornerHeight: 0.5, transform: nil))
+        context.fillPath()
+        context.addPath(CGPath(roundedRect: body, cornerWidth: 1.0, cornerHeight: 1.0, transform: nil))
+        context.fillPath()
+        context.setBlendMode(.clear)
+        context.fill(CGRect(x: axis - ribbonWidth / 2.0, y: lid.minY, width: ribbonWidth, height: body.maxY - lid.minY))
+        context.setBlendMode(.normal)
+
+        // The bow: two loops, ellipses leaning out from the knot above the lid's middle.
+        let loopSides: [CGFloat] = [-1.0, 1.0]
+        for side in loopSides {
+            context.saveGState()
+            context.translateBy(x: axis + side * 3.4, y: 4.7)
+            context.rotate(by: side * 1.0)
+            context.addEllipse(in: CGRect(x: -2.0, y: -3.0, width: 4.0, height: 6.0))
+            context.fillPath()
+            context.restoreGState()
+        }
+    }
+
+    private static func drawBack(in context: CGContext) {
+        // Two arms at 45 degrees meeting at the apex on the left, with round ends.
+        let apex = Tokens2k17.More.backApex
+        let arm: CGFloat = 9.0
+        context.setLineWidth(2.6)
+        context.setLineCap(.round)
+        context.setLineJoin(.miter)
+        context.move(to: CGPoint(x: apex.x + arm, y: apex.y - arm))
+        context.addLine(to: apex)
+        context.addLine(to: CGPoint(x: apex.x + arm, y: apex.y + arm))
+        context.strokePath()
+    }
 }
 
 private struct MoreIcon2k17CacheKey: Hashable {
@@ -334,5 +390,5 @@ private struct MoreIcon2k17CacheKey: Hashable {
     let color: UInt32
 }
 
-/// Drawn glyphs, per glyph and colour (a few dozen at most: nine glyphs in a colour or two per theme). Main thread only.
+/// Drawn glyphs, per glyph and colour (a few dozen at most: eleven glyphs in a colour or two per theme). Main thread only.
 private var moreIcon2k17Cache: [MoreIcon2k17CacheKey: UIImage] = [:]
