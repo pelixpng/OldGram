@@ -1433,11 +1433,14 @@ public func channelPermissionsController(context: AccountContext, updatedPresent
     dismissToChatController = { [weak controller] in
         if let controller = controller, let navigationController = controller.navigationController as? NavigationController {
             var viewControllers = navigationController.viewControllers
+            // OldGram: the root's Settings stay when pushed on its stack (2к17's More pushes them), as a tab stays; as a
+            // tab (2к14, Telegram's tabs) they are never in the stack and the filter is as before.
+            let settingsController = (navigationController as? TelegramRootControllerInterface)?.getSettingsController()
             viewControllers = viewControllers.filter { controller in
                 if controller is ItemListController {
                     return false
                 }
-                if controller is PeerInfoScreen {
+                if controller is PeerInfoScreen && controller !== settingsController {
                     return false
                 }
                 return true

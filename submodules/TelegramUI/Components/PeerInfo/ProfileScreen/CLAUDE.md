@@ -81,6 +81,26 @@ list `docs/superpowers/reports/2026-11-10-profile-v2/Q-settings-inventory.md`.
   `fallbackNavigationController` (the root controller, `SettingsScreen.parentController`, as today's), and the photo
   viewer to the main window. Its status bar style also reaches the screen only through the tab bar controller, which
   copies it on a tab switch alone (`SettingsScreen.applyStatusBarStyle`).
+- **OldGram: Settings pushed rather than a tab** (2к17's More tab, `submodules/OldGram/README.md`). The same instance is
+  pushed on the root's stack again and again (`TelegramRootController.oldGramShowHostedSettings`, More's gear). Both
+  Settings do it alike: `SettingsScreen.oldGramIsPushed`, and today's `PeerInfoScreenImpl.oldGramIsPushedSettings`.
+  - **Decided by position**, never by a flag: not a tab bar's child, and in its navigation stack above the root. As a
+    tab (2к14, Telegram's tabs) none of the below runs.
+  - **The bar's back button takes the left:** QR moves to the right, before Search and Edit
+    (`SettingsBarKeys.update(isPushed:)`, `titleRoomInsets(isPushed:)` and a title row of three keys; today's
+    `updateNavigationButtonSets`). A push sets `previousItem`, which lays the page out again when the keys' side
+    changed. Edit mode's Cancel and Done stay.
+  - **QR's expansion is skipped:** it would lend the left capsule, now the back button's; the QR screen is pushed
+    plainly.
+  - **No swipe back while editing** (as today's Settings and profile v2): Cancel or Done leave edit mode.
+  - **A stack watcher** (`viewControllersSignal`, set in `viewWillAppear`) sees Settings leave the stack (back, a swipe,
+    a pop to the root, even while covered) and resets it, at once off the screen, else at `viewDidDisappear`: the
+    search closes, edit mode is cancelled (drafts dropped), the expanded photo collapses, a pending collapse is
+    dropped. It also clears the stale `navigationController`, which the runtime keeps returning after a pop
+    (`navigation_setNavigationController(nil)`): off its stack Settings pushes and presents as an off-screen tab does.
+  - **Code that rebuilds the root's stack keeps the root's Settings**
+    (`TelegramRootControllerInterface.getSettingsController()`) where it drops every `PeerInfoScreen`: a chat opened
+    with `keepStack: .default`, a gift sent, a group's permissions, a profile's shared-media chat.
 - **The docked title slides; it is never hidden** (the user, 2026-11-20): it stays centred while it fits the room between
   the bar's keys and otherwise slides into it (`ProfileCollapse.titleShift`); a status line wider than the whole room
   shrinks. Settings measures its keys (`SettingsBarKeys.titleRoomInsets`: the text Edit key, the Duo's side column and

@@ -296,6 +296,8 @@ final class SettingsScreenComponent: Component {
 
             var contentHeight = availableSize.height
             var hasHeaderColorLayout = false
+            // OldGram: Settings pushed (2к17's More pushes it): the bar's back button on the left, QR moved to the right.
+            let oldGramIsPushed = self.controller?.oldGramIsPushed ?? false
             if let snapshot = core.snapshot {
                 core.isOverPhoto = profilePhotoIsOver(expand: core.motion.value(.expand))
                 let hasPhoto = component.data?.peer?.smallProfileImage != nil
@@ -315,8 +317,9 @@ final class SettingsScreenComponent: Component {
                     theme: theme,
                     strings: environment.strings,
                     hasPhoto: hasPhoto,
-                    titleRowButtonCount: 2,
-                    titleRoomInsets: SettingsBarKeys.titleRoomInsets(strings: environment.strings, iconsInSideColumn: environment.sideColumnNavigationButtonFrame != nil, trailingInset: environment.navigationBarTrailingButtonsInset),
+                    // OldGram: pushed, QR is a third key on the right.
+                    titleRowButtonCount: oldGramIsPushed ? 3 : 2,
+                    titleRoomInsets: SettingsBarKeys.titleRoomInsets(strings: environment.strings, iconsInSideColumn: environment.sideColumnNavigationButtonFrame != nil, trailingInset: environment.navigationBarTrailingButtonsInset, isPushed: oldGramIsPushed),
                     deviceMetrics: environment.deviceMetrics,
                     statusBarHeight: environment.statusBarHeight,
                     reachesScreenTop: true,
@@ -416,7 +419,8 @@ final class SettingsScreenComponent: Component {
             if self.isEditing {
                 self.keepFocusedEditFieldVisible(force: false, navigationHeight: environment.navigationHeight, transition: transition)
             }
-            self.controller?.barKeys?.update(isEditing: self.isEditing, presentationData: component.presentationData, buttonColor: nil, animated: true)
+            // OldGram: and where Settings is (`oldGramIsPushed`).
+            self.controller?.barKeys?.update(isEditing: self.isEditing, isPushed: oldGramIsPushed, presentationData: component.presentationData, buttonColor: nil, animated: true)
             core.pageMotion.apply(afterLayout: true)
             if let search = self.controller?.search, let layout = self.controller?.currentlyAppliedLayout {
                 self.updateSearch(search: search, layout: layout, navigationHeight: environment.navigationHeight, presentationData: component.presentationData, transition: transition)

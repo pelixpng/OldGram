@@ -4862,7 +4862,9 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
             temporary = true
         }
         let qrController = self.context.sharedContext.makeChatQrCodeScreen(context: self.context, peer: peer, threadId: threadId, temporary: temporary)
-        if fromNavigationButton, self.isSettings, let qrController = qrController as? ChatQrCodeScreen {
+        // OldGram: pushed Settings (2к17's More) has QR on the right and the back button in the left capsule the
+        // expansion lends (`PeerInfoQrCodeExpansionSource`): there the QR screen is pushed as any other.
+        if fromNavigationButton, self.isSettings, !controller.oldGramIsPushedSettings, let qrController = qrController as? ChatQrCodeScreen {
             guard !self.isPreparingQrCode else {
                 return
             }
@@ -6235,7 +6237,13 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
             navigationFlags.canEditBotPreviews = true
         }
         navigationFlags.isOwnStories = self.data?.peer?.id == self.context.account.peerId
-        let navigationSets = peerInfoNavigationButtonSets(navigationFlags)
+        var navigationSets = peerInfoNavigationButtonSets(navigationFlags)
+        // OldGram: pushed Settings (2к17's More pushes it) has the bar's own back button on the left, which a left item
+        // would replace: QR moves to the right, before Search and Edit. Edit mode's Cancel and Done stay where they are.
+        if self.controller?.oldGramIsPushedSettings == true, let qrCodeIndex = navigationSets.normal.left.firstIndex(of: .qrCode) {
+            navigationSets.normal.left.remove(at: qrCodeIndex)
+            navigationSets.normal.right.insert(.qrCode, at: 0)
+        }
 
         // iPhone Duo: the bar's column takes the icons; the header's title clears what stays in the row.
         let iconsInSideColumn = !layout.presentedInFormSheet && sideColumnRegion(layout: layout, minY: (layout.navigationBarStatusBarHeight ?? 0.0) + 8.0, reservedBelow: (self.controller?.parent as? TabBarController)?.verticalTabBarFrame(for: layout)) != nil
@@ -6360,6 +6368,16 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
             }
             self.headerNode.ignoreCollapse = false
         }
+    }
+    
+    /// OldGram: pushed Settings (2к17's More pushes it) left its stack: the next push shows it as a fresh screen, without
+    /// the search, edit mode (its drafts dropped, as Cancel drops them) or expanded photo it was left with.
+    fileprivate func oldGramResetAfterLeavingStack() {
+        self.deactivateSearch()
+        if self.state.isEditing {
+            self.performNavigationButtonAction?(.cancel, nil, nil)
+        }
+        self.resetHeaderExpansion()
     }
     
     func scrollViewWillEndDragging(_ scrollView: UIScrollView, withVelocity velocity: CGPoint, targetContentOffset: UnsafeMutablePointer<CGPoint>) {
@@ -7131,6 +7149,8 @@ public final class PeerInfoScreenImpl: ViewController, PeerInfoScreen, KeyShortc
         self.presentationDataDisposable?.dispose()
         self.accountsAndPeersDisposable?.dispose()
         self.tabBarItemDisposable?.dispose()
+        // OldGram: the watch on pushed Settings' stack (`viewWillAppear`).
+        self.oldGramNavigationStackDisposable.dispose()
     }
     
     override public func loadDisplayNode() {
@@ -7220,9 +7240,76 @@ public final class PeerInfoScreenImpl: ViewController, PeerInfoScreen, KeyShortc
         
         if self.resetsHeaderExpansionOnDisappear {
             self.resetsHeaderExpansionOnDisappear = false
-            if self.parent == nil {
+            // OldGram: not while pushed Settings is only covered by a screen pushed over it (2к17's More pushes it): it
+            // is still in its stack, and leaving the stack resets it (`oldGramResetAfterLeavingStack`).
+            if self.parent == nil && !self.oldGramIsPushedSettings {
                 self.controllerNode.resetHeaderExpansion()
             }
+        }
+        // OldGram: pushed Settings that left its stack while on the screen (a pop) resets now that it is off it, unless
+        // it was pushed again meanwhile.
+        if self.oldGramResetsOnDisappear {
+            self.oldGramResetsOnDisappear = false
+            if !self.oldGramIsPushedSettings {
+                self.oldGramResetAfterLeavingStack()
+            }
+        }
+    }
+    
+    // OldGram: Settings pushed on a navigation stack (2к17's More pushes it, `TelegramRootController` too) rather than
+    // shown as a tab. The watch on its stack while it is pushed, and whether it left the stack while on the screen.
+    private let oldGramNavigationStackDisposable = MetaDisposable()
+    private var oldGramResetsOnDisappear = false
+    
+    /// OldGram: whether this is Settings pushed on a navigation stack (2к17's More pushes it), decided by where it is:
+    /// neither a tab nor its stack's root. It then has the bar's back button (QR moves to the right) and resets when it
+    /// leaves the stack. A tab (2к14, Telegram's own tabs) is never pushed.
+    var oldGramIsPushedSettings: Bool {
+        guard self.isSettings, !(self.parent is TabBarController), let navigationController = self.navigationController as? NavigationController, let index = navigationController.viewControllers.firstIndex(where: { $0 === self }) else {
+            return false
+        }
+        return index > 0
+    }
+    
+    override public func viewWillAppear(_ animated: Bool) {
+        super.viewWillAppear(animated)
+        
+        // OldGram: pushed Settings watches its stack. Whenever it leaves it (back, a swipe, a pop to the root, even while
+        // covered by a screen pushed over it), the next push shows it fresh (`oldGramDidLeaveNavigationStack`).
+        if self.oldGramIsPushedSettings, let navigationController = self.navigationController as? NavigationController {
+            self.oldGramNavigationStackDisposable.set((navigationController.viewControllersSignal
+            |> filter { [weak self] controllers -> Bool in
+                guard let self else {
+                    return false
+                }
+                return !controllers.contains(where: { $0 === self })
+            }
+            |> take(1)
+            |> deliverOnMainQueue).startStrict(next: { [weak self] _ in
+                self?.oldGramDidLeaveNavigationStack()
+            }))
+        }
+    }
+    
+    /// OldGram: pushed Settings left its stack: it resets at once if off the screen, else once off it (a pop's
+    /// transition still shows it).
+    private func oldGramDidLeaveNavigationStack() {
+        if self.isViewLoaded, self.view.window != nil {
+            self.oldGramResetsOnDisappear = true
+        } else {
+            self.oldGramResetAfterLeavingStack()
+        }
+    }
+    
+    /// OldGram: what pushed Settings was left with goes (`PeerInfoScreenNode.oldGramResetAfterLeavingStack`, and a
+    /// pending header reset), and so does the stack's navigation controller, which `navigationController` still returns
+    /// after a pop: off its stack Settings pushes and presents as an off-screen tab does (`parentController`, the main
+    /// window), not through a screen that is not in a window.
+    private func oldGramResetAfterLeavingStack() {
+        self.resetsHeaderExpansionOnDisappear = false
+        self.navigation_setNavigationController(nil)
+        if self.isNodeLoaded {
+            self.controllerNode.oldGramResetAfterLeavingStack()
         }
     }
     

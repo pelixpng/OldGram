@@ -357,9 +357,16 @@ public func navigateToChatControllerImpl(_ params: NavigateToChatControllerParam
                     })
                 }
             } else {
+                // OldGram: the root's Settings stay when pushed on its stack (2к17's More pushes them): the chat goes over
+                // them, and back from it returns to them, as to Telegram's settings tab. As a tab (2к14, Telegram's tabs)
+                // they are never in the stack and the filter is as before.
+                let settingsController = (params.navigationController as? TelegramRootControllerInterface)?.getSettingsController()
                 let viewControllers = params.navigationController.viewControllers.filter({ controller in
                     if controller is ForumCreateTopicScreen {
                         return false
+                    }
+                    if controller === settingsController {
+                        return true
                     }
                     if controller is ChatListController {
                         if let parentGroupId = params.parentGroupId {

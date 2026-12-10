@@ -330,9 +330,61 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         if let currentController = rootTabController.currentController, let index = tabs.controllers.firstIndex(where: { $0 === currentController }) {
             selectedIndex = index
         }
+        // OldGram: the settings on screen as Telegram's tab, which the system hosts rather than has as a tab (2к17's
+        // More pushes them, `OldGramRootTabs.settingsHostIndex`), stay on screen: the host tab selected, the settings
+        // pushed on it at once.
+        var showsHostedSettings = false
+        if let hostIndex = tabs.settingsHostIndex, rootTabController.currentController === accountSettingsController, !tabs.controllers.contains(where: { $0 === accountSettingsController }) {
+            selectedIndex = hostIndex
+            showsHostedSettings = true
+        }
+        // OldGram: ten taps on the settings' tab item open the debug settings (`addRootControllers`); with the settings
+        // hosted, ten taps on the host tab's item do, unless the system gave it a debug action of its own.
+        if let hostIndex = tabs.settingsHostIndex, hostIndex < tabs.controllers.count {
+            let hostController = tabs.controllers[hostIndex]
+            if hostController.tabBarItemDebugTapAction == nil {
+                hostController.tabBarItemDebugTapAction = accountSettingsController.tabBarItemDebugTapAction
+            }
+        }
         rootTabController.customBar = tabs.bar
+        // OldGram: settings on screen as Telegram's tab leave the tab bar at once, not in a tab switch's fade. With the
+        // tab bar on screen (the design system picker over it) a switch fades, and the fade's end takes the tab it left
+        // out of the tab bar's view (`TabBarControllerNode.setCurrentController`): by then the settings' view is on the
+        // root's stack, where they are pushed below, and would vanish from it. At the same index, the tab bar puts the
+        // tab that comes there in their place without a fade; the switch from it to the host tab, next, fades as before.
+        if showsHostedSettings {
+            rootTabController.setControllers(tabs.controllers, selectedIndex: rootTabController.selectedIndex)
+        }
         rootTabController.setControllers(tabs.controllers, selectedIndex: selectedIndex)
         self.oldGramRootTabs = tabs
+        if showsHostedSettings {
+            // OldGram: settings left in search or edit mode hid the bar through their tab bar (`parent`), which they no
+            // longer have once pushed, so ending either would not show it again: it comes back now, under them.
+            rootTabController.updateIsTabBarHidden(false, transition: .immediate)
+            let _ = self.oldGramShowHostedSettings(animated: false)
+        }
+    }
+    
+    /// OldGram: Telegram's settings where the design system's tabs host them rather than have them as a tab
+    /// (`OldGramRootTabs.settingsHostIndex`: 2к17's More pushes them): the host tab selected and the settings on top of
+    /// the root's stack. Already on the stack, the screens over them go (`animated`); else the stack goes back to the
+    /// root without animation and the settings are pushed on it (`animated`). Every entry point that shows the settings
+    /// goes through here. False, with nothing done, while the root has no such tabs (Telegram's own, 2к14): the caller
+    /// then runs Telegram's code as it is.
+    private func oldGramShowHostedSettings(animated: Bool) -> Bool {
+        guard let hostIndex = self.oldGramRootTabs?.settingsHostIndex, let rootTabController = self.rootTabController, let accountSettingsController = self.accountSettingsController else {
+            return false
+        }
+        rootTabController.selectedIndex = hostIndex
+        if self.viewControllers.contains(where: { $0 === accountSettingsController }) {
+            var controllers: [UIViewController] = Array(self.viewControllers.prefix(1))
+            controllers.append(accountSettingsController)
+            self.setViewControllers(controllers, animated: animated)
+        } else {
+            self.popToRoot(animated: false)
+            self.pushViewController(accountSettingsController, animated: animated)
+        }
+        return true
     }
     
     public func openChatsController(activateSearch: Bool, filter: ChatListSearchFilter = .chats, query: String? = nil) {
@@ -436,6 +488,13 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
     
     public func openAppIcon() {
         guard let rootTabController = self.rootTabController else {
+            return
+        }
+        
+        // OldGram: with the settings hosted (2к17's More pushes them), the host tab, the settings pushed on it and the
+        // icon screen over them, as Telegram shows its settings tab and the icon screen over it.
+        if self.oldGramShowHostedSettings(animated: false) {
+            self.pushViewController(themeSettingsController(context: self.context, focusOnItemTag: .icon), animated: true)
             return
         }
         
@@ -821,6 +880,11 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
                 var viewControllers = self.viewControllers
                 
                 let archiveController = context.sharedContext.makeChatListController(context: context, location: .chatList(groupId: .archive), controlsHistoryPreload: false, hideNetworkActivityStatus: false, previewing: false, enableDebugActions: false, isSideList: false)
+                // OldGram: the archive opened over the root chat list that hides channels (2к17's Messages tab) hides them
+                // too, as the chat list's own archive openings do.
+                if self.chatListController?.oldGramHidesChannels == true {
+                    archiveController.oldGramHidesChannels = true
+                }
                 if !externalState.isForcedTarget {
                     externalState.transitionOut = archiveController.storyCameraTransitionOut()
                 }
@@ -972,6 +1036,17 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
             return
         }
         
+        // OldGram: with the settings hosted (2к17's More pushes them) and no contacts tab, the contacts go over the
+        // settings pushed on the host tab, as over Telegram's settings tab. Before the pop to the root below: settings
+        // already pushed stay as they are (the helper drops only the screens over them), not popped and pushed again,
+        // which would reset their search and edit mode as leaving the stack does.
+        if !rootTabController.controllers.contains(where: { $0 is ContactsController }), self.oldGramShowHostedSettings(animated: false) {
+            let contactsController = ContactsController(context: self.context, mode: .navigation)
+            self.pushedContactsController = contactsController
+            self.pushViewController(contactsController)
+            return
+        }
+        
         self.popToRoot(animated: false)
     
         if let index = rootTabController.controllers.firstIndex(where: { $0 is ContactsController }) {
@@ -992,6 +1067,16 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
             return
         }
         
+        // OldGram: with the settings hosted (2к17's More pushes them), they are pushed on the host tab, then edit mode.
+        // At once, as Telegram switches to its settings tab: a caller's next step (the search, the status picker at the
+        // header) finds them in place.
+        if self.oldGramShowHostedSettings(animated: false) {
+            if edit {
+                self.accountSettingsController?.activateEdit()
+            }
+            return
+        }
+        
         self.popToRoot(animated: false)
     
         if let index = rootTabController.controllers.firstIndex(where: { $0 === self.accountSettingsController }) {
@@ -1004,6 +1089,10 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
     }
     
     public func openBirthdaySetup() {
+        // OldGram: with the settings hosted (2к17's More pushes them), they come on screen first, the screens over them
+        // going back as Telegram's caller goes back to its settings tab (`SelectivePrivacySettingsController`), then the
+        // birthday's edit mode opens on them.
+        let _ = self.oldGramShowHostedSettings(animated: true)
         self.accountSettingsController?.openBirthdaySetup()
     }
     
@@ -1013,7 +1102,11 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
     
     public func openAvatars() {
         if let accountSettingsController = self.accountSettingsController {
-            self.rootTabController?.updateControllerLayout(controller: accountSettingsController)
+            // OldGram: with the settings hosted (2к17's More pushes them), they come on screen first: the gallery opens
+            // from their header, which the tab bar lays out for a tab off the screen but not for settings never pushed.
+            if !self.oldGramShowHostedSettings(animated: false) {
+                self.rootTabController?.updateControllerLayout(controller: accountSettingsController)
+            }
             accountSettingsController.openAvatars()
         }
     }

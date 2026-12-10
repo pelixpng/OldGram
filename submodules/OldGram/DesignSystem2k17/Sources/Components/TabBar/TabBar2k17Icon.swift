@@ -14,7 +14,8 @@ public enum TabBar2k17Icon: Int, CaseIterable {
     case messages
     /// A bell.
     case notifications
-    /// Three lines (the settings tab).
+    // OldGram: the menu icon's tab is More (MoreScreen2k17) now, with Telegram's settings behind its gear.
+    /// Three lines (the More tab).
     case menu
 
     /// The icon filled with `color`, at the screen's scale. Images are cached per icon and colour; main thread only.
