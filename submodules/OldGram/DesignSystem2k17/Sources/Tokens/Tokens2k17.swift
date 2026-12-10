@@ -404,6 +404,11 @@ public enum Tokens2k17 {
             public let background: UIColor
             /// A row while it is pressed.
             public let itemHighlightedBackground: UIColor
+            // OldGram: VK's tint of new notifications.
+            /// A new reply's row (seen unread with the Comments segment on screen) while it is not pressed: VK's light
+            /// blue-grey tint of new notifications by day (not in the photo, whose rows were all read), a grey a little
+            /// lighter than the rows at night, both clear of the pressed colour.
+            public let newBackground: UIColor
             public let separator: UIColor
             /// The names, the replied-to comments, and the description of a reply's media.
             public let link: UIColor
@@ -431,6 +436,7 @@ public enum Tokens2k17 {
             segmentedSelectedTitle: More.day.barBackground,
             background: More.day.itemBackground,
             itemHighlightedBackground: More.day.itemHighlightedBackground,
+            newBackground: UIColor(rgb: 0xedf2f7),
             separator: More.day.separator,
             link: More.day.link,
             text: More.day.primaryText,
@@ -452,6 +458,7 @@ public enum Tokens2k17 {
             segmentedSelectedTitle: More.night.barBackground,
             background: More.night.itemBackground,
             itemHighlightedBackground: More.night.itemHighlightedBackground,
+            newBackground: UIColor(rgb: 0x262629),
             separator: More.night.separator,
             link: More.night.link,
             text: More.night.primaryText,

@@ -141,13 +141,15 @@ Code outside the screens reaches either one through `ChatListController` (Accoun
   the header's folds under the still finger. A drag that follows reports the end itself.
 - **`currentPageData` is a lookup**: `setSelectedFolder` makes a folder's page data (`pageData(for:)`, which starts its
   subscription and wires its host); reading the property never creates it.
-- **OldGram: hiding channels** (`oldGramHidesChannels`, `ChatListController`; the 2к17 Messages tab): the value is part
+- **OldGram: hiding channels and the Replies chat** (`oldGramHidesChannels`, `ChatListController`; the 2к17 Messages
+  tab, whose Notifications tab shows the Replies chat instead): the value is part
   of a page's window request (`ChatListV2PageData.Request.hidesChannels`, passed to `chatListViewForLocation`), so
   Postbox filters the rows and paging, holes and scroll to top work as usual; a change sends a new `.initial` request
   (read again from the top, as "Show Unread"), which the request tracker waits for like any other. It reaches every
   page's data that exists (`ChatListV2ScreenShared.setHidesChannels`), pages made later start with it, the inline
   forum never reads it, and the archive opened from the list (row tap, preview) inherits it. The tab badge leaves out
-  the `.channel` counter tag while it is on. Off, nothing differs from upstream.
+  the `.channel` counter tag and what the Replies chat adds to the total while it is on: ChatListUI's
+  `oldGramMessagesTabTotalUnreadCount`, which the old screen calls too. Off, nothing differs from upstream.
 
 ## Tests
 

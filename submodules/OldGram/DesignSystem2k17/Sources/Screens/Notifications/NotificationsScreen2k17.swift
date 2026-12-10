@@ -18,10 +18,18 @@ import TelegramPresentationData
 //   (RepliesFeed2k17): who replied, the comment they answered in quotation marks, their words (or what their media
 //   is), and a photo's or video's preview. A reply opens its comment thread at it, as the Replies chat does.
 // Each list keeps its own scroll position when the other segment is shown. The data are loaded again as the tab
-// appears and as the app comes back to the foreground with the tab on screen; nothing here marks anything read. A tap on
-// the selected tab's item (or on the status bar) scrolls the list shown to its top. Metrics and colours are in
-// Tokens2k17.Notifications, the badges and the control's pieces in NotificationsIcon2k17, the texts in
-// NotificationsScreen2k17Strings and NotificationsDateFormatter2k17.
+// appears and as the app comes back to the foreground with the tab on screen. A tap on the selected tab's item (or on
+// the status bar) scrolls the list shown to its top. Metrics and colours are in Tokens2k17.Notifications, the badges and
+// the control's pieces in NotificationsIcon2k17, the texts in NotificationsScreen2k17Strings and
+// NotificationsDateFormatter2k17.
+//
+// The Replies chat is the Comments segment's, which the Messages tab leaves out (ChatListController.oldGramHidesChannels):
+// - the bell's badge is its unread messages (1 for a chat only marked unread), muted or not, from launch on;
+// - it is read, as opening it reads it, while the Comments segment is really on screen (updateRepliesReading): the
+//   selected tab, nothing pushed over it or covering it, the segment selected and the app active; again as newer
+//   replies come while it stays so;
+// - the replies that were unread as the segment came on screen, and those that come while it stays on screen, are
+//   tinted, as VK tinted new notifications, until the tab or the segment is left.
 public final class NotificationsScreen2k17: ViewController {
     private let context: AccountContext
     private let events: NotificationsEvents2k17
@@ -31,7 +39,7 @@ public final class NotificationsScreen2k17: ViewController {
 
     private var presentationData: PresentationData
     private var eventsState = NotificationsEventsState2k17(events: [], isLoading: true)
-    private var repliesState = RepliesFeedState2k17(replies: [], isLoading: true, canLoadMore: false, isLoadingMore: false)
+    private var repliesState = RepliesFeedState2k17(replies: [], isLoading: true, canLoadMore: false, isLoadingMore: false, newestIndex: nil)
     private var pendingTarget: NotificationsTarget2k17?
     private var presentationDataDisposable: Disposable?
     private var eventsDisposable: Disposable?
@@ -41,6 +49,24 @@ public final class NotificationsScreen2k17: ViewController {
     private var significantTimeChangeObserver: NSObjectProtocol?
     /// Whether the tab is on screen (between its appearance and its disappearance).
     private var isOnScreen = false
+
+    /// The Replies chat's read state under each of the Replies user's ids (only the account's servers' one is ever
+    /// stored): the bell's badge, and which replies are new.
+    private var repliesReadCounters: [EnginePeer.Id: EnginePeerReadCounters] = [:]
+    private var repliesReadCountersDisposable: Disposable?
+    private var applicationActiveDisposable: Disposable?
+    /// The app is active and may read chats: not while it comes back to the foreground or opens a tapped notification
+    /// (TelegramApplicationBindings.chatReadsHeld), which may be for another chat.
+    private var isApplicationActive = false
+    /// Between viewDidAppear and viewWillDisappear: on screen, with no screen pushed over the tab.
+    private var isAppeared = false
+    /// The tab bar's focus (inFocusUpdated): false while a sheet or a screen covers the tab.
+    private var isTabInFocus = true
+    /// The newest message read while the Comments segment is on screen: it is read again only up to a newer one.
+    private var lastReadReplyIndex: EngineMessage.Index?
+    /// The replies whose rows are tinted new: those seen unread with the Comments segment on screen, since the tab or
+    /// the segment was last left.
+    private var newReplyIds = Set<EngineMessage.Id>()
 
     private var contentView: NotificationsScreen2k17ContentView?
 
@@ -93,6 +119,7 @@ public final class NotificationsScreen2k17: ViewController {
             }
             self.repliesState = state
             self.contentView?.update(repliesState: state)
+            self.updateRepliesReading()
         })
         self.pendingTargetDisposable = (self.opener.pendingTarget
         |> deliverOnMainQueue).start(next: { [weak self] target in
@@ -101,6 +128,35 @@ public final class NotificationsScreen2k17: ViewController {
             }
             self.pendingTarget = target
             self.contentView?.update(pendingTarget: target)
+        })
+
+        // The bell's badge and the new replies follow the Replies chat's read state from the start, before the tab is
+        // first shown (the feed finds the Replies user only then): under both ids, of which one is ever stored.
+        let repliesPeerIds = repliesFeed2k17PeerIds(testingEnvironment: context.account.testingEnvironment)
+        self.repliesReadCountersDisposable = (context.engine.data.subscribe(
+            EngineDataMap([repliesPeerIds.0, repliesPeerIds.1].map(TelegramEngine.EngineData.Item.Messages.PeerReadCounters.init(id:)))
+        )
+        |> deliverOnMainQueue).start(next: { [weak self] readCounters in
+            guard let self else {
+                return
+            }
+            self.repliesReadCounters = readCounters
+            self.updateBadge()
+            self.updateRepliesReading()
+        })
+        // Whether the app is active and may read chats.
+        let applicationBindings = context.sharedContext.applicationBindings
+        self.applicationActiveDisposable = (combineLatest(applicationBindings.applicationIsActive, applicationBindings.chatReadsHeld)
+        |> map { isActive, areChatReadsHeld -> Bool in
+            return isActive && !areChatReadsHeld
+        }
+        |> distinctUntilChanged
+        |> deliverOnMainQueue).start(next: { [weak self] isActive in
+            guard let self else {
+                return
+            }
+            self.isApplicationActive = isActive
+            self.updateRepliesReading()
         })
 
         // Back in the foreground with the tab on screen: the data are loaded again (the reactions at most every
@@ -126,6 +182,8 @@ public final class NotificationsScreen2k17: ViewController {
         self.eventsDisposable?.dispose()
         self.repliesDisposable?.dispose()
         self.pendingTargetDisposable?.dispose()
+        self.repliesReadCountersDisposable?.dispose()
+        self.applicationActiveDisposable?.dispose()
         if let foregroundObserver = self.foregroundObserver {
             NotificationCenter.default.removeObserver(foregroundObserver)
         }
@@ -142,6 +200,9 @@ public final class NotificationsScreen2k17: ViewController {
         }, repliesNearEnd: { [weak self] in
             self?.loadMoreReplies()
         })
+        contentView.segmentChanged = { [weak self] in
+            self?.updateRepliesReading()
+        }
         self.displayNode.view.addSubview(contentView)
         self.contentView = contentView
 
@@ -165,12 +226,44 @@ public final class NotificationsScreen2k17: ViewController {
         self.reload()
     }
 
+    override public func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+
+        self.isAppeared = true
+        self.updateRepliesReading()
+    }
+
+    override public func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+
+        // Another tab is selected, or a screen is pushed over this one.
+        self.isAppeared = false
+        self.updateRepliesReading()
+    }
+
     override public func viewDidDisappear(_ animated: Bool) {
         super.viewDidDisappear(animated)
 
         self.isOnScreen = false
+        self.isAppeared = false
+        self.updateRepliesReading()
         // An opening that still waits for the server is given up: its screen would come over another tab.
         self.opener.cancel()
+    }
+
+    /// Another tab is selected: the tab bar takes this one out at once, its view going only after a fade.
+    override public func didMove(toParent parent: UIViewController?) {
+        super.didMove(toParent: parent)
+
+        self.updateRepliesReading()
+    }
+
+    /// The tab bar's focus: a sheet or a screen over the tab takes it.
+    override public func inFocusUpdated(isInFocus: Bool) {
+        super.inFocusUpdated(isInFocus: isInFocus)
+
+        self.isTabInFocus = isInFocus
+        self.updateRepliesReading()
     }
 
     /// Loads the birthdays, the reactions and the replies again (each as often as it allows), and counts the dates
@@ -188,6 +281,7 @@ public final class NotificationsScreen2k17: ViewController {
         // this one, so it has run by now.
         self.setStatusBarStyle(.White, animated: false)
         self.updateTabBarItemTitle()
+        self.updateBadge()
         if self.isNodeLoaded {
             self.displayNode.backgroundColor = notificationsScreen2k17Colors(theme: self.presentationData.theme).background
         }
@@ -199,6 +293,86 @@ public final class NotificationsScreen2k17: ViewController {
         let title = TabBar2k17Strings(languageCode: self.presentationData.strings.baseLanguageCode).name(of: .notifications)
         if self.tabBarItem.title != title {
             self.tabBarItem.title = title
+        }
+    }
+
+    /// The bell's badge: the Replies chat's unread messages, 1 for a chat only marked unread and none for a read one,
+    /// whether it is muted or not; in the chat list's tab badge's form (ChatListControllerImpl), which TabBar2k17 draws.
+    private func updateBadge() {
+        var count = 0
+        for readCounters in self.repliesReadCounters.values {
+            if readCounters.count > 0 {
+                count += Int(readCounters.count)
+            } else if readCounters.markedUnread {
+                count += 1
+            }
+        }
+        let badgeValue: String
+        let accessibilityValue: String?
+        if count == 0 {
+            badgeValue = ""
+            accessibilityValue = nil
+        } else {
+            badgeValue = compactNumericCountString(count, decimalSeparator: self.presentationData.dateTimeFormat.decimalSeparator)
+            accessibilityValue = self.presentationData.strings.VoiceOver_Chat_UnreadMessages(Int32(clamping: count))
+        }
+        // TabBar2k17 lays its items out again at every badge set.
+        if self.tabBarItem.badgeValue != badgeValue {
+            self.tabBarItem.badgeValue = badgeValue
+        }
+        if self.tabBarItem.accessibilityValue != accessibilityValue {
+            self.tabBarItem.accessibilityValue = accessibilityValue
+        }
+    }
+
+    /// Reads the Replies chat while the Comments segment is really on screen: this is the selected tab, on screen with
+    /// nothing pushed over it or covering it, the segment is selected and the app active. As the segment comes on screen
+    /// it reads up to the chat's newest message, as opening the chat does (Telegram's chat history reads the newest
+    /// message on screen, and only ever further on); then again as newer messages come, or the chat is marked unread
+    /// again, while it stays on screen. The replies it finds unread meanwhile, those unread as the segment came on screen
+    /// and those that come while it stays, are new (newReplyIds) until the tab or the segment is left.
+    private func updateRepliesReading() {
+        let isSelectedTab = (self.parent as? TabBarController)?.currentController === self
+        guard isSelectedTab, self.contentView?.isCommentsShown == true else {
+            self.lastReadReplyIndex = nil
+            self.setNewReplyIds(Set())
+            return
+        }
+        guard self.isAppeared, self.isTabInFocus, self.isApplicationActive else {
+            // Covered, or the app is not active: nothing is read meanwhile, and what is new stays new. Back on screen,
+            // the chat is read again.
+            self.lastReadReplyIndex = nil
+            return
+        }
+        // Once the chat's history is known up to its newest message, and its read state.
+        guard let newestIndex = self.repliesState.newestIndex, let readCounters = self.repliesReadCounters[newestIndex.id.peerId] else {
+            return
+        }
+        // The replies unread now are new, noted before the read, which reaches the read state later. A read state that
+        // counts nothing and has never read anything (none stored yet) tells nothing.
+        if readCounters.isUnread || readCounters.hasEverRead {
+            var newReplyIds = self.newReplyIds
+            for reply in self.repliesState.replies {
+                if !readCounters.isIncomingMessageIndexRead(reply.index) {
+                    newReplyIds.insert(reply.id)
+                }
+            }
+            self.setNewReplyIds(newReplyIds)
+        }
+        // Again only up to a newer message (a read the server answers with "still unread" must not repeat), or once the
+        // chat is marked unread again (on another device): reading clears that mark.
+        if let lastReadReplyIndex = self.lastReadReplyIndex, newestIndex <= lastReadReplyIndex, !readCounters.markedUnread {
+            return
+        }
+        self.lastReadReplyIndex = newestIndex
+        let _ = self.context.engine.messages.applyMaxReadIndexInteractively(index: newestIndex).startStandalone()
+    }
+
+    /// The replies whose rows are tinted new.
+    private func setNewReplyIds(_ newReplyIds: Set<EngineMessage.Id>) {
+        if self.newReplyIds != newReplyIds {
+            self.newReplyIds = newReplyIds
+            self.contentView?.update(newReplyIds: newReplyIds)
         }
     }
 
@@ -238,6 +412,13 @@ private final class NotificationsScreen2k17ContentView: UIView {
     private var selectedSegment: NotificationsScreen2k17Segment = .notifications
     /// The last layout, laid out again when the titles change (the control's width follows them).
     private var currentLayout: ContainerViewLayout?
+
+    /// The segment shown changed.
+    var segmentChanged: (() -> Void)?
+    /// Whether the Comments segment is the one shown.
+    var isCommentsShown: Bool {
+        return self.selectedSegment == .comments
+    }
 
     private let barView: UIView
     private let barSeparatorView: UIView
@@ -315,6 +496,15 @@ private final class NotificationsScreen2k17ContentView: UIView {
         self.repliesListView.update(pendingTarget: pendingTarget)
     }
 
+    /// The replies whose rows are tinted new.
+    func update(newReplyIds: Set<EngineMessage.Id>) {
+        var rowIds = Set<NotificationsRow2k17.Id>()
+        for id in newReplyIds {
+            rowIds.insert(.reply(id))
+        }
+        self.repliesListView.update(newRowIds: rowIds)
+    }
+
     /// The date lines counted from now ("сегодня", "вчера" move on with the days).
     func updateDates() {
         self.updateEventRows()
@@ -353,6 +543,7 @@ private final class NotificationsScreen2k17ContentView: UIView {
         self.updateSegmentVisibility()
         // VoiceOver: the list under the bar is another one now.
         UIAccessibility.post(notification: .layoutChanged, argument: nil)
+        self.segmentChanged?()
     }
 
     /// Shows the selected segment's list; the other keeps its rows and its scroll position, hidden.

@@ -319,12 +319,13 @@ public final class ChatListV2Screen: ViewControllerComponentContainer, ChatListC
         |> take(1))
 
         // The Chats tab's badge: the total unread count (CLC:522-533).
-        // OldGram: while `oldGramHidesChannels` is on, the count leaves out the channels the list does not show
-        // (`chatListV2TotalUnreadCountWithoutChannels`); off, it is upstream's.
+        // OldGram: while `oldGramHidesChannels` is on, the count leaves out the channels and the Replies chat, which the
+        // list does not show (ChatListUI's `oldGramMessagesTabTotalUnreadCount`, the old screen's too); off, it is
+        // upstream's.
         let tabBadgeCount: Signal<(Int32, RenderedTotalUnreadCountType), NoError> = self.oldGramHidesChannelsValue.get()
         |> mapToSignal { hidesChannels -> Signal<(Int32, RenderedTotalUnreadCountType), NoError> in
             if hidesChannels {
-                return chatListV2TotalUnreadCountWithoutChannels(context: context)
+                return oldGramMessagesTabTotalUnreadCount(accountManager: context.sharedContext.accountManager, engine: context.engine)
             } else {
                 return renderedTotalUnreadCount(accountManager: context.sharedContext.accountManager, engine: context.engine)
             }
@@ -783,27 +784,6 @@ public final class ChatListV2Screen: ViewControllerComponentContainer, ChatListC
     public var listContentsReady: Signal<Bool, NoError> {
         return self.shared.listContentsReady.get()
     }
-}
-
-/// OldGram: the tab badge's count, `renderedTotalUnreadCount(accountManager:engine:)` without channels (the `.channel`
-/// counter tag: a `TelegramChannel` whose info is `.broadcast`), for a screen that hides them
-/// (`ChatListV2Screen.oldGramHidesChannels`). Only this count's copy of the user's settings leaves them out: the app icon
-/// badge and the Notifications settings keep them.
-private func chatListV2TotalUnreadCountWithoutChannels(context: AccountContext) -> Signal<(Int32, RenderedTotalUnreadCountType), NoError> {
-    return combineLatest(
-        context.sharedContext.accountManager.sharedData(keys: [ApplicationSpecificSharedDataKeys.inAppNotificationSettings]),
-        context.engine.data.subscribe(
-            TelegramEngine.EngineData.Item.Messages.TotalReadCounters()
-        )
-    )
-    |> map { sharedData, totalReadCounters -> (Int32, RenderedTotalUnreadCountType) in
-        var inAppSettings: InAppNotificationSettings = sharedData.entries[ApplicationSpecificSharedDataKeys.inAppNotificationSettings]?.get(InAppNotificationSettings.self) ?? .defaultSettings
-        inAppSettings.totalUnreadCountIncludeTags = inAppSettings.totalUnreadCountIncludeTags.subtracting(.channel)
-        return renderedTotalUnreadCount(inAppSettings: inAppSettings, totalUnreadState: totalReadCounters._asCounters())
-    }
-    |> distinctUntilChanged(isEqual: { lhs, rhs in
-        return lhs == rhs
-    })
 }
 
 /// A header button's menu anchor (CLC: `HeaderContextReferenceContentSource`).

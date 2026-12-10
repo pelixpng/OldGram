@@ -17,7 +17,8 @@ import AvatarNode
 // The text is laid out here with CoreText rather than by a label, because VK put every line, the date's too, 18 pt
 // below the one before, which no label does for 14 pt text: each line is drawn on its own baseline. A row's height
 // comes from its lines (Tokens2k17.Notifications.minRowHeight at least). The row is grey while pressed, as the table
-// cells of the time were; the hairline along its bottom edge is inset on both sides.
+// cells of the time were; the hairline along its bottom edge is inset on both sides. A new reply's row (one seen unread
+// with the Comments segment on screen) is tinted as VK tinted new notifications, under the pressed grey.
 
 /// A row of the Notifications tab's lists, with its texts ready to lay out.
 struct NotificationsRow2k17: Equatable {
@@ -298,6 +299,8 @@ final class NotificationsRow2k17Cell: UITableViewCell {
 
     private var colors: Tokens2k17.Notifications.Colors?
     private var rowLayout: NotificationsRowLayout2k17?
+    /// Whether the row is new (Tokens2k17.Notifications.Colors.newBackground while it is not pressed).
+    private var isNew = false
     /// What the preview shown (or being loaded) is of; nil for none.
     private var thumbnailId: NotificationsThumbnail2k17.Id?
 
@@ -370,12 +373,19 @@ final class NotificationsRow2k17Cell: UITableViewCell {
         self.updateBackground(animated: !highlighted)
     }
 
-    /// The row's colour, pressed or not, behind its content and in the badge's ring.
+    /// The row's colour, pressed, new or neither, behind its content and in the badge's ring.
     private func updateBackground(animated: Bool) {
         guard let colors = self.colors else {
             return
         }
-        let color = self.isHighlighted ? colors.itemHighlightedBackground : colors.background
+        let color: UIColor
+        if self.isHighlighted {
+            color = colors.itemHighlightedBackground
+        } else if self.isNew {
+            color = colors.newBackground
+        } else {
+            color = colors.background
+        }
         if animated {
             UIView.animate(withDuration: Tokens2k17.Notifications.highlightFadeDuration, delay: 0.0, options: [.beginFromCurrentState, .allowUserInteraction], animations: {
                 self.contentView.backgroundColor = color
@@ -390,10 +400,12 @@ final class NotificationsRow2k17Cell: UITableViewCell {
     }
 
     /// Shows `row` laid out as `layout` (for the cell's width). `hasSeparator` is false for the list's last row;
-    /// `isPending` while the row's opening waits for the server. The preview comes from `thumbnails`.
-    func update(context: AccountContext, theme: PresentationTheme, colors: Tokens2k17.Notifications.Colors, row: NotificationsRow2k17, layout: NotificationsRowLayout2k17, hasSeparator: Bool, isPending: Bool, thumbnails: NotificationsThumbnails2k17) {
+    /// `isPending` while the row's opening waits for the server; `isNew` for a new reply's row. The preview comes from
+    /// `thumbnails`.
+    func update(context: AccountContext, theme: PresentationTheme, colors: Tokens2k17.Notifications.Colors, row: NotificationsRow2k17, layout: NotificationsRowLayout2k17, hasSeparator: Bool, isPending: Bool, isNew: Bool, thumbnails: NotificationsThumbnails2k17) {
         self.colors = colors
         self.rowLayout = layout
+        self.isNew = isNew
 
         let avatarSize = Tokens2k17.Notifications.avatarSize
         self.avatarNode.setPeer(context: context, theme: theme, peer: row.peer, displayDimensions: CGSize(width: avatarSize, height: avatarSize))
@@ -449,6 +461,14 @@ final class NotificationsRow2k17Cell: UITableViewCell {
         self.accessibilityValue = row.date
 
         self.setNeedsLayout()
+    }
+
+    /// Tints the row as new or takes the tint away, the row staying as it is.
+    func update(isNew: Bool) {
+        if self.isNew != isNew {
+            self.isNew = isNew
+            self.updateBackground(animated: false)
+        }
     }
 
     /// Shows or hides the spinner over the avatar, the row staying as it is.

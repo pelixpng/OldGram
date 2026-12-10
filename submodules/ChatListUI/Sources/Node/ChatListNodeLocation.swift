@@ -187,7 +187,8 @@ public func chatListFilterPredicate(filter: ChatListFilterData, accountPeerId: E
             }
         }
         if !filter.categories.contains(.channels) {
-            // OldGram: the test is `chatListPeerIsChannel`, unchanged, which the 2к17 Messages tab's list shares.
+            // OldGram: the test is `chatListPeerIsChannel`, unchanged, a part of what the 2к17 Messages tab's list
+            // leaves out (`chatListPeerIsLeftOutOfMessagesTab`).
             if chatListPeerIsChannel(peer) {
                 return false
             }
@@ -197,7 +198,8 @@ public func chatListFilterPredicate(filter: ChatListFilterData, accountPeerId: E
 }
 
 /// OldGram: whether `peer` is a channel as a folder's "Channels" chat type means it: a broadcast channel (a supergroup,
-/// a forum, a monoforum or a community is not one). What the 2к17 Messages tab leaves out (`hidesChannels`).
+/// a forum, a monoforum or a community is not one). The 2к17 Messages tab leaves these out, with the Replies chat
+/// (`chatListPeerIsLeftOutOfMessagesTab`).
 func chatListPeerIsChannel(_ peer: Peer) -> Bool {
     if let channel = peer as? TelegramChannel, case .broadcast = channel.info {
         return true
@@ -205,22 +207,36 @@ func chatListPeerIsChannel(_ peer: Peer) -> Bool {
     return false
 }
 
-/// OldGram: `base` (every chat of the group when nil) without channels (`chatListPeerIsChannel`), for the 2к17 Messages
-/// tab. With no folder the predicate keeps the group's layout (`ChatListFilterPredicate.keepsGroupLayout`: pinned chats
-/// in their places, the archive row, the additional items) and only rejects channels. A folder's keeps the folder's
-/// layout, its `include` rejecting channels too; the chats the folder includes by id move into `include` (as in
-/// `chatListUnreadOnlyFilterPredicate`), as `includes` takes them before `include` otherwise. A channel among a folder's
-/// pinned chats stays: those are read without the predicate (`ChatListViewSpace.peers`).
+/// OldGram: whether the 2к17 Messages tab's list leaves `peer` out (`hidesChannels`): a channel (`chatListPeerIsChannel`)
+/// or the Replies chat (the service user @replies, `PeerId.isReplies`, either server's), which the tab bar's
+/// Notifications tab shows instead. A folder's "Channels" chat type is `chatListPeerIsChannel` alone.
+func chatListPeerIsLeftOutOfMessagesTab(_ peer: Peer) -> Bool {
+    return chatListPeerIsChannel(peer) || peer.id.isReplies
+}
+
+/// OldGram: `base` (every chat of the group when nil) without the chats the 2к17 Messages tab leaves out (channels and
+/// the Replies chat, `chatListPeerIsLeftOutOfMessagesTab`). With no folder the predicate keeps the group's layout
+/// (`ChatListFilterPredicate.keepsGroupLayout`: pinned chats in their places, the archive row, the additional items) and
+/// only rejects those chats, pinned ones too (the pinned chats are read with the predicate). A folder's keeps the
+/// folder's layout, its `include` rejecting them too; the chats the folder includes by id move into `include` (as in
+/// `chatListUnreadOnlyFilterPredicate`), as `includes` takes them before `include` otherwise. A folder's pinned chats are
+/// read without the predicate (`ChatListViewSpace.peers`, and the unread-only mode lets them through): the Replies chat,
+/// known by its id, leaves them, so that `include` rejects it, while a channel among them stays, as its id does not tell
+/// that it is a channel.
 func chatListFilterPredicateHidingChannels(base: ChatListFilterPredicate?) -> ChatListFilterPredicate {
     guard let base else {
         return ChatListFilterPredicate(includePeerIds: Set(), excludePeerIds: Set(), pinnedPeerIds: [], messageCounterKind: nil, includeAdditionalPeerGroupIds: [], keepsGroupLayout: true, include: { peer, _, _, _, _ in
-            return !chatListPeerIsChannel(peer)
+            return !chatListPeerIsLeftOutOfMessagesTab(peer)
         })
     }
     var predicate = base
     predicate.includePeerIds = Set()
+    // OldGram: a Replies chat pinned in the folder is no longer one of its pinned chats here (the folder still pins it).
+    predicate.pinnedPeerIds = base.pinnedPeerIds.filter { peerId in
+        return !peerId.isReplies
+    }
     predicate.include = { peer, isMuted, isUnread, isContact, messageTagSummaryResult in
-        if chatListPeerIsChannel(peer) {
+        if chatListPeerIsLeftOutOfMessagesTab(peer) {
             return false
         }
         let includePeerId: PeerId
@@ -262,8 +278,8 @@ func chatListUnreadOnlyFilterPredicate(base: ChatListFilterPredicate?) -> ChatLi
     })
 }
 
-/// OldGram: `hidesChannels` (the 2к17 Messages tab, `ChatListController.oldGramHidesChannels`) leaves channels out of a
-/// `.chatList` location's list in Postbox, so paging, holes and scrolling work as in any list
+/// OldGram: `hidesChannels` (the 2к17 Messages tab, `ChatListController.oldGramHidesChannels`) leaves channels and the
+/// Replies chat out of a `.chatList` location's list in Postbox, so paging, holes and scrolling work as in any list
 /// (`chatListFilterPredicateHidingChannels`); the unread-only mode wraps that predicate and keeps them out. Other
 /// locations ignore it; false is upstream's list, with no predicate added.
 public func chatListViewForLocation(chatListLocation: ChatListControllerLocation, location: ChatListNodeLocation, account: Account, shouldLoadCanMessagePeer: Bool, unreadOnly: Bool = false, navigationCount: Int = 80, hidesChannels: Bool = false) -> Signal<ChatListNodeViewUpdate, NoError> {
@@ -277,7 +293,7 @@ public func chatListViewForLocation(chatListLocation: ChatListControllerLocation
         } else {
             filterPredicate = nil
         }
-        // OldGram: without channels, before the unread-only mode, which wraps the result.
+        // OldGram: without channels and the Replies chat, before the unread-only mode, which wraps the result.
         if hidesChannels {
             filterPredicate = chatListFilterPredicateHidingChannels(base: filterPredicate)
         }

@@ -1548,7 +1548,7 @@ public final class ChatListNode: ListViewImpl {
     private let chatListLocation = ValuePromise<ChatListNodeLocationRequest>()
     /// The temporary "Show Unread" mode: only the chats of the current filter that have something unread.
     public private(set) var isUnreadOnly: Bool = false
-    /// OldGram: the list leaves out channels (`chatListViewForLocation(hidesChannels:)`), for
+    /// OldGram: the list leaves out channels and the Replies chat (`chatListViewForLocation(hidesChannels:)`), for
     /// `ChatListController.oldGramHidesChannels`. Every view request carries the value it was made with
     /// (`setChatListLocation`), so paging and scrolling read it as it is now.
     public private(set) var hidesChannels: Bool = false
