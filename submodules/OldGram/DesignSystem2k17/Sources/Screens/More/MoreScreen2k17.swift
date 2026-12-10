@@ -13,8 +13,9 @@ import UIKitRuntimeUtils
 // OldGram: the 2к17 More tab (Ещё), behind the bar's menu icon. It is the screen the 2017 app showed before its settings:
 // a blue bar with the title and a gear, the account's profile row, then the sections (Friends, Groups, Photos, Music,
 // Videos, Bookmarks, Documents; 2017's Games is left out) on a grouped background, and under them the contacts' nearest
-// birthdays (ContactBirthdays2k17), if any is known. The profile and section rows are only drawn: they do nothing. A
-// birthday row opens the chat with the contact, and "show all" the list of all the birthdays (BirthdaysScreen2k17). The
+// birthdays (ContactBirthdays2k17), if any is known. The Friends row opens the friends list (FriendsScreen2k17); the
+// profile and the other section rows are only drawn: they do nothing. A birthday row opens the chat with the contact,
+// and "show all" the list of all the birthdays (BirthdaysScreen2k17). The
 // gear opens Telegram's settings, pushed on the stack this tab is on, since 2к17 has them behind the gear rather than as
 // a tab (OldGramRootTabs.settingsHostIndex), and the tab shows the settings' badge. Metrics and colours are in
 // Tokens2k17.More, the glyphs in MoreIcon2k17.
@@ -137,6 +138,8 @@ public final class MoreScreen2k17: ViewController {
             self?.openChat(peer: peer)
         }, showAllBirthdaysPressed: { [weak self] in
             self?.openAllBirthdays()
+        }, friendsPressed: { [weak self] in
+            self?.openFriends()
         })
         self.displayNode.view.addSubview(contentView)
         self.contentView = contentView
@@ -204,6 +207,14 @@ public final class MoreScreen2k17: ViewController {
             return
         }
         navigationController.pushViewController(BirthdaysScreen2k17(context: self.context, birthdays: self.birthdays))
+    }
+
+    /// The Friends row: the list of the contacts (FriendsScreen2k17), pushed on the stack this tab is on.
+    private func openFriends() {
+        guard let navigationController = self.navigationController as? NavigationController else {
+            return
+        }
+        navigationController.pushViewController(FriendsScreen2k17(context: self.context))
     }
 }
 
@@ -312,7 +323,7 @@ private final class MoreScreen2k17ContentView: UIView {
     private let showAllBirthdaysButton: MoreScreen2k17LinkButton
     private let birthdayRowViews: [BirthdayRow2k17View]
 
-    init(context: AccountContext, presentationData: PresentationData, peer: EnginePeer?, birthdays: [ContactBirthday2k17], gearPressed: @escaping () -> Void, birthdayPressed: @escaping (EnginePeer) -> Void, showAllBirthdaysPressed: @escaping () -> Void) {
+    init(context: AccountContext, presentationData: PresentationData, peer: EnginePeer?, birthdays: [ContactBirthday2k17], gearPressed: @escaping () -> Void, birthdayPressed: @escaping (EnginePeer) -> Void, showAllBirthdaysPressed: @escaping () -> Void, friendsPressed: @escaping () -> Void) {
         self.context = context
         self.presentationData = presentationData
         self.strings = MoreScreen2k17Strings(languageCode: presentationData.strings.baseLanguageCode)
@@ -344,8 +355,14 @@ private final class MoreScreen2k17ContentView: UIView {
         self.profileRowView = profileRowView
         self.profileBlockView = MoreScreen2k17BlockView(rowViews: [profileRowView])
 
+        // Only the Friends row does something yet.
         let sectionRowViews = MoreScreen2k17Section.allCases.map { section -> MoreScreen2k17SectionRowView in
-            return MoreScreen2k17SectionRowView(section: section)
+            switch section {
+            case .friends:
+                return MoreScreen2k17SectionRowView(section: section, pressed: friendsPressed)
+            case .groups, .photos, .music, .videos, .bookmarks, .documents:
+                return MoreScreen2k17SectionRowView(section: section, pressed: nil)
+            }
         }
         self.sectionRowViews = sectionRowViews
         self.sectionsBlockView = MoreScreen2k17BlockView(rowViews: sectionRowViews)
@@ -563,7 +580,8 @@ private final class MoreScreen2k17ContentView: UIView {
 }
 
 /// A button on the bar: the More tab's gear (Telegram's settings), the back chevron of the birthdays list
-/// (BirthdaysScreen2k17). Its glyph is centred in it, and dimmed while it is pressed, as the bar buttons of the time were.
+/// (BirthdaysScreen2k17), the Friends screen's back chevron and "+" (FriendsScreen2k17). Its glyph is centred in it, and
+/// dimmed while it is pressed, as the bar buttons of the time were.
 final class MoreScreen2k17BarButton: UIControl {
     private let iconView: UIImageView
 
@@ -614,7 +632,8 @@ final class MoreScreen2k17BarButton: UIControl {
     override func layoutSubviews() {
         super.layoutSubviews()
 
-        // The glyph is centred in the tap target, at its own size: the gear's 22 pt square, the back chevron's 14 x 22 pt.
+        // The glyph is centred in the tap target, at its own size: the gear's 22 pt square, the back chevron's 14 x 22 pt,
+        // the "+"'s 19.5 pt square.
         let iconSize = self.iconView.image?.size ?? CGSize()
         self.iconView.frame = CGRect(x: floorToScreenPixels((self.bounds.width - iconSize.width) / 2.0), y: floorToScreenPixels((self.bounds.height - iconSize.height) / 2.0), width: iconSize.width, height: iconSize.height)
     }
@@ -848,9 +867,12 @@ private final class MoreScreen2k17ProfileRowView: UIView {
 }
 
 /// A section row: the glyph, the title, the count badge if it has one, and the chevron, with the hairline between it and
-/// the next row. It does nothing yet and is not highlighted when touched.
-private final class MoreScreen2k17SectionRowView: UIView {
+/// the next row. A row with an action (Friends) is grey while pressed, as the table cells of the time were; the others do
+/// nothing yet and are not highlighted when touched.
+private final class MoreScreen2k17SectionRowView: UIControl {
     let section: MoreScreen2k17Section
+    /// The row's action; nil for a row that does nothing.
+    private let pressed: (() -> Void)?
 
     private let iconView: UIImageView
     private let titleLabel: UILabel
@@ -860,9 +882,12 @@ private final class MoreScreen2k17SectionRowView: UIView {
 
     /// The count on the badge; no badge while it is nil or empty.
     private var badge: String?
+    /// The colours of the last update; nil before it.
+    private var colors: Tokens2k17.More.Colors?
 
-    init(section: MoreScreen2k17Section) {
+    init(section: MoreScreen2k17Section, pressed: (() -> Void)?) {
         self.section = section
+        self.pressed = pressed
 
         self.iconView = UIImageView()
 
@@ -888,15 +913,56 @@ private final class MoreScreen2k17SectionRowView: UIView {
         self.addSubview(self.separatorView)
 
         self.isAccessibilityElement = true
-        self.accessibilityTraits = [.button, .notEnabled]
+        if pressed != nil {
+            // It draws its own background (the block's colour), so that all of it gets touches: a layer that renders
+            // nothing gets no real touches (root CLAUDE.md, "iOS 26/27 windows and touch delivery").
+            self.accessibilityTraits = .button
+            self.isExclusiveTouch = true
+            self.addTarget(self, action: #selector(self.touchUpInside), for: .touchUpInside)
+        } else {
+            // It renders nothing and takes no touches: a touch on it is the block's, and scrolls the list.
+            self.isUserInteractionEnabled = false
+            self.accessibilityTraits = [.button, .notEnabled]
+        }
     }
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
+    override var isHighlighted: Bool {
+        didSet {
+            if self.isHighlighted == oldValue {
+                return
+            }
+            // Grey at once under the finger; the grey fades when it lifts.
+            self.updateBackground(animated: !self.isHighlighted)
+        }
+    }
+
+    /// A row with an action: the block's colour, grey while pressed. A row without one stays clear.
+    private func updateBackground(animated: Bool) {
+        guard self.pressed != nil, let colors = self.colors else {
+            return
+        }
+        let color = self.isHighlighted ? colors.itemHighlightedBackground : colors.itemBackground
+        if animated {
+            UIView.animate(withDuration: Tokens2k17.More.Birthdays.highlightFadeDuration, delay: 0.0, options: [.beginFromCurrentState, .allowUserInteraction], animations: {
+                self.backgroundColor = color
+            })
+        } else {
+            self.layer.removeAllAnimations()
+            self.backgroundColor = color
+        }
+    }
+
+    @objc private func touchUpInside() {
+        self.pressed?()
+    }
+
     func update(title: String, badge: String?, colors: Tokens2k17.More.Colors) {
         self.badge = badge
+        self.colors = colors
 
         self.iconView.image = self.section.icon.image(color: colors.icon)
         self.titleLabel.text = title
@@ -904,6 +970,7 @@ private final class MoreScreen2k17SectionRowView: UIView {
         self.badgeView.update(colors: colors)
         self.chevronView.image = MoreIcon2k17.chevron.image(color: colors.chevron)
         self.separatorView.backgroundColor = colors.separator
+        self.updateBackground(animated: false)
 
         self.accessibilityLabel = title
         self.accessibilityValue = badge
