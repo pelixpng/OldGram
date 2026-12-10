@@ -40,12 +40,18 @@ public final class MoreScreen2k17: ViewController {
     private var contentView: MoreScreen2k17ContentView?
 
     /// `settingsController` is Telegram's settings screen, which the gear pushes; this tab shows its tab bar item's badge.
-    public init(context: AccountContext, settingsController: ViewController) {
+    public convenience init(context: AccountContext, settingsController: ViewController) {
+        self.init(context: context, settingsController: settingsController, birthdays: ContactBirthdays2k17(context: context))
+    }
+
+    /// The same, with the contacts' birthdays given: one that another tab shares (the Notifications tab's), so that a
+    /// read made as either tab appears serves both.
+    init(context: AccountContext, settingsController: ViewController, birthdays: ContactBirthdays2k17) {
         self.context = context
         self.settingsController = settingsController
         self.settingsTabBarItem = settingsController.tabBarItem
         self.presentationData = context.sharedContext.currentPresentationData.with { $0 }
-        self.birthdays = ContactBirthdays2k17(context: context)
+        self.birthdays = birthdays
 
         super.init(navigationBarPresentationData: nil)
 
