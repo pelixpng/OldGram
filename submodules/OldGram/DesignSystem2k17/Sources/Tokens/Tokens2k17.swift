@@ -380,6 +380,19 @@ public enum Tokens2k17 {
         public static let thumbnailCornerRadius: CGFloat = 2.0
         public static let thumbnailRightInset: CGFloat = 12.0
         public static let thumbnailSpacing: CGFloat = 12.0
+        /// A birthday row's "Отправить подарок" button under its text, as the reference drew it (measured on a crop of its 2017
+        /// birthday notification, 1206 px wide, whose 48 pt avatar is 150 px across: 3.125 px a point). Its top is
+        /// buttonTopFromBaseline below the text's last baseline (34 px), its left edge the text's, its height 93 px, its
+        /// corners rounded over about 38 px of each side; the title, in capitals 31 px tall, keeps 45 and 52 px from its
+        /// ends; the row ends buttonBottom under it (the avatar's top margin: the crop cuts the row off there).
+        public static let buttonTopFromBaseline: CGFloat = 11.0
+        public static let buttonHeight: CGFloat = 30.0
+        public static let buttonCornerRadius: CGFloat = 12.0
+        public static let buttonHorizontalPadding: CGFloat = 15.0
+        public static let buttonFont: UIFont = UIFont.systemFont(ofSize: 13.0, weight: .semibold)
+        public static let buttonBottom: CGFloat = 12.0
+        /// The button while it is pressed: dimmed, as the bar buttons are.
+        public static let buttonHighlightedAlpha: CGFloat = 0.5
         /// The hairline along a row's bottom edge, this far in from both sides (inside the safe insets). The photo shows
         /// its left end at 4.65; the scroll indicator hides its right end.
         public static let separatorInset: CGFloat = 4.5
@@ -422,8 +435,11 @@ public enum Tokens2k17 {
             public let date: UIColor
             /// A like's badge: the tab bar's badge red.
             public let likeBadge: UIColor
-            /// A birthday's badge: the More tab's birthday gift blue.
+            /// A birthday's badge: red, as the reference's birthday notification has it (the like badge's red).
             public let birthdayBadge: UIColor
+            /// A birthday row's "Отправить подарок" button and its title.
+            public let buttonBackground: UIColor
+            public let buttonTitle: UIColor
             /// The heart and the gift on the badges.
             public let badgeGlyph: UIColor
             /// Behind a preview that is not loaded yet.
@@ -432,7 +448,9 @@ public enum Tokens2k17 {
 
         /// The Classic (day) theme. The photo's names and links read as More's link blue and its hairlines as More's (both
         /// measured the same way, from the ink against the white rows); its date grey is lighter than More's, #8e8e93
-        /// (luma 141 to 144 from the ink); its like badge is the tab bar's badge red. The birthday badge is More's gift.
+        /// (luma 141 to 144 from the ink); its like badge is the tab bar's badge red, and so is the birthday badge (the reference's
+        /// birthday notification). The gift button's grey and title from that notification's crop (#e8eaef, the title's
+        /// darkest ink #565d67).
         public static let day = Colors(
             barBackground: More.day.barBackground,
             barSeparator: nil,
@@ -446,7 +464,9 @@ public enum Tokens2k17 {
             text: More.day.primaryText,
             date: UIColor(rgb: 0x8e8e93),
             likeBadge: TabBar.day.badge,
-            birthdayBadge: More.day.gift,
+            birthdayBadge: TabBar.day.badge,
+            buttonBackground: UIColor(rgb: 0xe8eaef),
+            buttonTitle: UIColor(rgb: 0x58606a),
             badgeGlyph: UIColor(rgb: 0xffffff),
             thumbnailPlaceholder: More.day.background
         )
@@ -468,7 +488,9 @@ public enum Tokens2k17 {
             text: More.night.primaryText,
             date: More.night.secondaryText,
             likeBadge: TabBar.night.badge,
-            birthdayBadge: More.night.gift,
+            birthdayBadge: TabBar.night.badge,
+            buttonBackground: UIColor(rgb: 0x2c2d30),
+            buttonTitle: UIColor(rgb: 0xaeb3ba),
             badgeGlyph: UIColor(rgb: 0xffffff),
             thumbnailPlaceholder: More.night.itemHighlightedBackground
         )

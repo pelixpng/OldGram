@@ -23,8 +23,8 @@ func notifications2k17TextPresentationData(context: AccountContext) -> Signal<Pr
 struct NotificationsEvent2k17: Equatable {
     /// What happened.
     enum Kind: Equatable {
-        /// The contact's birthday is today (`daysUntil` 0) or tomorrow (1). The date line is
-        /// NotificationsDateFormatter2k17.birthdayString(daysUntil:); the badge is the birthday's.
+        /// The contact's birthday is today (`daysUntil` 0) or tomorrow (1). Its row says which day in its text and has no
+        /// date line, but the "Отправить подарок" button (NotificationsScreen2k17); the badge is the birthday's.
         case birthday(daysUntil: Int)
         /// The person reacted to the account's story `storyId`; `timestamp` (seconds since 1970) is when they viewed it,
         /// for the date line (NotificationsDateFormatter2k17.string(timestamp:now:)). The badge is the like's.

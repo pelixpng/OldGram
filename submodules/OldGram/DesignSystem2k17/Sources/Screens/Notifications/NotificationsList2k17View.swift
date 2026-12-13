@@ -53,6 +53,8 @@ final class NotificationsList2k17View: UIView, UITableViewDataSource, UITableVie
 
     /// A tap on a row.
     var rowSelected: ((NotificationsRow2k17) -> Void)?
+    /// A tap on a row's button (a birthday's "Отправить подарок").
+    var buttonPressed: ((NotificationsRow2k17) -> Void)?
     /// The list was scrolled (or filled) to within a screen of its end.
     var nearEnd: (() -> Void)?
 
@@ -328,6 +330,10 @@ final class NotificationsList2k17View: UIView, UITableViewDataSource, UITableVie
         let cell = tableView.dequeueReusableCell(withIdentifier: NotificationsRow2k17Cell.reuseIdentifier, for: indexPath)
         if let cell = cell as? NotificationsRow2k17Cell, indexPath.row < self.items.count {
             let item = self.items[indexPath.row]
+            let row = item.row
+            cell.buttonPressed = { [weak self] in
+                self?.buttonPressed?(row)
+            }
             // The last row has no hairline under it.
             cell.update(context: self.context, theme: self.theme, colors: self.colors, row: item.row, layout: item.layout, hasSeparator: indexPath.row != self.items.count - 1, isPending: self.isPending(item.row), isNew: self.newRowIds.contains(item.row.id), thumbnails: self.thumbnails)
         }

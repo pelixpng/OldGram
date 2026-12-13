@@ -19,6 +19,9 @@ import AvatarNode
 // comes from its lines (Tokens2k17.Notifications.minRowHeight at least). The row is grey while pressed, as the table
 // cells of the time were; the hairline along its bottom edge is inset on both sides. A new reply's row (one seen unread
 // with the Comments segment on screen) is tinted as the reference tinted new notifications, under the pressed grey.
+//
+// A birthday's row is the reference's birthday notification: "Сегодня день рождения" and the name in link blue after it, no date
+// line, and a grey "ОТПРАВИТЬ ПОДАРОК" button under the text, which has its own action (Telegram's gift screen).
 
 /// A row of the Notifications tab's lists, with its texts ready to lay out.
 struct NotificationsRow2k17: Equatable {
@@ -36,13 +39,18 @@ struct NotificationsRow2k17: Equatable {
     /// The name, in bold link blue; then what happened.
     let name: String
     let action: String
+    /// The name after what happened, in the text's weight (a birthday: "Сегодня день рождения отмечает <name>"), rather
+    /// than before it in bold.
+    let nameAfterAction: Bool
+    /// The title of the button under the text (a birthday's "Отправить подарок", shown in capitals); nil for none.
+    let button: String?
     /// The replied-to comment, in link blue in its quotation marks after what happened; the layout cuts it short.
     let quote: NotificationsQuote2k17?
     /// A reply's words, or the description of its media (`textIsMediaDescription`, then in link blue), on the lines
     /// under the name.
     let text: String?
     let textIsMediaDescription: Bool
-    /// The grey line under the text.
+    /// The grey line under the text; empty for none (a birthday).
     let date: String
     /// The preview on the right.
     let thumbnail: NotificationsThumbnail2k17?
@@ -51,7 +59,14 @@ struct NotificationsRow2k17: Equatable {
 
     /// What VoiceOver reads for the row: its text; the date is its value.
     var accessibilityLabel: String {
-        var result = self.name.isEmpty ? self.action : "\(self.name) \(self.action)"
+        var result: String
+        if self.name.isEmpty {
+            result = self.action
+        } else if self.nameAfterAction {
+            result = "\(self.action) \(self.name)"
+        } else {
+            result = "\(self.name) \(self.action)"
+        }
         if let quote = self.quote {
             result += " " + quote.string(length: Tokens2k17.Notifications.quoteMaxLength)
         }
@@ -79,6 +94,8 @@ struct NotificationsRowLayout2k17 {
     let textWidth: CGFloat
     /// The text's lines, then the date's.
     let lines: [Line]
+    /// The button under the text, in the row's coordinates; nil for none.
+    let buttonFrame: CGRect?
     let height: CGFloat
 }
 
@@ -134,6 +151,7 @@ func notificationsRow2k17Layout(row: NotificationsRow2k17, width: CGFloat, leftI
     }
 
     let date = NSAttributedString(string: row.date, attributes: [.font: Tokens2k17.Notifications.dateFont, .foregroundColor: colors.date])
+    // An empty date has no line (notificationsText2k17Lines gives none for an empty string).
     let dateLines = notificationsText2k17Lines(date, width: textWidth, maxLines: 1)
 
     // Every line lineHeight below the one before, the date's too.
@@ -142,13 +160,28 @@ func notificationsRow2k17Layout(row: NotificationsRow2k17, width: CGFloat, leftI
         lines.append(NotificationsRowLayout2k17.Line(line: line, baseline: Tokens2k17.Notifications.firstBaseline + Tokens2k17.Notifications.lineHeight * CGFloat(index)))
     }
     let textLineCount = max(1, headerLines.count + bodyLines.count)
-    let dateBaseline = Tokens2k17.Notifications.firstBaseline + Tokens2k17.Notifications.lineHeight * CGFloat(textLineCount)
-    for line in dateLines {
-        lines.append(NotificationsRowLayout2k17.Line(line: line, baseline: dateBaseline))
+    // The last baseline: the date's, or without a date the text's last line's.
+    var lastBaseline = Tokens2k17.Notifications.firstBaseline + Tokens2k17.Notifications.lineHeight * CGFloat(textLineCount - 1)
+    if !dateLines.isEmpty {
+        lastBaseline += Tokens2k17.Notifications.lineHeight
+        for line in dateLines {
+            lines.append(NotificationsRowLayout2k17.Line(line: line, baseline: lastBaseline))
+        }
     }
-    let height = max(Tokens2k17.Notifications.minRowHeight, moreScreen2k17Round(dateBaseline + Tokens2k17.Notifications.dateBaselineToBottom))
+    var bottom = lastBaseline + Tokens2k17.Notifications.dateBaselineToBottom
 
-    return NotificationsRowLayout2k17(width: width, leftInset: leftInset, rightInset: rightInset, textX: textX, textWidth: textWidth, lines: lines, height: height)
+    // The button under it all, from the text's left edge, as wide as its title and padding (the text's width at most).
+    var buttonFrame: CGRect?
+    if let button = row.button {
+        let title = NSAttributedString(string: button.uppercased(), attributes: [.font: Tokens2k17.Notifications.buttonFont])
+        let buttonWidth = min(textWidth, ceil(title.size().width) + Tokens2k17.Notifications.buttonHorizontalPadding * 2.0)
+        let buttonTop = moreScreen2k17Round(lastBaseline + Tokens2k17.Notifications.buttonTopFromBaseline)
+        buttonFrame = CGRect(x: textX, y: buttonTop, width: buttonWidth, height: Tokens2k17.Notifications.buttonHeight)
+        bottom = buttonTop + Tokens2k17.Notifications.buttonHeight + Tokens2k17.Notifications.buttonBottom
+    }
+    let height = max(Tokens2k17.Notifications.minRowHeight, moreScreen2k17Round(bottom))
+
+    return NotificationsRowLayout2k17(width: width, leftInset: leftInset, rightInset: rightInset, textX: textX, textWidth: textWidth, lines: lines, buttonFrame: buttonFrame, height: height)
 }
 
 /// The replied-to comment of a row and the quotation marks around it, which stay when the comment is cut short.
@@ -171,10 +204,19 @@ struct NotificationsQuote2k17: Equatable {
 }
 
 /// A row's first lines as one string: the name in bold link blue, what happened, and the replied-to comment cut to
-/// `quoteLength` characters, in link blue.
+/// `quoteLength` characters, in link blue; or, for a row with its name after what happened, what happened and the name
+/// in link blue in the text's weight.
 private func notificationsRow2k17Header(row: NotificationsRow2k17, quoteLength: Int, colors: Tokens2k17.Notifications.Colors) -> NSAttributedString {
     let textAttributes: [NSAttributedString.Key: Any] = [.font: Tokens2k17.Notifications.textFont, .foregroundColor: colors.text]
     let header = NSMutableAttributedString()
+    if row.nameAfterAction {
+        header.append(NSAttributedString(string: row.action, attributes: textAttributes))
+        if !row.name.isEmpty {
+            header.append(NSAttributedString(string: " ", attributes: textAttributes))
+            header.append(NSAttributedString(string: row.name, attributes: [.font: Tokens2k17.Notifications.textFont, .foregroundColor: colors.link]))
+        }
+        return header
+    }
     if !row.name.isEmpty {
         header.append(NSAttributedString(string: row.name, attributes: [.font: Tokens2k17.Notifications.nameFont, .foregroundColor: colors.link]))
         header.append(NSAttributedString(string: " ", attributes: textAttributes))
@@ -294,8 +336,13 @@ final class NotificationsRow2k17Cell: UITableViewCell {
     private let textView: NotificationsText2k17View
     /// The preview: its image is the layer's contents, aspect-filled.
     private let thumbnailView: UIView
+    /// The button under the text (a birthday's "Отправить подарок"); hidden for a row without one.
+    private let button: NotificationsRowButton2k17
     private let separatorView: UIView
     private let thumbnailDisposable = MetaDisposable()
+
+    /// A tap on the row's button; the list sets it with each row it shows.
+    var buttonPressed: (() -> Void)?
 
     private var colors: Tokens2k17.Notifications.Colors?
     private var rowLayout: NotificationsRowLayout2k17?
@@ -337,10 +384,15 @@ final class NotificationsRow2k17Cell: UITableViewCell {
         self.thumbnailView.layer.masksToBounds = true
         self.thumbnailView.layer.cornerRadius = Tokens2k17.Notifications.thumbnailCornerRadius
 
+        self.button = NotificationsRowButton2k17(frame: CGRect())
+        self.button.isHidden = true
+
         self.separatorView = UIView()
         self.separatorView.isUserInteractionEnabled = false
 
         super.init(style: style, reuseIdentifier: reuseIdentifier)
+
+        self.button.addTarget(self, action: #selector(self.buttonTouchUpInside), for: .touchUpInside)
 
         // The row draws its own pressed grey (setHighlighted), and is never left selected.
         self.selectionStyle = .none
@@ -352,6 +404,7 @@ final class NotificationsRow2k17Cell: UITableViewCell {
         self.contentView.addSubview(self.badgeView)
         self.contentView.addSubview(self.textView)
         self.contentView.addSubview(self.thumbnailView)
+        self.contentView.addSubview(self.button)
         self.contentView.addSubview(self.separatorView)
 
         self.isAccessibilityElement = true
@@ -364,6 +417,10 @@ final class NotificationsRow2k17Cell: UITableViewCell {
 
     deinit {
         self.thumbnailDisposable.dispose()
+    }
+
+    @objc private func buttonTouchUpInside() {
+        self.buttonPressed?()
     }
 
     override func setHighlighted(_ highlighted: Bool, animated: Bool) {
@@ -449,6 +506,19 @@ final class NotificationsRow2k17Cell: UITableViewCell {
             }
         }
 
+        // The button, and for VoiceOver (which reads the row as one element) the same as the row's custom action.
+        if let buttonTitle = row.button {
+            self.button.update(title: buttonTitle.uppercased(), colors: colors)
+            self.button.isHidden = false
+            self.accessibilityCustomActions = [UIAccessibilityCustomAction(name: buttonTitle, actionHandler: { [weak self] _ in
+                self?.buttonPressed?()
+                return true
+            })]
+        } else {
+            self.button.isHidden = true
+            self.accessibilityCustomActions = nil
+        }
+
         self.separatorView.backgroundColor = colors.separator
         self.separatorView.isHidden = !hasSeparator
 
@@ -458,7 +528,7 @@ final class NotificationsRow2k17Cell: UITableViewCell {
         self.updateBackground(animated: false)
 
         self.accessibilityLabel = row.accessibilityLabel
-        self.accessibilityValue = row.date
+        self.accessibilityValue = row.date.isEmpty ? nil : row.date
 
         self.setNeedsLayout()
     }
@@ -508,8 +578,59 @@ final class NotificationsRow2k17Cell: UITableViewCell {
         let thumbnailSize = Tokens2k17.Notifications.thumbnailSize
         self.thumbnailView.frame = CGRect(x: size.width - layout.rightInset - Tokens2k17.Notifications.thumbnailRightInset - thumbnailSize, y: Tokens2k17.Notifications.avatarTop, width: thumbnailSize, height: thumbnailSize)
 
+        if let buttonFrame = layout.buttonFrame {
+            self.button.frame = buttonFrame
+        }
+
         let separatorInset = Tokens2k17.Notifications.separatorInset
         let separatorX = layout.leftInset + separatorInset
         self.separatorView.frame = CGRect(x: separatorX, y: size.height - UIScreenPixel, width: max(0.0, size.width - layout.rightInset - separatorInset - separatorX), height: UIScreenPixel)
+    }
+}
+
+/// A row's button (a birthday's "Отправить подарок"), as the reference drew it: the title in capitals on a rounded grey, dimmed while
+/// pressed. It draws its background, so all of it gets touches (root CLAUDE.md, "iOS 26/27 windows and touch delivery").
+/// VoiceOver does not see it: the row is one element, with the button as its custom action.
+final class NotificationsRowButton2k17: UIControl {
+    private let titleLabel: UILabel
+
+    override init(frame: CGRect) {
+        self.titleLabel = UILabel()
+        self.titleLabel.font = Tokens2k17.Notifications.buttonFont
+        self.titleLabel.textAlignment = .center
+        self.titleLabel.lineBreakMode = .byTruncatingTail
+        self.titleLabel.isUserInteractionEnabled = false
+
+        super.init(frame: frame)
+
+        self.layer.cornerRadius = Tokens2k17.Notifications.buttonCornerRadius
+        self.isExclusiveTouch = true
+        self.isAccessibilityElement = false
+        self.addSubview(self.titleLabel)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override var isHighlighted: Bool {
+        didSet {
+            if self.isHighlighted != oldValue {
+                self.alpha = self.isHighlighted ? Tokens2k17.Notifications.buttonHighlightedAlpha : 1.0
+            }
+        }
+    }
+
+    func update(title: String, colors: Tokens2k17.Notifications.Colors) {
+        self.titleLabel.text = title
+        self.titleLabel.textColor = colors.buttonTitle
+        self.backgroundColor = colors.buttonBackground
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+
+        let padding = Tokens2k17.Notifications.buttonHorizontalPadding
+        self.titleLabel.frame = CGRect(x: padding, y: 0.0, width: max(0.0, self.bounds.width - padding * 2.0), height: self.bounds.height)
     }
 }

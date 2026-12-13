@@ -197,6 +197,8 @@ public final class NotificationsScreen2k17: ViewController {
 
         let contentView = NotificationsScreen2k17ContentView(context: self.context, presentationData: self.presentationData, thumbnails: self.thumbnails, eventsState: self.eventsState, repliesState: self.repliesState, pendingTarget: self.pendingTarget, rowSelected: { [weak self] row in
             self?.open(row: row)
+        }, buttonPressed: { [weak self] row in
+            self?.openGift(peerId: row.peer.id)
         }, repliesNearEnd: { [weak self] in
             self?.loadMoreReplies()
         })
@@ -382,6 +384,17 @@ public final class NotificationsScreen2k17: ViewController {
         self.opener.open(row.target, from: self)
     }
 
+    /// A birthday row's "Отправить подарок": Telegram's gift screen for the contact, as Telegram's own birthday
+    /// suggestion in the chat list opens it.
+    private func openGift(peerId: EnginePeer.Id) {
+        guard let navigationController = self.navigationController as? NavigationController else {
+            return
+        }
+        let controller = self.context.sharedContext.makeGiftOptionsController(context: self.context, peerId: peerId, premiumOptions: [], hasBirthday: true, completion: nil)
+        controller.navigationPresentation = .modal
+        navigationController.pushViewController(controller)
+    }
+
     /// The replies' list nears its end: older replies, if there are any.
     private func loadMoreReplies() {
         if self.repliesState.canLoadMore {
@@ -426,7 +439,7 @@ private final class NotificationsScreen2k17ContentView: UIView {
     private let eventsListView: NotificationsList2k17View
     private let repliesListView: NotificationsList2k17View
 
-    init(context: AccountContext, presentationData: PresentationData, thumbnails: NotificationsThumbnails2k17, eventsState: NotificationsEventsState2k17, repliesState: RepliesFeedState2k17, pendingTarget: NotificationsTarget2k17?, rowSelected: @escaping (NotificationsRow2k17) -> Void, repliesNearEnd: @escaping () -> Void) {
+    init(context: AccountContext, presentationData: PresentationData, thumbnails: NotificationsThumbnails2k17, eventsState: NotificationsEventsState2k17, repliesState: RepliesFeedState2k17, pendingTarget: NotificationsTarget2k17?, rowSelected: @escaping (NotificationsRow2k17) -> Void, buttonPressed: @escaping (NotificationsRow2k17) -> Void, repliesNearEnd: @escaping () -> Void) {
         self.strings = NotificationsScreen2k17Strings(languageCode: presentationData.strings.baseLanguageCode)
         self.dateFormatter = NotificationsDateFormatter2k17(languageCode: presentationData.strings.baseLanguageCode, timeFormat: presentationData.dateTimeFormat.timeFormat)
         self.colors = notificationsScreen2k17Colors(theme: presentationData.theme)
@@ -441,6 +454,7 @@ private final class NotificationsScreen2k17ContentView: UIView {
 
         self.eventsListView = NotificationsList2k17View(context: context, thumbnails: thumbnails, theme: presentationData.theme, colors: self.colors)
         self.eventsListView.rowSelected = rowSelected
+        self.eventsListView.buttonPressed = buttonPressed
         self.repliesListView = NotificationsList2k17View(context: context, thumbnails: thumbnails, theme: presentationData.theme, colors: self.colors)
         self.repliesListView.rowSelected = rowSelected
         self.repliesListView.nearEnd = repliesNearEnd
@@ -552,24 +566,31 @@ private final class NotificationsScreen2k17ContentView: UIView {
         self.repliesListView.isHidden = self.selectedSegment != .comments
     }
 
-    /// The Notifications segment's rows: a birthday's text and date are its day's, a reaction's date its view's.
+    /// The Notifications segment's rows: a birthday as the reference's ("Сегодня день рождения отмечает <name>", no date line, the
+    /// "Отправить подарок" button), a reaction with its view's date.
     private func updateEventRows() {
         let now = Date()
         let rows = self.eventsState.events.map { event -> NotificationsRow2k17 in
             let badge: NotificationsBadge2k17
             let action: String
+            let nameAfterAction: Bool
+            let button: String?
             let date: String
             switch event.kind {
             case let .birthday(daysUntil):
                 badge = .birthday
                 action = daysUntil <= 0 ? self.strings.birthdayToday : self.strings.birthdayTomorrow
-                date = self.dateFormatter.birthdayString(daysUntil: daysUntil)
+                nameAfterAction = true
+                button = self.strings.sendGift
+                date = ""
             case let .storyReaction(_, timestamp):
                 badge = .like
                 action = self.strings.likedStory
+                nameAfterAction = false
+                button = nil
                 date = self.dateFormatter.string(timestamp: timestamp, now: now)
             }
-            return NotificationsRow2k17(id: .event(event.id), peer: event.peer, badge: badge, name: event.name, action: action, quote: nil, text: nil, textIsMediaDescription: false, date: date, thumbnail: event.thumbnail, target: event.target)
+            return NotificationsRow2k17(id: .event(event.id), peer: event.peer, badge: badge, name: event.name, action: action, nameAfterAction: nameAfterAction, button: button, quote: nil, text: nil, textIsMediaDescription: false, date: date, thumbnail: event.thumbnail, target: event.target)
         }
         self.eventsListView.update(rows: rows, isLoading: self.eventsState.isLoading, isLoadingMore: false, emptyText: self.strings.noNotifications)
     }
@@ -584,6 +605,8 @@ private final class NotificationsScreen2k17ContentView: UIView {
                 badge: nil,
                 name: reply.authorName,
                 action: self.strings.repliedToComment,
+                nameAfterAction: false,
+                button: nil,
                 quote: reply.commentText.map { NotificationsQuote2k17(text: $0, opening: self.strings.quoteOpening, closing: self.strings.quoteClosing) },
                 text: notificationsScreen2k17ReplyText(reply.text),
                 textIsMediaDescription: reply.isMediaDescription,

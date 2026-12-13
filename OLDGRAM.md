@@ -333,6 +333,10 @@ GPL требует отмечать изменённые файлы. Каждо�
     `NotificationsRow2k17`, `RepliesFeed2k17`; `Tokens2k17.swift`, `DesignSystem2k17Entry.swift`, `README.md`):
     на колокольчике число непрочитанных ответов; когда «Комментарии» на экране (вкладка выбрана, поверх ничего нет,
     приложение активно), чат «Replies» помечается прочитанным; новые ответы подсвечены до ухода с вкладки.
+- Уведомление о дне рождения 2к17 как у эталона: «Сегодня день рождения отмечает Имя», красный значок с подарком и кнопка
+  «ОТПРАВИТЬ ПОДАРОК», которая открывает экран подарков Telegram (`submodules/OldGram`: `Screens/Notifications` —
+  `NotificationsRow2k17`, `NotificationsList2k17View`, `NotificationsScreen2k17`, `NotificationsScreen2k17Strings`,
+  `NotificationsIcon2k17`, `NotificationsEvents2k17`; `Tokens2k17.swift`, `README.md`).
 - Экран «Друзья» 2к17:
   - `submodules/OldGram` (`DesignSystem2k17`: `Screens/Friends` — новые `FriendsScreen2k17`, `FriendsContacts2k17`,
     `FriendsList2k17View`, `FriendsRow2k17Cell`, `FriendsSearchBand2k17View`, `FriendsSegmentedControl2k17`,

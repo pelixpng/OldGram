@@ -12,10 +12,13 @@ struct NotificationsScreen2k17Strings {
     /// The text of an empty segment.
     let noNotifications: String
     let noReplies: String
-    /// What follows the name in bold: a birthday today, a birthday tomorrow (the date line under it says "завтра", so
-    /// the text does not repeat it), a reaction to a story, a reply.
+    /// What comes before the name of a birthday's contact (as the reference's "Сегодня день рождения Олега Илларионова", in words
+    /// that keep the name as it is, since Telegram knows no name's cases), today and tomorrow.
     let birthdayToday: String
     let birthdayTomorrow: String
+    /// The button under a birthday's text (Telegram's gift screen), shown in capitals.
+    let sendGift: String
+    /// What follows the name in bold: a reaction to a story, a reply.
     let likedStory: String
     let repliedToComment: String
     /// The marks around the replied-to comment, which follows `repliedToComment`.
@@ -29,8 +32,9 @@ struct NotificationsScreen2k17Strings {
             self.comments = "Комментарии"
             self.noNotifications = "Уведомлений пока нет"
             self.noReplies = "Ответов пока нет"
-            self.birthdayToday = "празднует день рождения"
-            self.birthdayTomorrow = "празднует день рождения"
+            self.birthdayToday = "Сегодня день рождения отмечает"
+            self.birthdayTomorrow = "Завтра день рождения отмечает"
+            self.sendGift = "Отправить подарок"
             self.likedStory = "оценил(а) Вашу историю"
             self.repliedToComment = "ответил(а) на Ваш комментарий"
             self.quoteOpening = "«"
@@ -40,8 +44,9 @@ struct NotificationsScreen2k17Strings {
             self.comments = "Comments"
             self.noNotifications = "No notifications yet"
             self.noReplies = "No replies yet"
-            self.birthdayToday = "is celebrating a birthday"
-            self.birthdayTomorrow = "has a birthday"
+            self.birthdayToday = "Today is the birthday of"
+            self.birthdayTomorrow = "Tomorrow is the birthday of"
+            self.sendGift = "Send a Gift"
             self.likedStory = "liked your story"
             self.repliedToComment = "replied to your comment"
             self.quoteOpening = "“"
