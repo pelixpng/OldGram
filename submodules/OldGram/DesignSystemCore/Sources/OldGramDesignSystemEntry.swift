@@ -16,8 +16,9 @@ public protocol OldGramDesignSystemEntry: AnyObject {
     /// before returning a controller, or they will not be seen.
     func makeRootController(context: AccountContext) -> ContainableController?
 
-    // OldGram: the last paragraph is new: the settings need not be a tab (2к17 pushes them from its More tab).
-    /// The system's own root tabs, around Telegram's chat list and settings tab controllers, or nil for Telegram's tabs.
+    // OldGram: the last two paragraphs are new: the settings need not be a tab (2к17 pushes them from its More tab),
+    // nor the chat list (2к17's Messages stands in for it).
+    /// The system's own root tabs, around Telegram's chat list and settings controllers, or nil for Telegram's tabs.
     ///
     /// The tabs go into Telegram's root (TelegramRootController), so everything presented through it keeps working.
     /// They are asked for again for every account and every time the system is applied: return new controllers
@@ -25,5 +26,10 @@ public protocol OldGramDesignSystemEntry: AnyObject {
     ///
     /// The settings controller is either one of the tabs or behind the tab at `OldGramRootTabs.settingsHostIndex`,
     /// which pushes it on its stack (the root's).
+    ///
+    /// The chat list is either one of the tabs or kept off screen behind the tab at
+    /// `OldGramRootTabs.chatListHostIndex`, which then shows the chats itself and the list's tab bar badge: what would
+    /// show the list (the chats, compose, search) selects that tab instead, and the search is asked of it
+    /// (`OldGramChatsSearchHost`).
     func makeRootTabs(context: AccountContext, chatListController: ViewController, settingsController: ViewController) -> OldGramRootTabs?
 }

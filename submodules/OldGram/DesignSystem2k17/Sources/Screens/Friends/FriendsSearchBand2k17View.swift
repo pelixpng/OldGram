@@ -24,6 +24,10 @@ final class FriendsSearchBand2k17View: UIView, UITextFieldDelegate {
     /// The safe insets the band's content keeps from its sides.
     private var leftInset: CGFloat = 0.0
     private var rightInset: CGFloat = 0.0
+    // OldGram: the Messages tab (MessagesScreen2k17) has the same band, its resting field reaching further right, the reference's
+    // dialogs having no section index beside the list.
+    /// The resting field's distance from the band's right safe edge.
+    private var fieldRightInset: CGFloat = Tokens2k17.Friends.searchFieldRightInset
 
     /// The text typed changed.
     var queryChanged: ((String) -> Void)?
@@ -103,10 +107,13 @@ final class FriendsSearchBand2k17View: UIView, UITextFieldDelegate {
         self.layoutContent(animated: false)
     }
 
-    /// Lays the band out in its current bounds, its content keeping `leftInset` and `rightInset` from its sides.
-    func updateLayout(leftInset: CGFloat, rightInset: CGFloat) {
+    // OldGram: `fieldRightInset`, for the Messages tab's longer field.
+    /// Lays the band out in its current bounds, its content keeping `leftInset` and `rightInset` from its sides; the
+    /// resting field ends `fieldRightInset` before the right one (Friends' leaves room for its section index).
+    func updateLayout(leftInset: CGFloat, rightInset: CGFloat, fieldRightInset: CGFloat = Tokens2k17.Friends.searchFieldRightInset) {
         self.leftInset = leftInset
         self.rightInset = rightInset
+        self.fieldRightInset = fieldRightInset
         self.separatorView.frame = CGRect(x: 0.0, y: 0.0, width: self.bounds.width, height: UIScreenPixel)
         self.layoutContent(animated: false)
     }
@@ -118,9 +125,28 @@ final class FriendsSearchBand2k17View: UIView, UITextFieldDelegate {
         }
     }
 
+    // OldGram: no longer private: the Messages tab ends an active search when its tab is tapped again.
     /// Whether the field is being edited or holds text: Cancel is shown and the field's content is at its left.
-    private var isActive: Bool {
+    var isActive: Bool {
         return self.isEditingField || !self.query.isEmpty
+    }
+
+    // OldGram: the Messages tab's search, from code. A tap on the selected tab (or on the status bar) ends it as Cancel
+    // would, and the root's search (the "Search" quick action, a link) starts it as a tap and typing would.
+    /// Cancel, from code: the text cleared, the editing ended, `queryChanged("")` if it held text.
+    func cancelSearch() {
+        self.cancel()
+    }
+
+    /// The field edited with `query` in it and the keyboard up, as a tap and typing would; `queryChanged` fires if the
+    /// text changed. The band must be in a window for the keyboard to come up.
+    func beginSearch(query: String) {
+        self.field.text = query
+        self.setQuery(query)
+        if !self.field.isFirstResponder {
+            self.field.becomeFirstResponder()
+        }
+        self.layoutContent(animated: true)
     }
 
     /// Cancel: the text cleared, the editing ended.
@@ -163,7 +189,8 @@ final class FriendsSearchBand2k17View: UIView, UITextFieldDelegate {
         if isActive {
             fieldMaxX = cancelTitleX - Tokens2k17.Friends.cancelSpacing
         } else {
-            fieldMaxX = size.width - self.rightInset - Tokens2k17.Friends.searchFieldRightInset
+            // OldGram: the resting field's end is the owner's (`updateLayout`), Friends' by default.
+            fieldMaxX = size.width - self.rightInset - self.fieldRightInset
         }
         let fieldHeight = Tokens2k17.Friends.searchFieldHeight
         let fieldFrame = CGRect(x: fieldX, y: floorToScreenPixels((size.height - fieldHeight) / 2.0), width: max(0.0, fieldMaxX - fieldX), height: fieldHeight)

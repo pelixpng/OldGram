@@ -121,6 +121,8 @@ final class AuthorizedApplicationContext {
     private let watchNavigateToMessageDisposable = MetaDisposable()
     private let permissionsDisposable = MetaDisposable()
     private let appUpdateInfoDisposable = MetaDisposable()
+    // OldGram: a story notification's open while the chat list is off screen (`openChatWithPeerId`).
+    private let oldGramStoryOpenDisposable = MetaDisposable()
     
     private var inAppNotificationSettings: InAppNotificationSettings?
     
@@ -875,6 +877,8 @@ final class AuthorizedApplicationContext {
         self.watchNavigateToMessageDisposable.dispose()
         self.permissionsDisposable.dispose()
         self.scheduledCallPeerDisposable.dispose()
+        // OldGram: see `oldGramStoryOpenDisposable`.
+        self.oldGramStoryOpenDisposable.dispose()
     }
     
     func openNotificationSettings() {
@@ -912,7 +916,31 @@ final class AuthorizedApplicationContext {
             }
             self.rootController.setViewControllers(controllers, animated: false)
             
-            if let chatListController = self.rootController.chatListController {
+            // OldGram: with the chat list off screen (`TelegramRootController.oldGramChatListIsHosted`, 2к17's
+            // Messages), it cannot push the stories. They open from the tab bar controller, which is on the root's
+            // stack, once they are loaded (at most 5 s), as `ChatListControllerImpl.openStoriesFromNotification` does,
+            // without its loading overlay. `openPeerStoriesCustom` hands back the signal that loads the first story and
+            // pushes the screen (`setProgress`), which only runs once started, so it takes the disposable's place.
+            if self.rootController.oldGramChatListIsHosted, let rootTabController = self.rootController.rootTabController {
+                let parentController: ViewController = rootTabController
+                self.oldGramStoryOpenDisposable.set((self.context.engine.messages.peerStoriesAreReady(id: storyId.peerId, minId: storyId.id)
+                |> filter { $0 }
+                |> take(1)
+                |> timeout(5.0, queue: Queue.mainQueue(), alternate: .single(false))
+                |> deliverOnMainQueue).start(completed: { [weak self, weak parentController] in
+                    guard let self, let parentController else {
+                        return
+                    }
+                    StoryContainerScreen.openPeerStoriesCustom(context: self.context, peerId: storyId.peerId, focusOnId: storyId.id, isHidden: false, singlePeer: true, parentController: parentController, transitionIn: {
+                        return nil
+                    }, transitionOut: { _ in
+                        return nil
+                    }, setFocusedItem: { _ in
+                    }, setProgress: { [weak self] signal in
+                        self?.oldGramStoryOpenDisposable.set(signal.start())
+                    })
+                }))
+            } else if let chatListController = self.rootController.chatListController {
                 chatListController.openStoriesFromNotification(peerId: storyId.peerId, storyId: storyId.id)
             } else {
                 completion(nil)

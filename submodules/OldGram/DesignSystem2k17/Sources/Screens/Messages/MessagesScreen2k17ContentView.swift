@@ -1,0 +1,239 @@
+import Foundation
+import UIKit
+import Display
+import AccountContext
+import TelegramPresentationData
+
+// OldGram: the content of the 2к17 Messages tab (MessagesScreen2k17), laid out across the full width with its content
+// within the safe insets: the More tab's blue bar with the title and the compose glyph, Friends' grey band with the search
+// field (FriendsSearchBand2k17View, its resting field reaching 8 pt from the right edge, the list having no section index),
+// a hairline under the band over the dialogs, then two lists in the same place (MessagesList2k17View): the dialogs, and
+// the search's sections while the field holds more than spaces. The search list starts at its top whenever the query
+// changes. A tap on the selected tab's item ends the search, as Cancel does, and scrolls the dialogs to their top. The
+// lists' ends scroll clear of the tab bar or of the keyboard, whichever covers more.
+final class MessagesScreen2k17ContentView: UIView {
+    private var presentationData: PresentationData
+    private var strings: MessagesScreen2k17Strings
+    private var colors: Tokens2k17.Messages.Colors
+    private var currentLayout: ContainerViewLayout?
+    /// The last states shown, shown again with the new texts when the language changes (their empty texts).
+    private var feedState: MessagesFeedState2k17
+    private var searchState: MessagesSearchState2k17
+    /// The band's text, trimmed of spaces and line breaks: what is searched; "" while nothing is.
+    private(set) var searchQuery: String = ""
+    /// The band's text changed (trimmed): the screen updates the search with it.
+    private let queryChanged: (String) -> Void
+
+    private let dialogsList: MessagesList2k17View
+    private let searchList: MessagesList2k17View
+    private let barView: UIView
+    private let titleLabel: UILabel
+    private let composeButton: MoreScreen2k17BarButton
+    private let searchBand: FriendsSearchBand2k17View
+    private let bandSeparatorView: UIView
+
+    init(context: AccountContext, presentationData: PresentationData, feedState: MessagesFeedState2k17, searchState: MessagesSearchState2k17, composePressed: @escaping () -> Void, queryChanged: @escaping (String) -> Void, rowSelected: @escaping (MessagesRow2k17) -> Void, deleteSelected: @escaping (MessagesRow2k17) -> Void, muteSelected: @escaping (MessagesRow2k17) -> Void, readSelected: @escaping (MessagesRow2k17) -> Void, dialogsNearEnd: @escaping () -> Void, searchNearEnd: @escaping () -> Void) {
+        self.presentationData = presentationData
+        let strings = MessagesScreen2k17Strings(languageCode: presentationData.strings.baseLanguageCode)
+        self.strings = strings
+        let colors = messagesScreen2k17Colors(theme: presentationData.theme)
+        self.colors = colors
+        self.feedState = feedState
+        self.searchState = searchState
+        self.queryChanged = queryChanged
+
+        // The dialogs, with their swipe actions; the search's rows have none, and its list is shown only while there is
+        // something to search.
+        let dialogsList = MessagesList2k17View(context: context, theme: presentationData.theme, colors: colors, strings: strings, allowsSwipeActions: true)
+        dialogsList.nearEnd = dialogsNearEnd
+        let searchList = MessagesList2k17View(context: context, theme: presentationData.theme, colors: colors, strings: strings, allowsSwipeActions: false)
+        searchList.nearEnd = searchNearEnd
+        searchList.isHidden = true
+        for list in [dialogsList, searchList] {
+            list.rowSelected = rowSelected
+            list.deleteSelected = deleteSelected
+            list.muteSelected = muteSelected
+            list.readSelected = readSelected
+        }
+        self.dialogsList = dialogsList
+        self.searchList = searchList
+
+        self.barView = UIView()
+
+        self.titleLabel = UILabel()
+        self.titleLabel.font = Tokens2k17.More.titleFont
+        self.titleLabel.numberOfLines = 1
+        self.titleLabel.lineBreakMode = .byTruncatingTail
+        self.titleLabel.accessibilityTraits = .header
+
+        self.composeButton = MoreScreen2k17BarButton(frame: CGRect())
+        self.composeButton.pressed = composePressed
+
+        self.searchBand = FriendsSearchBand2k17View(frame: CGRect())
+
+        // The hairline under the band, between it and the list; it takes no touches.
+        self.bandSeparatorView = UIView()
+        self.bandSeparatorView.isUserInteractionEnabled = false
+
+        super.init(frame: CGRect())
+
+        self.addSubview(self.dialogsList)
+        self.addSubview(self.searchList)
+        self.addSubview(self.barView)
+        self.barView.addSubview(self.titleLabel)
+        self.barView.addSubview(self.composeButton)
+        self.addSubview(self.searchBand)
+        self.addSubview(self.bandSeparatorView)
+
+        self.searchBand.queryChanged = { [weak self] query in
+            self?.bandQueryChanged(query)
+        }
+
+        self.updateContent()
+        self.showFeedState()
+        self.showSearchState()
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    func update(presentationData: PresentationData) {
+        self.presentationData = presentationData
+        self.strings = MessagesScreen2k17Strings(languageCode: presentationData.strings.baseLanguageCode)
+        self.colors = messagesScreen2k17Colors(theme: presentationData.theme)
+        self.updateContent()
+        self.dialogsList.update(theme: presentationData.theme, colors: self.colors, strings: self.strings)
+        self.searchList.update(theme: presentationData.theme, colors: self.colors, strings: self.strings)
+        // The empty lists' texts in the new language.
+        self.showFeedState()
+        self.showSearchState()
+        if let currentLayout = self.currentLayout {
+            self.update(layout: currentLayout)
+        }
+    }
+
+    /// The dialogs: a spinner in the middle while the first ones load, one under the rows while more do, and
+    /// «У Вас пока нет диалогов» once the list has come with none.
+    func update(feedState: MessagesFeedState2k17) {
+        self.feedState = feedState
+        self.showFeedState()
+    }
+
+    /// The search's sections: a spinner while nothing is found yet and the messages are being searched, one under the
+    /// rows while more messages load, and «Ничего не найдено» once everything has come with nothing.
+    func update(searchState: MessagesSearchState2k17) {
+        self.searchState = searchState
+        self.showSearchState()
+    }
+
+    /// A tap on the selected tab's item, or on the status bar: a search ends as Cancel would end it, and the dialogs
+    /// scroll to their top.
+    func scrollToTop() {
+        if self.searchBand.isActive {
+            self.searchBand.cancelSearch()
+        }
+        self.dialogsList.scrollToTop(animated: true)
+    }
+
+    /// The root's search: the field with `query` in it and the keyboard up. The view must be in a window.
+    func beginSearch(query: String) {
+        self.searchBand.beginSearch(query: query)
+    }
+
+    /// The keyboard goes; the text, and the search it shows, stay.
+    func endSearchEditing() {
+        self.searchBand.endSearchEditing()
+    }
+
+    private func showFeedState() {
+        let state = self.feedState
+        self.dialogsList.update(sections: [MessagesListSection2k17(title: nil, rows: state.rows)], isLoading: state.isLoading, isLoadingMore: state.isLoadingMore, emptyText: (!state.isLoading && state.rows.isEmpty) ? self.strings.noChats : nil)
+    }
+
+    private func showSearchState() {
+        let state = self.searchState
+        let isEmpty = !state.query.isEmpty && !state.isLoading && !state.isLoadingMore && state.sections.isEmpty
+        self.searchList.update(sections: state.sections, isLoading: state.isLoading, isLoadingMore: state.isLoadingMore, emptyText: isEmpty ? self.strings.nothingFound : nil)
+    }
+
+    /// The band's text changed: the search list replaces the dialogs while the text is more than spaces, from its top
+    /// for each new query, and the screen searches it ("" ends the search).
+    private func bandQueryChanged(_ query: String) {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        let isSearching = !trimmed.isEmpty
+        self.searchList.isHidden = !isSearching
+        self.dialogsList.isHidden = isSearching
+        // The search's sections have Friends' headers, with a hairline along their tops, and the one at the list's top
+        // stays there as the list scrolls: with the band's own hairline right above it the line would be doubled.
+        self.bandSeparatorView.isHidden = isSearching
+        if trimmed == self.searchQuery {
+            return
+        }
+        self.searchQuery = trimmed
+        self.searchList.scrollToTop(animated: false)
+        self.queryChanged(trimmed)
+    }
+
+    /// Colours, texts and images for the current presentation data.
+    private func updateContent() {
+        let colors = self.colors
+        // The screen's own background, behind the lists: a layer that renders nothing gets no real touches (root
+        // CLAUDE.md, "iOS 26/27 windows and touch delivery").
+        self.backgroundColor = colors.background
+        self.barView.backgroundColor = colors.barBackground
+        self.titleLabel.textColor = colors.barForeground
+        self.titleLabel.text = self.strings.title
+        self.composeButton.update(image: MessagesIcon2k17.compose.image(color: colors.barForeground), accessibilityLabel: self.strings.compose)
+        // The band's texts («Поиск», «Отмена») are Friends'; its colours Friends' with the bar's hairline along its top.
+        self.searchBand.update(strings: FriendsScreen2k17Strings(languageCode: self.presentationData.strings.baseLanguageCode), colors: colors.searchBand, isDark: self.presentationData.theme.overallDarkAppearance)
+        self.bandSeparatorView.backgroundColor = colors.separator
+    }
+
+    func update(layout: ContainerViewLayout) {
+        self.currentLayout = layout
+
+        let size = layout.size
+        let leftInset = layout.safeInsets.left
+        let rightInset = layout.safeInsets.right
+
+        // The bar, the status bar's area above it in the bar's colour: the More tab's.
+        let statusBarHeight = layout.navigationBarStatusBarHeight ?? 0.0
+        let barHeight = statusBarHeight + Tokens2k17.More.barHeight
+        self.barView.frame = CGRect(x: 0.0, y: 0.0, width: size.width, height: barHeight)
+
+        // The compose glyph, clear of a status island beside the bar (iPhone Duo) as the navigation bar's buttons are.
+        let composeCenterX = size.width - rightInset - layout.navigationBarTrailingButtonsInset - Tokens2k17.Messages.composeCenterRightInset
+        let composeCenterY = statusBarHeight + Tokens2k17.Messages.composeCenterY
+        let composeTapSize = Tokens2k17.Messages.composeTapSize
+        let composeFrame = CGRect(x: moreScreen2k17Round(composeCenterX - composeTapSize / 2.0), y: moreScreen2k17Round(composeCenterY - composeTapSize / 2.0), width: composeTapSize, height: composeTapSize)
+        self.composeButton.frame = composeFrame
+
+        // The title, centred on the screen; it keeps as far from the left safe edge as the compose glyph is from the
+        // right one.
+        let titleMinX = leftInset + (size.width - rightInset - composeFrame.minX)
+        let titleMaxX = composeFrame.minX
+        let titleFittingWidth = ceil(self.titleLabel.sizeThatFits(CGSize(width: size.width, height: barHeight)).width)
+        let titleWidth = min(titleFittingWidth, max(0.0, titleMaxX - titleMinX))
+        let titleX = horizontallyCenteredOrigin(width: titleWidth, containerWidth: size.width, minX: titleMinX, maxX: titleMaxX)
+        self.titleLabel.frame = moreScreen2k17TextFrame(font: Tokens2k17.More.titleFont, x: titleX, baseline: statusBarHeight + Tokens2k17.More.titleBaseline, maxX: titleX + titleWidth)
+
+        // The search band under the bar, the bar's hairline along its top; the field reaches further right than
+        // Friends', the list having no section index.
+        let bandFrame = CGRect(x: 0.0, y: barHeight, width: size.width, height: Tokens2k17.Friends.searchBandHeight)
+        self.searchBand.frame = bandFrame
+        self.searchBand.updateLayout(leftInset: leftInset, rightInset: rightInset, fieldRightInset: Tokens2k17.Messages.searchFieldRightInset)
+        self.bandSeparatorView.frame = CGRect(x: 0.0, y: bandFrame.maxY - UIScreenPixel, width: size.width, height: UIScreenPixel)
+
+        // The lists under the band, to the bottom of the screen, scrolling under the tab bar; their ends scroll clear of
+        // it, or of the keyboard while it covers more.
+        let listFrame = CGRect(x: 0.0, y: bandFrame.maxY, width: size.width, height: max(0.0, size.height - bandFrame.maxY))
+        let keyboardTop = size.height - (layout.inputHeight ?? 0.0)
+        let keyboardInset = max(0.0, listFrame.maxY - keyboardTop)
+        let bottomInset = max(max(layout.intrinsicInsets.bottom, layout.safeInsets.bottom), keyboardInset)
+        for list in [self.dialogsList, self.searchList] {
+            list.frame = listFrame
+            list.update(size: listFrame.size, leftInset: leftInset, rightInset: rightInset, bottomInset: bottomInset)
+        }
+    }
+}

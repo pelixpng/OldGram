@@ -2087,14 +2087,13 @@ public final class SharedAccountContextImpl: SharedAccountContext {
         var chatsBadge: String?
         var chatsBadgeAccessibilityValue: String?
         if let rootController = self.mainWindow?.viewController as? TelegramRootController {
+            // OldGram: the badge carried over is the root's chat list's, whether the list is a tab or kept off screen
+            // behind the tab that stands in for it (2к17's Messages).
+            if let rootChatListController = rootController.chatListController {
+                chatsBadge = rootChatListController.tabBarItem.badgeValue
+                chatsBadgeAccessibilityValue = rootChatListController.tabBarItem.accessibilityValue
+            }
             if let tabsController = rootController.viewControllers.first as? TabBarController {
-                for controller in tabsController.controllers {
-                    if let controller = controller as? ChatListController {
-                        chatsBadge = controller.tabBarItem.badgeValue
-                        chatsBadgeAccessibilityValue = controller.tabBarItem.accessibilityValue
-                    }
-                }
-                
                 if let chatListController = chatListController {
                     if let index = tabsController.controllers.firstIndex(where: { $0 is ChatListController }) {
                         var controllers = tabsController.controllers

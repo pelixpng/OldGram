@@ -145,6 +145,12 @@ final class ProfileGroupHandler: ProfileActionHandler {
             return
         }
         guard let navigationTarget = resolveChatListNavigationTarget(navigationController: navigationController, excluding: controller) else {
+            // OldGram: as `PeerInfoScreenNode.deletePeerChat`: with no chat list on the stack nor as the current tab
+            // (2к17's Messages is a screen of its own; Telegram's Contacts and Settings tabs have none either), the
+            // chat is removed at once after the confirmation above, as the chat's own "Delete chat" does
+            // (ChatController.deleteChat), without the chat list's undo toast.
+            let _ = self.environment.context.engine.peers.removePeerChat(peerId: peer.id, reportChatSpam: false, deleteGloballyIfPossible: globally).startStandalone()
+            navigationController.popToRoot(animated: true)
             return
         }
         navigationTarget.chatListController.maybeAskForPeerChatRemoval(peer: EngineRenderedPeer(peer: peer), joined: false, deleteGloballyIfPossible: globally, completion: { [weak navigationController] deleted in

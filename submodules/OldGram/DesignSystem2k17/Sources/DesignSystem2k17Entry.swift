@@ -19,10 +19,11 @@ public final class DesignSystem2k17Entry: OldGramDesignSystemEntry {
     }
 
     public func makeRootTabs(context: AccountContext, chatListController: ViewController, settingsController: ViewController) -> OldGramRootTabs? {
-        // News, Search, Messages, Notifications, More, under the 2к17 bar. Messages is Telegram's chat list; News and
-        // Search are empty for now.
+        // News, Search, Messages, Notifications, More, under the 2к17 bar. Messages is the reference's dialogs
+        // (MessagesScreen2k17), with Telegram's chat list off screen behind it; News and Search are empty for now.
         // OldGram: Messages shows only chats with people and groups; channels and the Replies chat (which Notifications
-        // shows) are left out of it, of its archive and of its badge.
+        // shows) are left out of the chat list behind it too, so that its badge, which Messages shows, does not count
+        // them, and the archive the root opens over it (after a story is posted) leaves them out.
         if let messagesController = chatListController as? ChatListController {
             messagesController.oldGramHidesChannels = true
         }
@@ -33,7 +34,9 @@ public final class DesignSystem2k17Entry: OldGramDesignSystemEntry {
         let controllers: [ViewController] = [
             EmptyTabScreen2k17(context: context, icon: .news),
             EmptyTabScreen2k17(context: context, icon: .search),
-            chatListController,
+            // OldGram: Messages is the reference's dialogs (MessagesScreen2k17); Telegram's chat list stays alive off screen
+            // behind it (`chatListHostIndex`), for its badge and for what the root still asks of it.
+            MessagesScreen2k17(context: context, chatListController: chatListController),
             // OldGram: the bell is the reference's notifications: birthdays and reactions to the account's stories, and the replies
             // to its comments (Telegram's Replies chat).
             NotificationsScreen2k17(context: context, birthdays: birthdays),
@@ -42,6 +45,7 @@ public final class DesignSystem2k17Entry: OldGramDesignSystemEntry {
             MoreScreen2k17(context: context, settingsController: settingsController, birthdays: birthdays)
         ]
         let bar: TabBarControllerCustomBar = TabBar2k17(context: context, icons: icons)
-        return OldGramRootTabs(controllers: controllers, selectedIndex: 2, bar: bar, settingsHostIndex: 4)
+        // OldGram: the chat list is behind the Messages tab rather than a tab (`chatListHostIndex`).
+        return OldGramRootTabs(controllers: controllers, selectedIndex: 2, bar: bar, settingsHostIndex: 4, chatListHostIndex: 2)
     }
 }

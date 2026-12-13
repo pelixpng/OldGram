@@ -1135,7 +1135,13 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
             
             let presentationDataPromise = Promise<PresentationData>()
             let appLockContext = AppLockContextImpl(rootPath: rootPath, window: self.mainWindow!, rootController: self.window?.rootViewController, applicationBindings: applicationBindings, accountManager: accountManager, presentationDataSignal: presentationDataPromise.get(), lockIconInitialFrame: {
-                return (self.mainWindow?.viewController as? TelegramRootController)?.chatListController?.lockViewFrame
+                let rootController = self.mainWindow?.viewController as? TelegramRootController
+                // OldGram: the chat list kept off screen (2к17's Messages) has no lock icon on screen: the passcode
+                // screen's lock comes in without flying from it.
+                if rootController?.oldGramChatListIsHosted == true {
+                    return nil
+                }
+                return rootController?.chatListController?.lockViewFrame
             })
             
             var setPresentationCall: ((PresentationCall?) -> Void)?

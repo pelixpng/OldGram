@@ -13,12 +13,12 @@ import UIKitRuntimeUtils
 // OldGram: the 2к17 More tab (Ещё), behind the bar's menu icon. It is the screen the 2017 app showed before its settings:
 // a blue bar with the title and a gear, the account's profile row, then the sections (Friends, Groups, Photos, Music,
 // Videos, Bookmarks, Documents; 2017's Games is left out) on a grouped background, and under them the contacts' nearest
-// birthdays (ContactBirthdays2k17), if any is known. The Friends row opens the friends list (FriendsScreen2k17); the
-// profile and the other section rows are only drawn: they do nothing. A birthday row opens the chat with the contact,
-// and "show all" the list of all the birthdays (BirthdaysScreen2k17). The
-// gear opens Telegram's settings, pushed on the stack this tab is on, since 2к17 has them behind the gear rather than as
-// a tab (OldGramRootTabs.settingsHostIndex), and the tab shows the settings' badge. Metrics and colours are in
-// Tokens2k17.More, the glyphs in MoreIcon2k17.
+// birthdays (ContactBirthdays2k17), if any is known. The Friends row opens the friends list (FriendsScreen2k17), the
+// Groups row the channels and groups (GroupsScreen2k17); the profile and the other section rows are only drawn: they do
+// nothing. A birthday row opens the chat with the contact, and "show all" the list of all the birthdays
+// (BirthdaysScreen2k17). The gear opens Telegram's settings, pushed on the stack this tab is on, since 2к17 has them
+// behind the gear rather than as a tab (OldGramRootTabs.settingsHostIndex), and the tab shows the settings' badge. Metrics
+// and colours are in Tokens2k17.More, the glyphs in MoreIcon2k17.
 public final class MoreScreen2k17: ViewController {
     private let context: AccountContext
     /// Telegram's settings, which the gear pushes.
@@ -140,6 +140,8 @@ public final class MoreScreen2k17: ViewController {
             self?.openAllBirthdays()
         }, friendsPressed: { [weak self] in
             self?.openFriends()
+        }, groupsPressed: { [weak self] in
+            self?.openGroups()
         })
         self.displayNode.view.addSubview(contentView)
         self.contentView = contentView
@@ -215,6 +217,14 @@ public final class MoreScreen2k17: ViewController {
             return
         }
         navigationController.pushViewController(FriendsScreen2k17(context: self.context))
+    }
+
+    /// The Groups row: the account's channels and groups (GroupsScreen2k17), pushed on the stack this tab is on.
+    private func openGroups() {
+        guard let navigationController = self.navigationController as? NavigationController else {
+            return
+        }
+        navigationController.pushViewController(GroupsScreen2k17(context: self.context))
     }
 }
 
@@ -323,7 +333,7 @@ private final class MoreScreen2k17ContentView: UIView {
     private let showAllBirthdaysButton: MoreScreen2k17LinkButton
     private let birthdayRowViews: [BirthdayRow2k17View]
 
-    init(context: AccountContext, presentationData: PresentationData, peer: EnginePeer?, birthdays: [ContactBirthday2k17], gearPressed: @escaping () -> Void, birthdayPressed: @escaping (EnginePeer) -> Void, showAllBirthdaysPressed: @escaping () -> Void, friendsPressed: @escaping () -> Void) {
+    init(context: AccountContext, presentationData: PresentationData, peer: EnginePeer?, birthdays: [ContactBirthday2k17], gearPressed: @escaping () -> Void, birthdayPressed: @escaping (EnginePeer) -> Void, showAllBirthdaysPressed: @escaping () -> Void, friendsPressed: @escaping () -> Void, groupsPressed: @escaping () -> Void) {
         self.context = context
         self.presentationData = presentationData
         self.strings = MoreScreen2k17Strings(languageCode: presentationData.strings.baseLanguageCode)
@@ -355,12 +365,14 @@ private final class MoreScreen2k17ContentView: UIView {
         self.profileRowView = profileRowView
         self.profileBlockView = MoreScreen2k17BlockView(rowViews: [profileRowView])
 
-        // Only the Friends row does something yet.
+        // Only the Friends and Groups rows do something yet.
         let sectionRowViews = MoreScreen2k17Section.allCases.map { section -> MoreScreen2k17SectionRowView in
             switch section {
             case .friends:
                 return MoreScreen2k17SectionRowView(section: section, pressed: friendsPressed)
-            case .groups, .photos, .music, .videos, .bookmarks, .documents:
+            case .groups:
+                return MoreScreen2k17SectionRowView(section: section, pressed: groupsPressed)
+            case .photos, .music, .videos, .bookmarks, .documents:
                 return MoreScreen2k17SectionRowView(section: section, pressed: nil)
             }
         }
@@ -580,8 +592,8 @@ private final class MoreScreen2k17ContentView: UIView {
 }
 
 /// A button on the bar: the More tab's gear (Telegram's settings), the back chevron of the birthdays list
-/// (BirthdaysScreen2k17), the Friends screen's back chevron and "+" (FriendsScreen2k17). Its glyph is centred in it, and
-/// dimmed while it is pressed, as the bar buttons of the time were.
+/// (BirthdaysScreen2k17), the Friends screen's back chevron and "+" (FriendsScreen2k17), the Groups screen's back chevron
+/// (GroupsScreen2k17). Its glyph is centred in it, and dimmed while it is pressed, as the bar buttons of the time were.
 final class MoreScreen2k17BarButton: UIControl {
     private let iconView: UIImageView
 
@@ -867,8 +879,8 @@ private final class MoreScreen2k17ProfileRowView: UIView {
 }
 
 /// A section row: the glyph, the title, the count badge if it has one, and the chevron, with the hairline between it and
-/// the next row. A row with an action (Friends) is grey while pressed, as the table cells of the time were; the others do
-/// nothing yet and are not highlighted when touched.
+/// the next row. A row with an action (Friends, Groups) is grey while pressed, as the table cells of the time were; the
+/// others do nothing yet and are not highlighted when touched.
 private final class MoreScreen2k17SectionRowView: UIControl {
     let section: MoreScreen2k17Section
     /// The row's action; nil for a row that does nothing.

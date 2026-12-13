@@ -69,7 +69,8 @@ public protocol ChatListController: ViewController {
     /// preview without them). The archive the list opens leaves them out too, and the list's tab badge does not count
     /// them. Search still finds them, and a notification or a link still opens them. Off by default, with the list
     /// exactly as upstream; switching it reloads the list from its top, also once the list is on screen. Set by the 2к17
-    /// design system on its Messages tab. The name is older than the Replies chat's part in it.
+    /// design system on the root chat list it keeps behind its Messages tab, whose badge the tab shows and whose archive
+    /// and story openings the root still uses. The name is older than the Replies chat's part in it.
     var oldGramHidesChannels: Bool { get set }
 }
 

@@ -91,6 +91,13 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
     // OldGram: the design system's own tabs (`oldGramApplyDesignSystem`) while they are on the root tab bar.
     private var oldGramRootTabs: OldGramRootTabs?
     
+    /// OldGram: whether Telegram's chat list is kept off screen while a design system's tab stands in for it
+    /// (`OldGramRootTabs.chatListHostIndex`: 2к17's Messages). It is then no tab: it has no window and no navigation
+    /// controller, so nothing it would present or push is seen, and what would show it goes to that tab instead.
+    public var oldGramChatListIsHosted: Bool {
+        return self.oldGramRootTabs?.chatListHostIndex != nil
+    }
+    
     private var permissionsDisposable: Disposable?
     private var presentationDataDisposable: Disposable?
     private var presentationData: PresentationData
@@ -167,6 +174,12 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
     }
     
     public func getChatsController() -> ViewController? {
+        // OldGram: while a design system's tab stands in for the chat list (2к17's Messages), that tab is the chats'
+        // screen: a link's search (`tabBarActivateSearch`) reaches it, and callers that need Telegram's list itself
+        // (`as? ChatListController`) find none, as they would find no list on screen.
+        if let hostIndex = self.oldGramRootTabs?.chatListHostIndex, let rootTabController = self.rootTabController, hostIndex < rootTabController.controllers.count {
+            return rootTabController.controllers[hostIndex]
+        }
         return self.chatListController
     }
     
@@ -206,6 +219,13 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         }
     
         super.containerLayoutUpdated(layout, transition: transition)
+        
+        // OldGram: the legacy chat list (v1) kept off screen (`oldGramChatListIsHosted`) is laid out with the root, as a
+        // tab in the background is: a list never laid out queues every update without bound (ChatListNode's first
+        // transition waits for a layout). The v2 list keeps only its latest update and needs none.
+        if self.oldGramChatListIsHosted, let chatListController = self.chatListController as? ChatListControllerImpl {
+            chatListController.containerLayoutUpdated(layout, transition: .immediate)
+        }
     }
     
     public func addRootControllers(showCallsTab: Bool, showNewsTab: Bool) {
@@ -316,8 +336,9 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
     }
     
     /// OldGram: puts the design system's own tabs and bar (`OldGramDesignSystemEntry.makeRootTabs`), around Telegram's
-    /// chat list and settings tabs, on the root tab bar in place of Telegram's tabs, which `updateRootControllers` then
-    /// leaves alone. Telegram's tabs stay if the system has no tabs of its own.
+    /// chat list and settings (each a tab, or kept behind the tab that hosts it: `chatListHostIndex`,
+    /// `settingsHostIndex`), on the root tab bar in place of Telegram's tabs, which `updateRootControllers` then leaves
+    /// alone. Telegram's tabs stay if the system has no tabs of its own.
     public func oldGramApplyDesignSystem(_ designSystem: OldGramDesignSystem) {
         guard let rootTabController = self.rootTabController as? TabBarControllerImpl, let chatListController = self.chatListController, let accountSettingsController = self.accountSettingsController else {
             return
@@ -345,6 +366,15 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
             if hostController.tabBarItemDebugTapAction == nil {
                 hostController.tabBarItemDebugTapAction = accountSettingsController.tabBarItemDebugTapAction
             }
+        }
+        // OldGram: Telegram's chat list leaving the tabs for a tab that stands in for it (`chatListHostIndex`) ends its
+        // search and its edit mode first. Both hide or disable the tab bar through the list, and off screen nothing
+        // would bring the bar back.
+        if tabs.chatListHostIndex != nil, rootTabController.currentController === chatListController {
+            chatListController.deactivateSearch(animated: false)
+            chatListController.tabBarDisabledAction()
+            rootTabController.updateIsTabBarHidden(false, transition: .immediate)
+            rootTabController.updateIsTabBarEnabled(true, transition: .immediate)
         }
         rootTabController.customBar = tabs.bar
         // OldGram: settings on screen as Telegram's tab leave the tab bar at once, not in a tab switch's fade. With the
@@ -387,6 +417,18 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         return true
     }
     
+    /// OldGram: the tab that shows the chats: Telegram's chat list while it is a tab, else the design system's tab that
+    /// stands in for it (`OldGramRootTabs.chatListHostIndex`); nil for neither.
+    private func oldGramChatsTabIndex(_ rootTabController: TabBarController) -> Int? {
+        if let index = rootTabController.controllers.firstIndex(where: { $0 is ChatListController }) {
+            return index
+        }
+        if let hostIndex = self.oldGramRootTabs?.chatListHostIndex, hostIndex < rootTabController.controllers.count {
+            return hostIndex
+        }
+        return nil
+    }
+    
     public func openChatsController(activateSearch: Bool, filter: ChatListSearchFilter = .chats, query: String? = nil) {
         guard let rootTabController = self.rootTabController else {
             return
@@ -396,16 +438,34 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
             self.popToRoot(animated: false)
         }
         
-        if let index = rootTabController.controllers.firstIndex(where: { $0 is ChatListController}) {
+        // OldGram: the tab that shows the chats, Telegram's list or the tab standing in for it.
+        if let index = self.oldGramChatsTabIndex(rootTabController) {
             rootTabController.selectedIndex = index
         }
         
         if activateSearch {
-            self.chatListController?.activateSearch(filter: filter, query: query)
+            // OldGram: the tab standing in for the chat list (2к17's Messages) searches in its own field, with the
+            // query; Telegram's search filters have no place there.
+            if let hostIndex = self.oldGramRootTabs?.chatListHostIndex, hostIndex < rootTabController.controllers.count {
+                (rootTabController.controllers[hostIndex] as? OldGramChatsSearchHost)?.oldGramActivateSearch(query: query)
+            } else {
+                self.chatListController?.activateSearch(filter: filter, query: query)
+            }
         }
     }
     
     public func openRootCompose() {
+        // OldGram: with the chat list off screen (`chatListHostIndex`) it cannot push. The root selects the tab
+        // standing in for it and pushes the compose screen, as `ChatListControllerImpl.composePressed` does.
+        if let hostIndex = self.oldGramRootTabs?.chatListHostIndex, let rootTabController = self.rootTabController, hostIndex < rootTabController.controllers.count {
+            rootTabController.selectedIndex = hostIndex
+            if self.context.isFrozen {
+                self.pushViewController(self.context.sharedContext.makeAccountFreezeInfoScreen(context: self.context))
+            } else if !self.viewControllers.contains(where: { $0 is ComposeController }) {
+                self.pushViewController(self.context.sharedContext.makeComposeController(context: self.context))
+            }
+            return
+        }
         self.chatListController?.activateCompose()
     }
     
@@ -825,7 +885,8 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         let folders: [Int64] = results.first?.options.folderIds ?? []
 
         if let rootTabController = self.rootTabController {
-            if let index = rootTabController.controllers.firstIndex(where: { $0 is ChatListController}) {
+            // OldGram: the chats' tab, Telegram's list or the tab standing in for it.
+            if let index = self.oldGramChatsTabIndex(rootTabController) {
                 rootTabController.selectedIndex = index
             }
             if forwardInfo != nil {
@@ -880,8 +941,8 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
                 var viewControllers = self.viewControllers
                 
                 let archiveController = context.sharedContext.makeChatListController(context: context, location: .chatList(groupId: .archive), controlsHistoryPreload: false, hideNetworkActivityStatus: false, previewing: false, enableDebugActions: false, isSideList: false)
-                // OldGram: the archive opened over the root chat list that hides channels (2к17's Messages tab) hides them
-                // too, as the chat list's own archive openings do.
+                // OldGram: the archive opened over the root chat list that hides channels (the list behind 2к17's Messages
+                // tab) hides them too, as the chat list's own archive openings do.
                 if self.chatListController?.oldGramHidesChannels == true {
                     archiveController.oldGramHidesChannels = true
                 }
@@ -893,7 +954,9 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
                 self.setViewControllers(viewControllers, animated: false)
             } else {
                 chatListController = self.chatListController
-                if !externalState.isForcedTarget {
+                // OldGram: the chat list kept off screen (`oldGramChatListIsHosted`, 2к17's Messages) has no stories row
+                // on screen to fly into: the camera closes without that flight rather than towards a view in no window.
+                if !externalState.isForcedTarget && !self.oldGramChatListIsHosted {
                     externalState.transitionOut = chatListController?.storyCameraTransitionOut()
                 }
             }
@@ -1026,7 +1089,8 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         
         self.popToRoot(animated: false)
     
-        if let index = rootTabController.controllers.firstIndex(where: { $0 is ChatListController }) {
+        // OldGram: the chats' tab, Telegram's list or the tab standing in for it.
+        if let index = self.oldGramChatsTabIndex(rootTabController) {
             rootTabController.selectedIndex = index
         }
     }
