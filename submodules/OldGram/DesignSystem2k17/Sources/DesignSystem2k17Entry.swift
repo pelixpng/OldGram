@@ -20,7 +20,8 @@ public final class DesignSystem2k17Entry: OldGramDesignSystemEntry {
 
     public func makeRootTabs(context: AccountContext, chatListController: ViewController, settingsController: ViewController) -> OldGramRootTabs? {
         // News, Search, Messages, Notifications, More, under the 2к17 bar. Messages is the reference's dialogs
-        // (MessagesScreen2k17), with Telegram's chat list off screen behind it; News and Search are empty for now.
+        // (MessagesScreen2k17), with Telegram's chat list off screen behind it; News shows the stories (its feed is not
+        // written yet); Search is empty for now.
         // OldGram: Messages shows only chats with people and groups; channels and the Replies chat (which Notifications
         // shows) are left out of the chat list behind it too, so that its badge, which Messages shows, does not count
         // them, and the archive the root opens over it (after a story is posted) leaves them out.
@@ -32,7 +33,8 @@ public final class DesignSystem2k17Entry: OldGramDesignSystemEntry {
         // block and the list of all of them), so that a read made as either tab appears serves both.
         let birthdays = ContactBirthdays2k17(context: context)
         let controllers: [ViewController] = [
-            EmptyTabScreen2k17(context: context, icon: .news),
+            // OldGram: News: the stories of the people and channels the account follows, as the reference's 2017 news began.
+            NewsScreen2k17(context: context),
             EmptyTabScreen2k17(context: context, icon: .search),
             // OldGram: Messages is the reference's dialogs (MessagesScreen2k17); Telegram's chat list stays alive off screen
             // behind it (`chatListHostIndex`), for its badge and for what the root still asks of it.

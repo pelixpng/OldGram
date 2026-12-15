@@ -30,6 +30,8 @@ swift_library(
         "//submodules/PersistentStringHash:PersistentStringHash",
         # OldGram: the Friends screen (Screens/Friends): Telegram's name sort order setting (PresentationPersonNameOrder).
         "//submodules/TelegramUIPreferences:TelegramUIPreferences",
+        # OldGram: the News tab (Screens/News): Telegram's story viewer, opened at a peer's stories from the stories row.
+        "//submodules/TelegramUI/Components/Stories/StoryContainerScreen:StoryContainerScreen",
     ],
     visibility = [
         # Only TelegramUI may depend on a design system (and the system's own modules, if it is split
