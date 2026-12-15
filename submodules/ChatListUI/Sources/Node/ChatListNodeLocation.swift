@@ -224,9 +224,30 @@ func chatListPeerIsLeftOutOfMessagesTab(_ peer: Peer) -> Bool {
 /// known by its id, leaves them, so that `include` rejects it, while a channel among them stays, as its id does not tell
 /// that it is a channel.
 func chatListFilterPredicateHidingChannels(base: ChatListFilterPredicate?) -> ChatListFilterPredicate {
+    return chatListFilterPredicateLeavingOut(base: base, isLeftOut: chatListPeerIsLeftOutOfMessagesTab)
+}
+
+/// OldGram: the 2к17 Messages tab's list in a chat folder (DesignSystem2k17's MessagesFeed2k17, while the tab shows
+/// folders): the folder's chats (ChatListUI's own predicate for it) without the Replies chat, which the Notifications tab
+/// shows, and without channels unless the tab shows them (`showsChannels`), in the way
+/// `chatListFilterPredicateHidingChannels` leaves them out of a folder.
+public func oldGramMessagesTabFolderPredicate(filter: ChatListFilterData, accountPeerId: EnginePeer.Id, showsChannels: Bool) -> ChatListFilterPredicate {
+    let base = chatListFilterPredicate(filter: filter, accountPeerId: accountPeerId)
+    if showsChannels {
+        return chatListFilterPredicateLeavingOut(base: base, isLeftOut: { peer in
+            return peer.id.isReplies
+        })
+    } else {
+        return chatListFilterPredicateLeavingOut(base: base, isLeftOut: chatListPeerIsLeftOutOfMessagesTab)
+    }
+}
+
+/// OldGram: `chatListFilterPredicateHidingChannels` for any chats `isLeftOut` names (it always names the Replies chat:
+/// the pinned chats lose it by its id).
+private func chatListFilterPredicateLeavingOut(base: ChatListFilterPredicate?, isLeftOut: @escaping (Peer) -> Bool) -> ChatListFilterPredicate {
     guard let base else {
         return ChatListFilterPredicate(includePeerIds: Set(), excludePeerIds: Set(), pinnedPeerIds: [], messageCounterKind: nil, includeAdditionalPeerGroupIds: [], keepsGroupLayout: true, include: { peer, _, _, _, _ in
-            return !chatListPeerIsLeftOutOfMessagesTab(peer)
+            return !isLeftOut(peer)
         })
     }
     var predicate = base
@@ -236,7 +257,7 @@ func chatListFilterPredicateHidingChannels(base: ChatListFilterPredicate?) -> Ch
         return !peerId.isReplies
     }
     predicate.include = { peer, isMuted, isUnread, isContact, messageTagSummaryResult in
-        if chatListPeerIsLeftOutOfMessagesTab(peer) {
+        if isLeftOut(peer) {
             return false
         }
         let includePeerId: PeerId

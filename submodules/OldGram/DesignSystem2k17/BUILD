@@ -32,6 +32,9 @@ swift_library(
         "//submodules/TelegramUIPreferences:TelegramUIPreferences",
         # OldGram: the News tab (Screens/News): Telegram's story viewer, opened at a peer's stories from the stories row.
         "//submodules/TelegramUI/Components/Stories/StoryContainerScreen:StoryContainerScreen",
+        # OldGram: the Messages tab's chat folders (Screens/Messages): Telegram's folder predicate and folder unread counts
+        # (chatListFilterItems, oldGramMessagesTabFolderPredicate).
+        "//submodules/ChatListUI:ChatListUI",
     ],
     visibility = [
         # Only TelegramUI may depend on a design system (and the system's own modules, if it is split

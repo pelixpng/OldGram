@@ -477,8 +477,7 @@ public final class ChatMessageWebpageBubbleContentNode: ChatMessageBubbleContent
                             title = item.presentationData.strings.Conversation_BotApp
                             actionTitle = item.presentationData.strings.Conversation_OpenBotApp
                         case "telegram_chatlist":
-                            // OldGram: no Open Chat Folder button: chat folders are removed.
-                            break
+                            actionTitle = item.presentationData.strings.Conversation_OpenChatFolder
                         case "telegram_story":
                             if let story = webpage.story, let peer = item.message.peers[story.storyId.peerId] {
                                 title = EnginePeer(peer).displayTitle(strings: item.presentationData.strings, displayOrder: item.presentationData.nameDisplayOrder)

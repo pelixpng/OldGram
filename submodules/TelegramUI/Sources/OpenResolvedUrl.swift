@@ -96,12 +96,6 @@ func openResolvedUrlImpl(
         dismissInput()
         return
     }
-    // OldGram: chat folder links (t.me/addlist, tg://addlist) open nothing: chat folders are removed. Their case in the
-    // switch below stays as unreachable code.
-    if case .chatFolder = resolvedUrl {
-        dismissInput()
-        return
-    }
     if case .theme = resolvedUrl {
         dismissInput()
         present(textAlertController(context: context, updatedPresentationData: updatedPresentationData, title: nil, text: presentationData.strings.Theme_Unsupported, actions: [TextAlertAction(type: .defaultAction, title: presentationData.strings.Common_OK, action: {})]), nil)

@@ -257,7 +257,9 @@ func settingsItems(data: PeerInfoScreenData?, context: AccountContext, presentat
     items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 3, label: .text(devicesLabel), text: presentationData.strings.Settings_Devices, icon: PresentationResourcesSettings.devices, action: {
         interaction.openSettings(.devices)
     }))
-    // OldGram: no Chat Folders row: chat folders are removed, the app shows one chat list and the Archive.
+    items[.shortcuts]!.append(PeerInfoScreenDisclosureItem(id: 4, text: presentationData.strings.Settings_ChatFolders, icon: PresentationResourcesSettings.chatFolders, action: {
+        interaction.openSettings(.chatFolders)
+    }))
     
     let notificationsWarning: Bool
     if let settings = data.globalSettings {

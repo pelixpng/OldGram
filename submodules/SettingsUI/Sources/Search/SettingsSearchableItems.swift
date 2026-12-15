@@ -4034,7 +4034,8 @@ func settingsSearchableItems(
         let callItems = callSearchableItems(context: context)
         allItems.append(contentsOf: callItems)
         
-        // OldGram: no chat folders items (nor tg://settings/folders links): chat folders are removed.
+        let chatFolders = chatFoldersSearchableItems(context: context)
+        allItems.append(contentsOf: chatFolders)
         
         let stickerItems = stickerSearchableItems(context: context, archivedStickerPacks: archivedStickerPacks)
         allItems.append(contentsOf: stickerItems)

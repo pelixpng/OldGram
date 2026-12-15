@@ -11,6 +11,9 @@ import TelegramPresentationData
 // the search's sections while the field holds more than spaces. The search list starts at its top whenever the query
 // changes. A tap on the selected tab's item ends the search, as Cancel does, and scrolls the dialogs to their top. The
 // lists' ends scroll clear of the tab bar or of the keyboard, whichever covers more.
+// OldGram: the title is «Сообщения ⌄» (MessagesTitleButton2k17): it opens the menu under the bar (MessagesMenu2k17View)
+// with the switches for chat folders and channels; while the folders are on, their tabs (MessagesFoldersStrip2k17) are
+// between the band and the lists.
 final class MessagesScreen2k17ContentView: UIView {
     private var presentationData: PresentationData
     private var strings: MessagesScreen2k17Strings
@@ -27,12 +30,23 @@ final class MessagesScreen2k17ContentView: UIView {
     private let dialogsList: MessagesList2k17View
     private let searchList: MessagesList2k17View
     private let barView: UIView
-    private let titleLabel: UILabel
+    private let titleButton: MessagesTitleButton2k17
     private let composeButton: MoreScreen2k17BarButton
+    /// The folder tabs, while the menu's "Папки" is on (`folders` not nil).
+    private let foldersStrip: MessagesFoldersStrip2k17
+    private var folders: [MessagesFolder2k17]?
+    private var selectedFolderIndex: Int = 0
+    /// The title's menu while it is open (or closing).
+    private var menuView: MessagesMenu2k17View?
+    private var menuStrings: MessagesMenu2k17Strings
+    private let menuFoldersChanged: (Bool) -> Void
+    private let menuChannelsChanged: (Bool) -> Void
+    private let editFoldersPressed: () -> Void
+    private let menuDismissRequested: () -> Void
     private let searchBand: FriendsSearchBand2k17View
     private let bandSeparatorView: UIView
 
-    init(context: AccountContext, presentationData: PresentationData, feedState: MessagesFeedState2k17, searchState: MessagesSearchState2k17, composePressed: @escaping () -> Void, queryChanged: @escaping (String) -> Void, rowSelected: @escaping (MessagesRow2k17) -> Void, deleteSelected: @escaping (MessagesRow2k17) -> Void, muteSelected: @escaping (MessagesRow2k17) -> Void, readSelected: @escaping (MessagesRow2k17) -> Void, dialogsNearEnd: @escaping () -> Void, searchNearEnd: @escaping () -> Void) {
+    init(context: AccountContext, presentationData: PresentationData, feedState: MessagesFeedState2k17, searchState: MessagesSearchState2k17, composePressed: @escaping () -> Void, titlePressed: @escaping () -> Void, menuFoldersChanged: @escaping (Bool) -> Void, menuChannelsChanged: @escaping (Bool) -> Void, editFoldersPressed: @escaping () -> Void, menuDismissRequested: @escaping () -> Void, folderSelected: @escaping (Int) -> Void, queryChanged: @escaping (String) -> Void, rowSelected: @escaping (MessagesRow2k17) -> Void, deleteSelected: @escaping (MessagesRow2k17) -> Void, muteSelected: @escaping (MessagesRow2k17) -> Void, readSelected: @escaping (MessagesRow2k17) -> Void, dialogsNearEnd: @escaping () -> Void, searchNearEnd: @escaping () -> Void) {
         self.presentationData = presentationData
         let strings = MessagesScreen2k17Strings(languageCode: presentationData.strings.baseLanguageCode)
         self.strings = strings
@@ -41,6 +55,11 @@ final class MessagesScreen2k17ContentView: UIView {
         self.feedState = feedState
         self.searchState = searchState
         self.queryChanged = queryChanged
+        self.menuStrings = MessagesMenu2k17Strings(languageCode: presentationData.strings.baseLanguageCode)
+        self.menuFoldersChanged = menuFoldersChanged
+        self.menuChannelsChanged = menuChannelsChanged
+        self.editFoldersPressed = editFoldersPressed
+        self.menuDismissRequested = menuDismissRequested
 
         // The dialogs, with their swipe actions; the search's rows have none, and its list is shown only while there is
         // something to search.
@@ -60,11 +79,13 @@ final class MessagesScreen2k17ContentView: UIView {
 
         self.barView = UIView()
 
-        self.titleLabel = UILabel()
-        self.titleLabel.font = Tokens2k17.More.titleFont
-        self.titleLabel.numberOfLines = 1
-        self.titleLabel.lineBreakMode = .byTruncatingTail
-        self.titleLabel.accessibilityTraits = .header
+        self.titleButton = MessagesTitleButton2k17(frame: CGRect())
+        self.titleButton.pressed = titlePressed
+
+        self.foldersStrip = MessagesFoldersStrip2k17(frame: CGRect())
+        self.foldersStrip.isHidden = true
+        self.foldersStrip.folderSelected = folderSelected
+        self.foldersStrip.createPressed = editFoldersPressed
 
         self.composeButton = MoreScreen2k17BarButton(frame: CGRect())
         self.composeButton.pressed = composePressed
@@ -79,8 +100,9 @@ final class MessagesScreen2k17ContentView: UIView {
 
         self.addSubview(self.dialogsList)
         self.addSubview(self.searchList)
+        self.addSubview(self.foldersStrip)
         self.addSubview(self.barView)
-        self.barView.addSubview(self.titleLabel)
+        self.barView.addSubview(self.titleButton)
         self.barView.addSubview(self.composeButton)
         self.addSubview(self.searchBand)
         self.addSubview(self.bandSeparatorView)
@@ -101,6 +123,7 @@ final class MessagesScreen2k17ContentView: UIView {
     func update(presentationData: PresentationData) {
         self.presentationData = presentationData
         self.strings = MessagesScreen2k17Strings(languageCode: presentationData.strings.baseLanguageCode)
+        self.menuStrings = MessagesMenu2k17Strings(languageCode: presentationData.strings.baseLanguageCode)
         self.colors = messagesScreen2k17Colors(theme: presentationData.theme)
         self.updateContent()
         self.dialogsList.update(theme: presentationData.theme, colors: self.colors, strings: self.strings)
@@ -111,6 +134,72 @@ final class MessagesScreen2k17ContentView: UIView {
         if let currentLayout = self.currentLayout {
             self.update(layout: currentLayout)
         }
+    }
+
+    /// OldGram: the folder tabs (nil: none, the menu's "Папки" being off), `selectedIndex` the one shown.
+    func update(folders: [MessagesFolder2k17]?, selectedIndex: Int) {
+        let wasShown = self.folders != nil
+        self.folders = folders
+        self.selectedFolderIndex = selectedIndex
+        self.foldersStrip.isHidden = folders == nil || self.searchList.isHidden == false
+        self.updateFoldersStrip()
+        if (folders != nil) != wasShown, let currentLayout = self.currentLayout {
+            self.update(layout: currentLayout)
+        }
+        if folders != nil {
+            self.foldersStrip.scrollToSelected(animated: wasShown)
+        }
+    }
+
+    /// OldGram: the title's menu opens under the bar, with the switches as they are, or closes.
+    func setMenu(isOpen: Bool, showsFolders: Bool, showsChannels: Bool) {
+        self.titleButton.isOpen = isOpen
+        if isOpen {
+            let menuView: MessagesMenu2k17View
+            let isNew: Bool
+            if let current = self.menuView {
+                menuView = current
+                isNew = false
+            } else {
+                menuView = MessagesMenu2k17View(frame: CGRect())
+                menuView.foldersChanged = self.menuFoldersChanged
+                menuView.channelsChanged = self.menuChannelsChanged
+                menuView.editFoldersPressed = self.editFoldersPressed
+                menuView.dismissRequested = self.menuDismissRequested
+                // Over the band and the lists, under the bar, out of which it slides.
+                self.insertSubview(menuView, belowSubview: self.barView)
+                self.menuView = menuView
+                isNew = true
+                // The keyboard goes: the menu covers the field.
+                self.searchBand.endSearchEditing()
+            }
+            menuView.update(strings: self.menuStrings, colors: moreScreen2k17Colors(theme: self.presentationData.theme), accent: messagesMenu2k17Accent(theme: self.presentationData.theme), isDark: self.presentationData.theme.overallDarkAppearance, showsFolders: showsFolders, showsChannels: showsChannels)
+            if let currentLayout = self.currentLayout {
+                self.layoutMenu(menuView, layout: currentLayout)
+            }
+            if isNew {
+                menuView.animateIn()
+            }
+        } else if let menuView = self.menuView {
+            self.menuView = nil
+            menuView.animateOut(completion: { [weak menuView] in
+                menuView?.removeFromSuperview()
+            })
+        }
+    }
+
+    private func layoutMenu(_ menuView: MessagesMenu2k17View, layout: ContainerViewLayout) {
+        let barHeight = (layout.navigationBarStatusBarHeight ?? 0.0) + Tokens2k17.More.barHeight
+        menuView.frame = CGRect(origin: CGPoint(), size: layout.size)
+        menuView.updateLayout(size: layout.size, top: barHeight, leftInset: layout.safeInsets.left, rightInset: layout.safeInsets.right)
+    }
+
+    private func updateFoldersStrip() {
+        guard let folders = self.folders else {
+            return
+        }
+        let colors = self.colors
+        self.foldersStrip.update(folders: folders, selectedIndex: self.selectedFolderIndex, strings: self.menuStrings, colors: moreScreen2k17Colors(theme: self.presentationData.theme), accent: messagesMenu2k17Accent(theme: self.presentationData.theme), counterColors: (unmuted: colors.counter, muted: colors.mutedCounter, text: colors.counterText))
     }
 
     /// The dialogs: a spinner in the middle while the first ones load, one under the rows while more do, and
@@ -164,6 +253,12 @@ final class MessagesScreen2k17ContentView: UIView {
         let isSearching = !trimmed.isEmpty
         self.searchList.isHidden = !isSearching
         self.dialogsList.isHidden = isSearching
+        // OldGram: the folder tabs are the dialogs': the search's sections go across all chats.
+        let stripWasHidden = self.foldersStrip.isHidden
+        self.foldersStrip.isHidden = self.folders == nil || isSearching
+        if stripWasHidden != self.foldersStrip.isHidden, let currentLayout = self.currentLayout {
+            self.update(layout: currentLayout)
+        }
         // The search's sections have Friends' headers, with a hairline along their tops, and the one at the list's top
         // stays there as the list scrolls: with the band's own hairline right above it the line would be doubled.
         self.bandSeparatorView.isHidden = isSearching
@@ -182,8 +277,8 @@ final class MessagesScreen2k17ContentView: UIView {
         // CLAUDE.md, "iOS 26/27 windows and touch delivery").
         self.backgroundColor = colors.background
         self.barView.backgroundColor = colors.barBackground
-        self.titleLabel.textColor = colors.barForeground
-        self.titleLabel.text = self.strings.title
+        self.titleButton.update(title: self.strings.title, color: colors.barForeground, hint: self.menuStrings.titleHint)
+        self.updateFoldersStrip()
         self.composeButton.update(image: MessagesIcon2k17.compose.image(color: colors.barForeground), accessibilityLabel: self.strings.compose)
         // The band's texts («Поиск», «Отмена») are Friends'; its colours Friends' with the bar's hairline along its top.
         self.searchBand.update(strings: FriendsScreen2k17Strings(languageCode: self.presentationData.strings.baseLanguageCode), colors: colors.searchBand, isDark: self.presentationData.theme.overallDarkAppearance)
@@ -209,14 +304,13 @@ final class MessagesScreen2k17ContentView: UIView {
         let composeFrame = CGRect(x: moreScreen2k17Round(composeCenterX - composeTapSize / 2.0), y: moreScreen2k17Round(composeCenterY - composeTapSize / 2.0), width: composeTapSize, height: composeTapSize)
         self.composeButton.frame = composeFrame
 
-        // The title, centred on the screen; it keeps as far from the left safe edge as the compose glyph is from the
-        // right one.
+        // The title with its chevron, centred on the screen; it keeps as far from the left safe edge as the compose
+        // glyph is from the right one. Its button is the bar's height under the status bar.
         let titleMinX = leftInset + (size.width - rightInset - composeFrame.minX)
         let titleMaxX = composeFrame.minX
-        let titleFittingWidth = ceil(self.titleLabel.sizeThatFits(CGSize(width: size.width, height: barHeight)).width)
-        let titleWidth = min(titleFittingWidth, max(0.0, titleMaxX - titleMinX))
+        let titleWidth = min(self.titleButton.contentWidth, max(0.0, titleMaxX - titleMinX))
         let titleX = horizontallyCenteredOrigin(width: titleWidth, containerWidth: size.width, minX: titleMinX, maxX: titleMaxX)
-        self.titleLabel.frame = moreScreen2k17TextFrame(font: Tokens2k17.More.titleFont, x: titleX, baseline: statusBarHeight + Tokens2k17.More.titleBaseline, maxX: titleX + titleWidth)
+        self.titleButton.frame = CGRect(x: titleX, y: statusBarHeight, width: titleWidth, height: Tokens2k17.More.barHeight)
 
         // The search band under the bar, the bar's hairline along its top; the field reaches further right than
         // Friends', the list having no section index.
@@ -225,9 +319,18 @@ final class MessagesScreen2k17ContentView: UIView {
         self.searchBand.updateLayout(leftInset: leftInset, rightInset: rightInset, fieldRightInset: Tokens2k17.Messages.searchFieldRightInset)
         self.bandSeparatorView.frame = CGRect(x: 0.0, y: bandFrame.maxY - UIScreenPixel, width: size.width, height: UIScreenPixel)
 
+        // OldGram: the folder tabs under the band, while they are shown (their hairline under them, over the band's).
+        var listTop = bandFrame.maxY
+        if !self.foldersStrip.isHidden {
+            let stripFrame = CGRect(x: 0.0, y: bandFrame.maxY, width: size.width, height: Tokens2k17.Messages.Folders.stripHeight)
+            self.foldersStrip.frame = stripFrame
+            self.foldersStrip.updateLayout(size: stripFrame.size, leftInset: leftInset, rightInset: rightInset)
+            listTop = stripFrame.maxY
+        }
+
         // The lists under the band, to the bottom of the screen, scrolling under the tab bar; their ends scroll clear of
         // it, or of the keyboard while it covers more.
-        let listFrame = CGRect(x: 0.0, y: bandFrame.maxY, width: size.width, height: max(0.0, size.height - bandFrame.maxY))
+        let listFrame = CGRect(x: 0.0, y: listTop, width: size.width, height: max(0.0, size.height - listTop))
         let keyboardTop = size.height - (layout.inputHeight ?? 0.0)
         let keyboardInset = max(0.0, listFrame.maxY - keyboardTop)
         let bottomInset = max(max(layout.intrinsicInsets.bottom, layout.safeInsets.bottom), keyboardInset)
@@ -235,5 +338,14 @@ final class MessagesScreen2k17ContentView: UIView {
             list.frame = listFrame
             list.update(size: listFrame.size, leftInset: leftInset, rightInset: rightInset, bottomInset: bottomInset)
         }
+
+        if let menuView = self.menuView {
+            self.layoutMenu(menuView, layout: layout)
+        }
     }
+}
+
+/// OldGram: the menu's switches and the selected folder tab: the tab bar's selected blue.
+func messagesMenu2k17Accent(theme: PresentationTheme) -> UIColor {
+    return theme.overallDarkAppearance ? Tokens2k17.TabBar.night.selectedIcon : Tokens2k17.TabBar.day.selectedIcon
 }

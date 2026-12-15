@@ -952,8 +952,7 @@ struct PremiumIntroConfiguration {
     fileprivate init(perks: [PremiumPerk], businessPerks: [PremiumPerk]) {
         // OldGram: no "Wallpapers" perk, from the server's order or the default one: OldGram cannot set a wallpaper
         // for both sides of a chat, so the list and its demo pages do not advertise it. The enum case stays.
-        // OldGram: no "Folder Tags" perk either: chat folders are removed.
-        self.perks = perks.filter { $0 != .wallpapers && $0 != .folderTags }
+        self.perks = perks.filter { $0 != .wallpapers }
         self.businessPerks = businessPerks
     }
     
@@ -2616,7 +2615,39 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
                     ))))
                 }
                 
-                // OldGram: no "Tag Your Chats" item: it opened the chat folders settings, and chat folders are removed.
+                perksItems.append(AnyComponentWithIdentity(id: perksItems.count, component: AnyComponent(ListActionItemComponent(
+                    theme: environment.theme,
+                    style: .glass,
+                    title: AnyComponent(VStack([
+                        AnyComponentWithIdentity(id: AnyHashable(0), component: AnyComponent(MultilineTextComponent(
+                            text: .plain(NSAttributedString(
+                                string: strings.Business_TagYourChats,
+                                font: Font.regular(presentationData.listsFontSize.baseDisplaySize),
+                                textColor: environment.theme.list.itemPrimaryTextColor
+                            )),
+                            maximumNumberOfLines: 0
+                        ))),
+                        AnyComponentWithIdentity(id: AnyHashable(1), component: AnyComponent(MultilineTextComponent(
+                            text: .plain(NSAttributedString(
+                                string: strings.Business_TagYourChatsInfo,
+                                font: Font.regular(floor(presentationData.listsFontSize.baseDisplaySize * 13.0 / 17.0)),
+                                textColor: environment.theme.list.itemSecondaryTextColor
+                            )),
+                            maximumNumberOfLines: 0,
+                            lineSpacing: 0.18
+                        )))
+                    ], alignment: .left, spacing: 2.0)),
+                    leftIcon: .custom(AnyComponentWithIdentity(id: 0, component: AnyComponent(PerkIconComponent(
+                        backgroundColor: UIColor(rgb: 0x4492ff),
+                        iconName: "Item List/Icons/Tag"
+                    ))), false),
+                    action: { _ in
+                        guard let accountContext else {
+                            return
+                        }
+                        push(accountContext.sharedContext.makeFilterSettingsController(context: accountContext, modal: false, scrollToTags: true, dismissed: nil))
+                    }
+                ))))
                 
                 perksItems.append(AnyComponentWithIdentity(id: perksItems.count, component: AnyComponent(ListActionItemComponent(
                     theme: environment.theme,

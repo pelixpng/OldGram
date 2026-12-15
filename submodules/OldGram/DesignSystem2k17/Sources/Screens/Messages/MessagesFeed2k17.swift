@@ -4,6 +4,7 @@ import SwiftSignalKit
 import TelegramCore
 import AccountContext
 import TelegramPresentationData
+import ChatListUI
 
 // OldGram: the dialogs of the 2к17 Messages tab (MessagesScreen2k17), live: Telegram's root chat list without channels and
 // the Replies chat, as the tab showed it while it was Telegram's own list (`oldGramHidesChannels`), made into the reference's rows
@@ -38,11 +39,12 @@ struct MessagesFeedState2k17 {
 
 /// Whether the tab lists `peer`: today's tab's rule (ChatListNodeLocation.swift, chatListPeerIsLeftOutOfMessagesTab: no
 /// channels, no Replies chat) plus ChatListUI's community rule (a community shows only while it is collapsed into a row).
-private func messagesFeed2k17Lists(_ peer: EnginePeer) -> Bool {
+/// OldGram: channels too while the tab's menu shows them (`showsChannels`, MessagesSettings2k17).
+private func messagesFeed2k17Lists(_ peer: EnginePeer, showsChannels: Bool) -> Bool {
     switch peer {
     case let .channel(channel):
         if case .broadcast = channel.info {
-            return false
+            return showsChannels
         }
         return true
     case let .user(user):
@@ -56,13 +58,21 @@ private func messagesFeed2k17Lists(_ peer: EnginePeer) -> Bool {
 
 /// The root chat list's newest `count` chats, as the tab's filter leaves them (ChatListNodeLocation's predicate for
 /// `oldGramHidesChannels`): the database drops the channels and the Replies chat and keeps the list's layout, its pinned
-/// chats and its archive row.
-private func messagesFeed2k17List(context: AccountContext, count: Int) -> Signal<EngineChatList, NoError> {
+/// chats and its archive row. With `showsChannels` the channels stay. In a chat folder (`folder`, while the tab shows
+/// folders) it is the folder's list, as Telegram's list shows a folder, without the Replies chat and, unless
+/// `showsChannels`, without channels (ChatListUI's oldGramMessagesTabFolderPredicate): a folder has no archive row.
+private func messagesFeed2k17List(context: AccountContext, count: Int, showsChannels: Bool, folder: ChatListFilterData?) -> Signal<EngineChatList, NoError> {
     let accountPeerId = context.account.peerId
-    let view = context.account.viewTracker.tailChatListView(groupId: EngineChatList.Group.root._asGroup(), filterPredicate: .init(includePeerIds: Set(), excludePeerIds: Set(), pinnedPeerIds: [], messageCounterKind: nil, includeAdditionalPeerGroupIds: [], keepsGroupLayout: true, include: { peer, _, _, _, _ in
-        return messagesFeed2k17Lists(EnginePeer(peer))
+    // The view's and the predicate's types are Postbox's: they are never named here (no Postbox import in OldGram code).
+    if let folder {
+        return context.account.viewTracker.tailChatListView(groupId: EngineChatList.Group.root._asGroup(), filterPredicate: oldGramMessagesTabFolderPredicate(filter: folder, accountPeerId: accountPeerId, showsChannels: showsChannels), count: count)
+        |> map { update -> EngineChatList in
+            return EngineChatList(update.0, accountPeerId: accountPeerId)
+        }
+    }
+    return context.account.viewTracker.tailChatListView(groupId: EngineChatList.Group.root._asGroup(), filterPredicate: .init(includePeerIds: Set(), excludePeerIds: Set(), pinnedPeerIds: [], messageCounterKind: nil, includeAdditionalPeerGroupIds: [], keepsGroupLayout: true, include: { peer, _, _, _, _ in
+        return messagesFeed2k17Lists(EnginePeer(peer), showsChannels: showsChannels)
     }), count: count)
-    return view
     |> map { update -> EngineChatList in
         return EngineChatList(update.0, accountPeerId: accountPeerId)
     }
@@ -150,6 +160,13 @@ final class MessagesFeed2k17 {
     private static let preloadCount: Int = 30
 
     private let context: AccountContext
+    /// OldGram: whether the list has channels too, and the chat folder it shows (nil: all chats), as the tab's menu
+    /// sets them (MessagesSettings2k17, the folders strip).
+    private var showsChannels: Bool
+    private var folder: ChatListFilterData?
+    /// Counts the lists subscribed: a list that arrives for an older one (before the channels or the folder changed) is
+    /// dropped.
+    private var generation: Int = 0
     /// The window's size: the chats the list is asked for.
     private var count: Int = MessagesFeed2k17.pageSize
     /// The last list that came for the window, or for the window before it grew while the grown one has nothing yet.
@@ -168,8 +185,10 @@ final class MessagesFeed2k17 {
     /// Called on the main queue after every change of `state`, with the new state.
     var stateUpdated: ((MessagesFeedState2k17) -> Void)?
 
-    init(context: AccountContext) {
+    init(context: AccountContext, showsChannels: Bool, folder: ChatListFilterData?) {
         self.context = context
+        self.showsChannels = showsChannels
+        self.folder = folder
 
         self.subscribe()
 
@@ -211,6 +230,20 @@ final class MessagesFeed2k17 {
         self.assemble()
     }
 
+    /// OldGram: the list with or without channels, or another folder's (nil: all chats): it starts again from its first
+    /// window, a spinner in the middle until it comes.
+    func update(showsChannels: Bool, folder: ChatListFilterData?) {
+        if self.showsChannels == showsChannels && self.folder == folder {
+            return
+        }
+        self.showsChannels = showsChannels
+        self.folder = folder
+        self.count = MessagesFeed2k17.pageSize
+        self.page = nil
+        self.publish(MessagesFeedState2k17(rows: [], isLoading: true, isLoadingMore: false, preloadItems: Set()))
+        self.subscribe()
+    }
+
     /// Re-checks who is online and formats the times again (the screen calls it from viewWillAppear).
     func refresh() {
         self.assemble()
@@ -222,7 +255,9 @@ final class MessagesFeed2k17 {
         let context = self.context
         let accountPeerId = context.account.peerId
         let count = self.count
-        let signal = combineLatest(messagesFeed2k17List(context: context, count: count), notifications2k17TextPresentationData(context: context))
+        self.generation += 1
+        let generation = self.generation
+        let signal = combineLatest(messagesFeed2k17List(context: context, count: count, showsChannels: self.showsChannels, folder: self.folder), notifications2k17TextPresentationData(context: context))
         |> map { list, presentationData -> MessagesFeed2k17Page in
             let contentSettings = context.currentContentSettings.with { $0 }
             let strings2k17 = MessagesScreen2k17Strings(languageCode: presentationData.strings.baseLanguageCode)
@@ -246,7 +281,7 @@ final class MessagesFeed2k17 {
         }
         self.listDisposable.set((signal
         |> deliverOnMainQueue).start(next: { [weak self] page in
-            guard let self, page.count == self.count else {
+            guard let self, generation == self.generation, page.count == self.count else {
                 return
             }
             // A grown window may first come with nothing but the gap being fetched: the rows shown stay until it has its
