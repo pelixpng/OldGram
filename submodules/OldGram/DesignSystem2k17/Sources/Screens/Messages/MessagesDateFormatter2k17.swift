@@ -1,10 +1,10 @@
 import Foundation
 import TelegramPresentationData
 
-// OldGram: the time or date at the right of a 2к17 dialog's first line (MessagesScreen2k17), as the reference's dialogs wrote it in
-// 2017, in the app's language (Russian, English otherwise) and the device's time zone. The time follows Telegram's 12- or
-// 24-hour setting and an older date Telegram's order of day and month (PresentationDateTimeFormat). Its own words and
-// month abbreviations, not DateFormatter's, which would write "сент.":
+// OldGram: the time or date at the right of a 2к17 dialog's first line (MessagesScreen2k17), as the reference's dialogs
+// wrote it in 2017, in the app's language (Russian, English otherwise) and the device's time zone. The time follows
+// Telegram's 12- or 24-hour setting and an older date Telegram's order of day and month (PresentationDateTimeFormat).
+// Its own words and month abbreviations, not DateFormatter's, which would write "сент.":
 //
 //   Russian         English
 //   14:37           14:37 / 2:37 PM      (today; also a time later today, a clock ahead of the device's)
@@ -15,7 +15,8 @@ import TelegramPresentationData
 /// Formats the time column of the Messages tab's rows. Pure: everything it reads is given to it, the current time
 /// included.
 struct MessagesDateFormatter2k17 {
-    /// The months' abbreviations, January's first: the reference's Russian ones (genitive, "мая" for May) and English ones.
+    /// The months' abbreviations, January's first: the reference's Russian ones (genitive, "мая" for May) and English
+    /// ones.
     private static let russianMonths: [String] = ["янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"]
     private static let englishMonths: [String] = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 

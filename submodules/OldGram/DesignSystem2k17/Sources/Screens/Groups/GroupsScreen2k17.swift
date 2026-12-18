@@ -8,16 +8,16 @@ import AccountContext
 import TelegramPresentationData
 
 // OldGram: the 2к17 Groups screen (Группы), which the More tab's Groups row pushes (MoreScreen2k17): the account's
-// Telegram channels and groups as the reference's 2017 list of communities showed them. The More tab's blue bar with the back
-// chevron and the centred title (the reference's dropdown chevron and globe are left out); under it Friends' grey band with the
-// search field (FriendsSearchBand2k17View); then the list (GroupsList2k17View); at the bottom Friends' toolbar with "N
-// подписок | M в управлении" (FriendsSegmentedControl2k17): the broadcast channels the account is in, and the channels
-// and groups it created or administers (GroupsCommunities2k17). The search filters the selected segment's list as it is
-// typed, and while it holds text a second section, «Глобальный поиск», lists the public channels and groups Telegram's
-// server finds (GroupsGlobalSearch2k17). A row opens the channel or group over this screen, which stays on the stack
-// under it. The reference had the toolbar above its tab bar; this screen is pushed over the tabs, so the toolbar is at the bottom
-// of the screen, as Friends'. Metrics and colours are in Tokens2k17.Groups (the chrome's in Tokens2k17.Friends), the
-// texts in GroupsScreen2k17Strings.
+// Telegram channels and groups as the reference's 2017 list of communities showed them. The More tab's blue bar with
+// the back chevron and the centred title (the reference's dropdown chevron and globe are left out); under it Friends'
+// grey band with the search field (FriendsSearchBand2k17View); then the list (GroupsList2k17View); at the bottom
+// Friends' toolbar with "N подписок | M в управлении" (FriendsSegmentedControl2k17): the broadcast channels the account
+// is in, and the channels and groups it created or administers (GroupsCommunities2k17). The search filters the selected
+// segment's list as it is typed, and while it holds text a second section, «Глобальный поиск», lists the public
+// channels and groups Telegram's server finds (GroupsGlobalSearch2k17). A row opens the channel or group over this
+// screen, which stays on the stack under it. The reference had the toolbar above its tab bar; this screen is pushed
+// over the tabs, so the toolbar is at the bottom of the screen, as Friends'. Metrics and colours are in
+// Tokens2k17.Groups (the chrome's in Tokens2k17.Friends), the texts in GroupsScreen2k17Strings.
 final class GroupsScreen2k17: ViewController {
     private let context: AccountContext
     private let communities: GroupsCommunities2k17

@@ -110,7 +110,9 @@ public class ItemListInfoItem: InfoListItem, ItemListItem {
         closeAction: (() -> Void)?
     ) {
         self.sectionId = sectionId
-        super.init(presentationData: presentationData, systemStyle: systemStyle, title: title, text: text, style: style, linkAction: linkAction, closeAction: closeAction)
+        // OldGram: legacy rows under 2к17's classic lists. Only the list item: the plain InfoListItem is also a card in
+        // other screens (profiles, the contact list's notice), which keep their look.
+        super.init(presentationData: presentationData, systemStyle: itemListResolvedSystemStyle(systemStyle), title: title, text: text, style: style, linkAction: linkAction, closeAction: closeAction)
     }
     
     override public func nodeConfiguredForParams(async: @escaping (@escaping () -> Void) -> Void, params: ListViewItemLayoutParams, synchronousLoads: Bool, neighbors: ListViewItemNeighbors, completion: @escaping (ListViewItemNode, @escaping () -> (Signal<Void, NoError>?, (ListViewItemApply) -> Void)) -> Void) {

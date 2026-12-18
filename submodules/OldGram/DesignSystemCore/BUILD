@@ -14,6 +14,8 @@ swift_library(
     deps = [
         "//submodules/Display:Display",
         "//submodules/AccountContext:AccountContext",
+        # A system's page of a person or a channel (OldGramDesignSystemEntry.makePeerProfile) takes it as an EnginePeer.
+        "//submodules/TelegramCore:TelegramCore",
         # A system's root tabs carry its own bar (TabBarControllerCustomBar).
         "//submodules/TabBarUI:TabBarUI",
     ],

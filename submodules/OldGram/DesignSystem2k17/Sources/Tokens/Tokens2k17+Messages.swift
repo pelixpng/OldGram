@@ -8,14 +8,15 @@ extension Tokens2k17 {
     /// The Messages tab (MessagesScreen2k17), the middle tab: More's blue bar with the title and a compose glyph on the
     /// right, Friends' grey band with the round search field (no section index, so the field reaches 8 pt from the right),
     /// then the chats in a plain list, 71 pt rows with hairlines across the whole width. Measured from a 640 x 1136 @2x
-    /// screenshot of the reference's screen of 2017 resized to 1135 x 2022 (3.5625 px/pt across, from the tab icons' pitch; 3.5599
-    /// down, from the 71 pt rows' pitch); the counter, the dot, the online dot, the mute glyph and the typing dots, which it
-    /// does not show, from a screenshot of the reference's later version through the same pipeline and from a 375 pt promo picture, placed on the
-    /// 2017 grid (measurements.md). Sizes come from cap heights, x-heights and digit heights against SF, weights from the
-    /// ink against Inter renderings, baselines from the ink's half-height edges, circles and capsules from fits to their
-    /// edges. The glyphs (MessagesIcon2k17) were drawn from their specs through the same resize to check them. Edges are
-    /// good to about 0.15 pt, text sizes to about 0.25 pt. The reference's tinted row for unread chats and its box behind one's own
-    /// unread message are not used: the later version's counter and dot say the same on every row.
+    /// screenshot of the reference's screen of 2017 resized to 1135 x 2022 (3.5625 px/pt across, from the tab icons'
+    /// pitch; 3.5599 down, from the 71 pt rows' pitch); the counter, the dot, the online dot, the mute glyph and the
+    /// typing dots, which it does not show, from a screenshot of the reference's later version through the same
+    /// pipeline and from a 375 pt promo picture, placed on the 2017 grid (measurements.md). Sizes come from cap
+    /// heights, x-heights and digit heights against SF, weights from the ink against Inter renderings, baselines from
+    /// the ink's half-height edges, circles and capsules from fits to their edges. The glyphs (MessagesIcon2k17) were
+    /// drawn from their specs through the same resize to check them. Edges are good to about 0.15 pt, text sizes to
+    /// about 0.25 pt. The reference's tinted row for unread chats and its box behind one's own unread message are not
+    /// used: the later version's counter and dot say the same on every row.
     public enum Messages {
         /// The compose glyph (Telegram's new message screen): a 2 pt rounded square with a pencil across its top-right
         /// corner, in a square this size (MessagesIcon2k17.compose).
@@ -64,8 +65,8 @@ extension Tokens2k17 {
         /// in the reference), and the name's offset after it: the group glyph's 3.3 pt of air after the ink.
         public static let secretGlyphSize = CGSize(width: 9.0, height: 10.0)
         public static let secretNameOffset: CGFloat = 12.0
-        /// The space between the name's end and the mute glyph after it (measured 4.5 for the phone glyph the reference had in that
-        /// place; the later version has 7.5 before its mute glyph).
+        /// The space between the name's end and the mute glyph after it (measured 4.5 for the phone glyph the reference
+        /// had in that place; the later version has 7.5 before its mute glyph).
         public static let nameGlyphSpacing: CGFloat = 4.5
         /// A muted chat's glyph after the name (MessagesIcon2k17.mute, a speaker struck through): its box, and how far its
         /// top is above the name's baseline (measured 11.0 on the reference's later version).
@@ -93,24 +94,26 @@ extension Tokens2k17 {
         /// The small avatar's lettered placeholder (not measured).
         public static let smallAvatarFontSize: CGFloat = 13.0
 
-        /// The unread counter (from the reference's later version): a capsule counterHeight tall and at least as wide (measured 24, radius 12),
-        /// its right edge at rightInset, centred counterCenterAboveBaseline above the preview's baseline (the line's
-        /// middle); the preview stops counterSpacing before it. The failed mark ("!") has the same shape in red. The padding
-        /// is added to the text's width rounded up to a whole point, as the cell measures it: the reference's 7.35 around "49"'s own
-        /// 18.3 pt make 33 pt, and so do 7.0 around 19. With 7.5 a digit 9.15 pt wide (10 rounded up) would make a 25 pt
-        /// pill where the reference has a 24 pt circle (measured 23.8 on the promo picture), and "49" 34 pt.
+        /// The unread counter (from the reference's later version): a capsule counterHeight tall and at least as wide
+        /// (measured 24, radius 12), its right edge at rightInset, centred counterCenterAboveBaseline above the
+        /// preview's baseline (the line's middle); the preview stops counterSpacing before it. The failed mark ("!")
+        /// has the same shape in red. The padding is added to the text's width rounded up to a whole point, as the cell
+        /// measures it: the reference's 7.35 around "49"'s own 18.3 pt make 33 pt, and so do 7.0 around 19. With 7.5 a
+        /// digit 9.15 pt wide (10 rounded up) would make a 25 pt pill where the reference has a 24 pt circle (measured
+        /// 23.8 on the promo picture), and "49" 34 pt.
         public static let counterHeight: CGFloat = 24.0
         public static let counterHorizontalPadding: CGFloat = 7.0
         /// The counter's digits (measured 15 regular, white).
         public static let counterFont: UIFont = UIFont.systemFont(ofSize: 15.0)
         public static let counterCenterAboveBaseline: CGFloat = 4.5
         public static let counterSpacing: CGFloat = 8.0
-        /// From the reference's later version, the mark of one's own message the other side has not read: a dot (measured 7.98) centred where a
-        /// one-digit counter's centre would be.
+        /// From the reference's later version, the mark of one's own message the other side has not read: a dot
+        /// (measured 7.98) centred where a one-digit counter's centre would be.
         public static let unreadDotSize: CGFloat = 8.0
 
-        /// The online dot on the avatar's lower right (from the reference's later version; measured 10.0 with a 2.45 ring in the row's colour)
-        /// and its centre from the avatar's (measured (24, 22) on a 64 pt avatar, scaled to 56).
+        /// The online dot on the avatar's lower right (from the reference's later version; measured 10.0 with a 2.45
+        /// ring in the row's colour) and its centre from the avatar's (measured (24, 22) on a 64 pt avatar, scaled to
+        /// 56).
         public static let onlineDotSize: CGFloat = 10.0
         public static let onlineRingWidth: CGFloat = 2.5
         public static let onlineCenterOffset = CGPoint(x: 21.0, y: 19.25)

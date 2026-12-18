@@ -81,6 +81,8 @@ final class StorageKeepSizeComponent: Component {
         
         private var component: StorageKeepSizeComponent?
         private weak var state: EmptyComponentState?
+        /// OldGram: the block's edge hairlines under 2к17's classic lists.
+        private var oldGramEdges: OldGramClassicBlockEdges?
         
         override init(frame: CGRect) {
             self.titles = (0 ..< 4).map { _ in ComponentView<Empty>() }
@@ -89,7 +91,8 @@ final class StorageKeepSizeComponent: Component {
             super.init(frame: frame)
             
             self.clipsToBounds = true
-            self.layer.cornerRadius = 26.0
+            // OldGram: square under 2к17's classic lists (OldGramClassicBlockEdges).
+            self.layer.cornerRadius = OldGramClassicBlockEdges.blockCornerRadius
         }
         
         required init?(coder: NSCoder) {
@@ -169,6 +172,9 @@ final class StorageKeepSizeComponent: Component {
                 }
                 transition.setFrame(view: sliderView, frame: CGRect(origin: CGPoint(x: floorToScreenPixels((availableSize.width - sliderSize.width) / 2.0), y: 41.0), size: sliderSize))
             }
+            
+            // OldGram: the block's edge hairlines under 2к17's classic lists.
+            OldGramClassicBlockEdges.update(&self.oldGramEdges, view: self, size: CGSize(width: availableSize.width, height: height), theme: component.theme, transition: transition)
                         
             return CGSize(width: availableSize.width, height: height)
         }

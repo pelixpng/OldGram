@@ -62,12 +62,15 @@ final class DataButtonComponent: Component {
         
         private var highlightBackgroundFrame: CGRect?
         private var highlightBackgroundLayer: SimpleLayer?
+        /// OldGram: the block's edge hairlines under 2к17's classic lists.
+        private var oldGramEdges: OldGramClassicBlockEdges?
         
         override init(frame: CGRect) {
             super.init(frame: frame)
 
             self.clipsToBounds = true
-            self.layer.cornerRadius = 26.0
+            // OldGram: square under 2к17's classic lists (OldGramClassicBlockEdges).
+            self.layer.cornerRadius = OldGramClassicBlockEdges.blockCornerRadius
             
             self.highligthedChanged = { [weak self] isHighlighted in
                 guard let self, let component = self.component, let highlightBackgroundFrame = self.highlightBackgroundFrame else {
@@ -135,7 +138,8 @@ final class DataButtonComponent: Component {
                 containerSize: CGSize(width: availableSize.width, height: 100.0)
             )
             
-            let height: CGFloat = 52.0
+            // OldGram: 2к17's classic lists: a 44 pt row, iOS 11's cell (52 pt is the glass row's).
+            let height: CGFloat = OldGramClassicLists.isEnabled ? 44.0 : 52.0
             
             let titleFrame = CGRect(origin: CGPoint(x: floor((availableSize.width - titleSize.width) / 2.0), y: floor((height - titleSize.height) / 2.0)), size: titleSize)
             
@@ -148,6 +152,9 @@ final class DataButtonComponent: Component {
             }
             
             self.highlightBackgroundFrame = CGRect(origin: CGPoint(), size: CGSize(width: availableSize.width, height: height))
+            
+            // OldGram: the block's edge hairlines under 2к17's classic lists.
+            OldGramClassicBlockEdges.update(&self.oldGramEdges, view: self, size: CGSize(width: availableSize.width, height: height), theme: component.theme, transition: transition)
             
             return CGSize(width: availableSize.width, height: height)
         }

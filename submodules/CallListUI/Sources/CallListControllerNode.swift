@@ -1008,7 +1008,9 @@ final class CallListControllerNode: ASDisplayNode {
             // iPhone Duo: a side with a strip keeps the block 16pt clear of it (the profile's section rule);
             // without a strip both margins are today's.
             // `max(inset, 16)`: this list has always kept 16pt, also below 320pt wide.
-            let margins = layout.listSideMargins(base: max(inset, 16.0))
+            // OldGram: under 2к17's classic lists the blocks are full width: no side margin, only the safe insets and a
+            // side strip (iPhone Duo), so the margin overlays shrink to those insets.
+            let margins = OldGramClassicLists.isEnabled ? itemListClassicSideMargins(layout: layout) : layout.listSideMargins(base: max(inset, 16.0))
             insets.left += margins.left
             insets.right += margins.right
             

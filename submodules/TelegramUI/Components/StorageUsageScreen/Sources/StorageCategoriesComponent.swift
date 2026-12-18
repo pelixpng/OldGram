@@ -89,12 +89,15 @@ final class StorageCategoriesComponent: Component {
         
         private var component: StorageCategoriesComponent?
         private weak var state: EmptyComponentState?
+        /// OldGram: the block's edge hairlines under 2к17's classic lists.
+        private var oldGramEdges: OldGramClassicBlockEdges?
         
         override init(frame: CGRect) {
             super.init(frame: frame)
             
             self.clipsToBounds = true
-            self.layer.cornerRadius = 26.0
+            // OldGram: square under 2к17's classic lists (OldGramClassicBlockEdges).
+            self.layer.cornerRadius = OldGramClassicBlockEdges.blockCornerRadius
         }
         
         required init?(coder: NSCoder) {
@@ -275,6 +278,9 @@ final class StorageCategoriesComponent: Component {
             }
             
             self.backgroundColor = component.theme.list.itemBlocksBackgroundColor
+            
+            // OldGram: the block's edge hairlines under 2к17's classic lists.
+            OldGramClassicBlockEdges.update(&self.oldGramEdges, view: self, size: CGSize(width: availableSize.width, height: contentHeight), theme: component.theme, transition: transition)
             
             return CGSize(width: availableSize.width, height: contentHeight)
         }

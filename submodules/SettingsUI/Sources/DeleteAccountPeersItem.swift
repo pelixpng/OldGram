@@ -95,7 +95,7 @@ class DeleteAccountPeersItem: ListViewItem, ItemListItem {
     init(context: AccountContext, theme: PresentationTheme, systemStyle: ItemListSystemStyle = .legacy, strings: PresentationStrings, peers: [EnginePeer], sectionId: ItemListSectionId) {
         self.context = context
         self.theme = theme
-        self.systemStyle = systemStyle
+        self.systemStyle = itemListResolvedSystemStyle(systemStyle) // OldGram: legacy rows under 2к17's classic lists
         self.strings = strings
         self.peers = peers
         self.sectionId = sectionId

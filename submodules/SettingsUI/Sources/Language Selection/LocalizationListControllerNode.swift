@@ -706,7 +706,13 @@ final class LocalizationListControllerNode: ViewControllerTracingNode {
         
         var listInsets = layout.insets(options: [.input])
         listInsets.top += navigationBarHeight
-        if layout.size.width >= 320.0 {
+        if OldGramClassicLists.isEnabled {
+            // OldGram: under 2к17's classic lists the blocks are full width: no side margin, only the safe insets and a
+            // side strip (iPhone Duo), so the margin overlays shrink to those insets.
+            let margins = itemListClassicSideMargins(layout: layout)
+            listInsets.left += margins.left
+            listInsets.right += margins.right
+        } else if layout.size.width >= 320.0 {
             // iPhone Duo: a side with a side strip keeps the list 16pt clear of it; without a strip both
             // margins are today's.
             let margins = layout.listSideMargins(base: max(16.0, floor((layout.size.width - 674.0) / 2.0)))

@@ -3,11 +3,11 @@ import UIKit
 import Display
 
 // OldGram: the segmented control in the middle of the 2к17 Notifications tab's bar (NotificationsScreen2k17),
-// "Уведомления | Комментарии", as UIKit's tinted control drew it on the reference's blue bar in 2017: a white frame with round
-// corners, a white line between two equal segments, the selected segment filled white with its title in the bar's blue,
-// the other clear with a white title. A pressed segment that is not selected is filled faintly. The selection changes
-// when the finger lifts on a segment, at once, as UIKit's did. Metrics and colours are in Tokens2k17.Notifications, the
-// frame and the fills are NotificationsIcon2k17's images.
+// "Уведомления | Комментарии", as UIKit's tinted control drew it on the reference's blue bar in 2017: a white frame
+// with round corners, a white line between two equal segments, the selected segment filled white with its title in the
+// bar's blue, the other clear with a white title. A pressed segment that is not selected is filled faintly. The
+// selection changes when the finger lifts on a segment, at once, as UIKit's did. Metrics and colours are in
+// Tokens2k17.Notifications, the frame and the fills are NotificationsIcon2k17's images.
 final class NotificationsSegmentedControl2k17: UIView {
     private let selectedFillView: UIImageView
     private let highlightFillView: UIImageView

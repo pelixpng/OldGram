@@ -1,9 +1,9 @@
 import Foundation
 import TelegramCore
 
-// OldGram: the rows of the 2к17 Messages tab (MessagesScreen2k17), the reference's dialogs of 2017: one row per chat, with every
-// value the row shows already resolved (the title, the avatar or Telegram's icon in its place, the glyphs, the time, the
-// preview line, the counter or the dot, the swipe actions and what a tap opens). The feeds make them
+// OldGram: the rows of the 2к17 Messages tab (MessagesScreen2k17), the reference's dialogs of 2017: one row per chat,
+// with every value the row shows already resolved (the title, the avatar or Telegram's icon in its place, the glyphs,
+// the time, the preview line, the counter or the dot, the swipe actions and what a tap opens). The feeds make them
 // (MessagesFeed2k17 for the dialogs, MessagesSearchFeed2k17 for the search, both by the rules of MessagesRowBuilder2k17);
 // the cell (MessagesRow2k17Cell) only lays a row out, and the list (MessagesList2k17View) tells rows apart by their id.
 

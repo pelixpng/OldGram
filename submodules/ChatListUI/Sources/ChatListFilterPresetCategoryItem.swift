@@ -47,7 +47,7 @@ final class ChatListFilterPresetCategoryItem: ListViewItem, ItemListItem, ItemLi
         remove: @escaping () -> Void
     ) {
         self.presentationData = presentationData
-        self.systemStyle = systemStyle
+        self.systemStyle = itemListResolvedSystemStyle(systemStyle) // OldGram: legacy rows under 2к17's classic lists
         self.title = title
         self.icon = icon
         self.isRevealed = isRevealed

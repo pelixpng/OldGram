@@ -5,8 +5,9 @@ import Display
 // OldGram: the 2к17 Messages tab's glyphs (MessagesScreen2k17), drawn in code with CoreGraphics as the Friends screen's are
 // (FriendsIcon2k17): the bar's compose glyph, the two people before a group's name, the padlock before a secret chat's
 // name and the struck-through speaker after a muted chat's. Points, y going down. Their geometry was fitted to the
-// screenshots of the reference's screens through the screenshots' own resize (measurements.md, section 9; Tokens2k17.Messages); the
-// padlock is not the reference's (it had no secret chats) and is drawn in the group glyph's box height and weight.
+// screenshots of the reference's screens through the screenshots' own resize (measurements.md, section 9;
+// Tokens2k17.Messages); the padlock is not the reference's (it had no secret chats) and is drawn in the group glyph's
+// box height and weight.
 enum MessagesIcon2k17: Hashable {
     /// The bar's compose glyph (Telegram's new message screen), in a Tokens2k17.Messages.composeSize square.
     case compose

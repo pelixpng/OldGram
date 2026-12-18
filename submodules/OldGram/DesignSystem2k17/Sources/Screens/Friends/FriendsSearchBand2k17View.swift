@@ -3,12 +3,12 @@ import UIKit
 import Display
 
 // OldGram: the search band of the 2к17 Friends screen (FriendsScreen2k17), under the bar: a light grey band with a white
-// rounded field, "Поиск" and the magnifier centred in it while it is empty and not being edited, as the reference's field showed
-// them. A tap on the field edits it: the magnifier moves to its left end, the text follows it, "Cancel" comes in right of
-// the field and the field shortens for it, as UIKit's search bar of the time did. The field clears with its own clear
-// button; Cancel clears it and ends the editing. The list filters as the text changes (FriendsScreen2k17ContentView).
-// The field is a UITextField; the magnifier and the placeholder are drawn over it and take no touches. Metrics and colours
-// are in Tokens2k17.Friends.
+// rounded field, "Поиск" and the magnifier centred in it while it is empty and not being edited, as the reference's
+// field showed them. A tap on the field edits it: the magnifier moves to its left end, the text follows it, "Cancel"
+// comes in right of the field and the field shortens for it, as UIKit's search bar of the time did. The field clears
+// with its own clear button; Cancel clears it and ends the editing. The list filters as the text changes
+// (FriendsScreen2k17ContentView). The field is a UITextField; the magnifier and the placeholder are drawn over it and
+// take no touches. Metrics and colours are in Tokens2k17.Friends.
 final class FriendsSearchBand2k17View: UIView, UITextFieldDelegate {
     private let field: FriendsSearchField2k17
     private let glassView: UIImageView
@@ -24,8 +24,8 @@ final class FriendsSearchBand2k17View: UIView, UITextFieldDelegate {
     /// The safe insets the band's content keeps from its sides.
     private var leftInset: CGFloat = 0.0
     private var rightInset: CGFloat = 0.0
-    // OldGram: the Messages tab (MessagesScreen2k17) has the same band, its resting field reaching further right, the reference's
-    // dialogs having no section index beside the list.
+    // OldGram: the Messages tab (MessagesScreen2k17) has the same band, its resting field reaching further right, the
+    // reference's dialogs having no section index beside the list.
     /// The resting field's distance from the band's right safe edge.
     private var fieldRightInset: CGFloat = Tokens2k17.Friends.searchFieldRightInset
 

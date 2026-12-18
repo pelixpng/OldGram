@@ -121,8 +121,8 @@ final class MessagesFolders2k17 {
 }
 
 /// An image with nothing in it, for the layer contents of views that draw nothing themselves but must get touches (root
-/// CLAUDE.md, "iOS 26/27 windows and touch delivery").
-private let messagesMenu2k17ClearImage: CGImage? = generateImage(CGSize(width: 1.0, height: 1.0), opaque: false, rotatedContext: { size, context in
+/// CLAUDE.md, "iOS 26/27 windows and touch delivery"). The News title menu's rows take it too (NewsMenu2k17View).
+let messagesMenu2k17ClearImage: CGImage? = generateImage(CGSize(width: 1.0, height: 1.0), opaque: false, rotatedContext: { size, context in
     context.clear(CGRect(origin: CGPoint(), size: size))
 })?.cgImage
 
@@ -148,6 +148,7 @@ private func messagesMenu2k17Chevron(color: UIColor) -> UIImage {
 }
 
 /// The bar's title with the chevron after it; a tap opens or closes the menu. It dims while pressed, as the bar's buttons.
+/// The News tab's title is one too (NewsScreen2k17).
 final class MessagesTitleButton2k17: UIControl {
     private let titleLabel: UILabel
     private let chevronView: UIImageView
@@ -227,8 +228,12 @@ final class MessagesTitleButton2k17: UIControl {
 
     /// The width of the title and the chevron after it.
     var contentWidth: CGFloat {
-        let titleWidth = ceil(self.titleLabel.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)).width)
-        return titleWidth + Tokens2k17.Messages.Menu.titleChevronSpacing + Tokens2k17.Messages.Menu.titleChevronSize.width
+        return self.titleWidth + Tokens2k17.Messages.Menu.titleChevronSpacing + Tokens2k17.Messages.Menu.titleChevronSize.width
+    }
+
+    /// The width of the title alone (News centres it, the chevron hanging after it).
+    var titleWidth: CGFloat {
+        return ceil(self.titleLabel.sizeThatFits(CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)).width)
     }
 
     /// The title's baseline in the button (the bar's title baseline, the button being the bar under the status bar).
@@ -253,6 +258,8 @@ final class MessagesTitleButton2k17: UIControl {
 /// dimmed content; a tap on the dimmed part closes it.
 final class MessagesMenu2k17View: UIView {
     private let dimView: UIControl
+    /// The panel's clip, from the bar's bottom edge down: the panel slides out from under that edge.
+    private let panelClipView: UIView
     private let panelView: UIView
     private let foldersRow: MessagesMenu2k17SwitchRow
     private let channelsRow: MessagesMenu2k17SwitchRow
@@ -270,6 +277,8 @@ final class MessagesMenu2k17View: UIView {
     override init(frame: CGRect) {
         self.dimView = UIControl()
         self.dimView.backgroundColor = UIColor.black
+        self.panelClipView = UIView()
+        self.panelClipView.clipsToBounds = true
         self.panelView = UIView()
         self.panelView.clipsToBounds = true
         self.foldersRow = MessagesMenu2k17SwitchRow()
@@ -281,7 +290,8 @@ final class MessagesMenu2k17View: UIView {
         super.init(frame: frame)
 
         self.addSubview(self.dimView)
-        self.addSubview(self.panelView)
+        self.addSubview(self.panelClipView)
+        self.panelClipView.addSubview(self.panelView)
         self.panelView.addSubview(self.foldersRow)
         self.panelView.addSubview(self.channelsRow)
         self.panelView.addSubview(self.editRow)
@@ -344,7 +354,8 @@ final class MessagesMenu2k17View: UIView {
             self.dimView.alpha = self.dimAlpha
         }
         let rowHeight = Tokens2k17.More.rowHeight
-        self.panelView.frame = CGRect(x: 0.0, y: top, width: size.width, height: self.panelHeight)
+        self.panelClipView.frame = CGRect(x: 0.0, y: top, width: size.width, height: max(0.0, size.height - top))
+        self.panelView.frame = CGRect(x: 0.0, y: 0.0, width: size.width, height: self.panelHeight)
         let rows: [UIView] = [self.foldersRow, self.channelsRow, self.editRow]
         for (index, row) in rows.enumerated() {
             row.frame = CGRect(x: 0.0, y: rowHeight * CGFloat(index), width: size.width, height: rowHeight)
@@ -365,7 +376,15 @@ final class MessagesMenu2k17View: UIView {
         return self.isDark ? Tokens2k17.Messages.Menu.nightDimAlpha : Tokens2k17.Messages.Menu.dimAlpha
     }
 
-    /// The panel slides down from under the bar (which covers it until it is out) and the dimming fades in.
+    /// Nothing above the bar's bottom edge: the bar under the menu keeps its touches there (its title closes the menu).
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        if let currentLayout = self.currentLayout, point.y < currentLayout.top {
+            return false
+        }
+        return super.point(inside: point, with: event)
+    }
+
+    /// The panel slides down from the bar's bottom edge (its clip hides it above that edge) and the dimming fades in.
     func animateIn() {
         let panelFrame = self.panelView.frame
         self.panelView.frame = panelFrame.offsetBy(dx: 0.0, dy: -panelFrame.height)

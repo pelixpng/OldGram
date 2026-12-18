@@ -45,19 +45,30 @@ public class LocalizationListController: ViewController {
     
     private var previousContentOffset: ListViewVisibleContentOffset?
     
+    /// OldGram: whether this screen shows 2к17's opaque list bar (`NavigationBarPresentationData
+    /// .withOldGramClassicListsAppearance`) under a white status bar, in UIKit's 44 pt band (`navigationLayout`), as
+    /// Telegram's other settings lists do while 2к17's classic lists are on (`OldGramClassicLists`). Read once, when the
+    /// screen is made.
+    private let oldGramClassicListsBar: Bool
+    
     public init(context: AccountContext, focusOnItemTag: LocalizationListEntryTag? = nil) {
         self.context = context
         self.focusOnItemTag = focusOnItemTag
         
         self.presentationData = context.sharedContext.currentPresentationData.with { $0 }
+        // OldGram: see `oldGramClassicListsBar`.
+        self.oldGramClassicListsBar = OldGramClassicLists.isEnabled
         
-        super.init(navigationBarPresentationData: NavigationBarPresentationData(presentationData: self.presentationData))
+        // OldGram: 2к17's opaque list bar from the start (see `oldGramClassicListsBar`).
+        let navigationBarPresentationData = NavigationBarPresentationData(presentationData: self.presentationData)
+        super.init(navigationBarPresentationData: self.oldGramClassicListsBar ? navigationBarPresentationData.withOldGramClassicListsAppearance() : navigationBarPresentationData)
         
         self.editItem = UIBarButtonItem(title: "___done", style: .done, target: self, action: #selector(self.editPressed))
         self.editItem.staysInRow = true
         self.doneItem = UIBarButtonItem(title: self.presentationData.strings.Common_Edit, style: .plain, target: self, action: #selector(self.editPressed))
         
-        self.statusBar.statusBarStyle = self.presentationData.theme.rootController.statusBarStyle.style
+        // OldGram: a white status bar over 2к17's opaque list bar.
+        self.statusBar.statusBarStyle = self.oldGramClassicListsBar ? .White : self.presentationData.theme.rootController.statusBarStyle.style
         
         self.title = self.presentationData.strings.Settings_AppLanguage
         
@@ -101,8 +112,11 @@ public class LocalizationListController: ViewController {
     }
     
     private func updateThemeAndStrings() {
-        self.statusBar.statusBarStyle = self.presentationData.theme.rootController.statusBarStyle.style
-        self.navigationBar?.updatePresentationData(NavigationBarPresentationData(presentationData: self.presentationData), transition: .immediate)
+        // OldGram: 2к17's opaque list bar under a white status bar, kept through theme changes (see
+        // `oldGramClassicListsBar`).
+        self.statusBar.statusBarStyle = self.oldGramClassicListsBar ? .White : self.presentationData.theme.rootController.statusBarStyle.style
+        let navigationBarPresentationData = NavigationBarPresentationData(presentationData: self.presentationData)
+        self.navigationBar?.updatePresentationData(self.oldGramClassicListsBar ? navigationBarPresentationData.withOldGramClassicListsAppearance() : navigationBarPresentationData, transition: .immediate)
         self.searchContentNode?.updateThemeAndPlaceholder(theme: self.presentationData.theme, placeholder: self.presentationData.strings.Common_Search)
         self.title = self.presentationData.strings.Settings_AppLanguage
         self.navigationItem.backBarButtonItem = UIBarButtonItem(title: self.presentationData.strings.Common_Back, style: .plain, target: nil, action: nil)
@@ -170,6 +184,16 @@ public class LocalizationListController: ViewController {
         super.containerLayoutUpdated(layout, transition: transition)
         
         self.controllerNode.containerLayoutUpdated(layout, navigationBarHeight: self.cleanNavigationHeight, transition: transition)
+    }
+    
+    // OldGram: 2к17's opaque list bar is UIKit's 44 pt bar, not the 60 pt band (`oldGramClassicListsNavigationLayout`);
+    // the list's top inset (`cleanNavigationHeight`) follows the bar's frame.
+    override public func navigationLayout(layout: ContainerViewLayout) -> ViewController.NavigationLayout {
+        let result = super.navigationLayout(layout: layout)
+        if self.oldGramClassicListsBar {
+            return self.oldGramClassicListsNavigationLayout(result)
+        }
+        return result
     }
     
     @objc private func editPressed() {

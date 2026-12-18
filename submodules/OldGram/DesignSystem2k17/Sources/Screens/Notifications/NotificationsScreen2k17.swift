@@ -7,9 +7,10 @@ import TelegramCore
 import AccountContext
 import TelegramPresentationData
 
-// OldGram: the 2к17 Notifications tab (Уведомления), behind the bar's bell, as the reference's screen of 2017: the blue bar with a
-// segmented control in its middle, "Уведомления | Комментарии" (the reference's gear on the bar's right is left out, and so is
-// anything on its left), and under it one list per segment, white rows on white with hairlines between them:
+// OldGram: the 2к17 Notifications tab (Уведомления), behind the bar's bell, as the reference's screen of 2017: the blue
+// bar with a segmented control in its middle, "Уведомления | Комментарии" (the reference's gear on the bar's right is
+// left out, and so is anything on its left), and under it one list per segment, white rows on white with hairlines
+// between them:
 // - Уведомления (selected at first): the contacts' birthdays today, then tomorrow, then the reactions to the account's
 //   stories, newest first (NotificationsEvents2k17), each a row with a badge at the avatar's corner (a gift, a heart)
 //   and, for a story, its preview on the right. A birthday opens the chat with the contact; a reaction, the story in
@@ -566,8 +567,8 @@ private final class NotificationsScreen2k17ContentView: UIView {
         self.repliesListView.isHidden = self.selectedSegment != .comments
     }
 
-    /// The Notifications segment's rows: a birthday as the reference's ("Сегодня день рождения отмечает <name>", no date line, the
-    /// "Отправить подарок" button), a reaction with its view's date.
+    /// The Notifications segment's rows: a birthday as the reference's ("Сегодня день рождения отмечает <name>", no
+    /// date line, the "Отправить подарок" button), a reaction with its view's date.
     private func updateEventRows() {
         let now = Date()
         let rows = self.eventsState.events.map { event -> NotificationsRow2k17 in

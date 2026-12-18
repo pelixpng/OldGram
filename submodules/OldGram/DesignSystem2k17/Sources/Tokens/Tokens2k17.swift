@@ -160,8 +160,8 @@ public enum Tokens2k17 {
         /// The chevron's apex in its rectangle.
         public static let backApex = CGPoint(x: 2.3, y: 11.0)
         /// The chevron's rectangle's left edge, from the bar's left edge inside the left safe inset. Its ink starts
-        /// 0.46 pt inside the rectangle. In the Friends screenshot the reference's ink spans x 12.3 to 23.4 pt, and its ink centroid
-        /// is 3.2 pt right of this chevron's at a left edge of 8 (the guess before), so 11.
+        /// 0.46 pt inside the rectangle. In the Friends screenshot the reference's ink spans x 12.3 to 23.4 pt, and its
+        /// ink centroid is 3.2 pt right of this chevron's at a left edge of 8 (the guess before), so 11.
         public static let backLeft: CGFloat = 11.0
         /// The chevron's centre, from the bar's top (below the status bar).
         public static let backCenterY: CGFloat = 22.0
@@ -302,14 +302,15 @@ public enum Tokens2k17 {
 
     // OldGram: the Notifications tab's tokens (NotificationsScreen2k17), measured from a photo of the 2017 screen.
     /// The Notifications tab (NotificationsScreen2k17): More's blue bar (Tokens2k17.More.barHeight and its colours) with a
-    /// segmented control in its middle and nothing on either side (the reference's gear on the right is left out), then one list per
-    /// segment: white rows on white, hairlines between them. Measured from a photo of the 2017 screen on a 320 pt iPhone at
-    /// 2.089 px per point (the screen's edges, 668.5 px apart; the 29 pt control, the gear's 28 pt right inset, the 48 pt
-    /// avatar at 12 and the text at 72 agree with that scale and with Tokens2k17.More), and from a later dark reference
-    /// screenshot for the preview on the right (scaled to its 48 pt avatar). Sizes come from cap heights, x-heights and word
-    /// widths against SF, weights from the ink per glyph area (the names carry SemiBold's), baselines from the ink's
-    /// half-height edges; circles were fitted to the avatar's and the badges' edges. A copy of these numbers laid over the
-    /// photo lands within 0.16 pt of its baselines on 8 of 9 lines. Colours that the photo shows as More's are More's.
+    /// segmented control in its middle and nothing on either side (the reference's gear on the right is left out), then
+    /// one list per segment: white rows on white, hairlines between them. Measured from a photo of the 2017 screen on a
+    /// 320 pt iPhone at 2.089 px per point (the screen's edges, 668.5 px apart; the 29 pt control, the gear's 28 pt
+    /// right inset, the 48 pt avatar at 12 and the text at 72 agree with that scale and with Tokens2k17.More), and from
+    /// a later dark screenshot of the reference for the preview on the right (scaled to its 48 pt avatar). Sizes come
+    /// from cap heights, x-heights and word widths against SF, weights from the ink per glyph area (the names carry
+    /// SemiBold's), baselines from the ink's half-height edges; circles were fitted to the avatar's and the badges'
+    /// edges. A copy of these numbers laid over the photo lands within 0.16 pt of its baselines on 8 of 9 lines.
+    /// Colours that the photo shows as More's are More's.
     public enum Notifications {
         /// The segmented control ("Уведомления | Комментарии"): two equal segments with a line between them, centred in
         /// the bar.
@@ -380,11 +381,12 @@ public enum Tokens2k17 {
         public static let thumbnailCornerRadius: CGFloat = 2.0
         public static let thumbnailRightInset: CGFloat = 12.0
         public static let thumbnailSpacing: CGFloat = 12.0
-        /// A birthday row's "Отправить подарок" button under its text, as the reference drew it (measured on a crop of its 2017
-        /// birthday notification, 1206 px wide, whose 48 pt avatar is 150 px across: 3.125 px a point). Its top is
-        /// buttonTopFromBaseline below the text's last baseline (34 px), its left edge the text's, its height 93 px, its
-        /// corners rounded over about 38 px of each side; the title, in capitals 31 px tall, keeps 45 and 52 px from its
-        /// ends; the row ends buttonBottom under it (the avatar's top margin: the crop cuts the row off there).
+        /// A birthday row's "Отправить подарок" button under its text, as the reference drew it (measured on a crop of
+        /// its 2017 birthday notification, 1206 px wide, whose 48 pt avatar is 150 px across: 3.125 px a point). Its
+        /// top is buttonTopFromBaseline below the text's last baseline (34 px), its left edge the text's, its height
+        /// 93 px, its corners rounded over about 38 px of each side; the title, in capitals 31 px tall, keeps 45 and
+        /// 52 px from its ends; the row ends buttonBottom under it (the avatar's top margin: the crop cuts the row off
+        /// there).
         public static let buttonTopFromBaseline: CGFloat = 11.0
         public static let buttonHeight: CGFloat = 30.0
         public static let buttonCornerRadius: CGFloat = 12.0
@@ -422,9 +424,9 @@ public enum Tokens2k17 {
             /// A row while it is pressed.
             public let itemHighlightedBackground: UIColor
             // OldGram: the reference's tint of new notifications.
-            /// A new reply's row (seen unread with the Comments segment on screen) while it is not pressed: the reference's light
-            /// blue-grey tint of new notifications by day (not in the photo, whose rows were all read), a grey a little
-            /// lighter than the rows at night, both clear of the pressed colour.
+            /// A new reply's row (seen unread with the Comments segment on screen) while it is not pressed: the
+            /// reference's light blue-grey tint of new notifications by day (not in the photo, whose rows were all
+            /// read), a grey a little lighter than the rows at night, both clear of the pressed colour.
             public let newBackground: UIColor
             public let separator: UIColor
             /// The names, the replied-to comments, and the description of a reply's media.
@@ -448,9 +450,9 @@ public enum Tokens2k17 {
 
         /// The Classic (day) theme. The photo's names and links read as More's link blue and its hairlines as More's (both
         /// measured the same way, from the ink against the white rows); its date grey is lighter than More's, #8e8e93
-        /// (luma 141 to 144 from the ink); its like badge is the tab bar's badge red, and so is the birthday badge (the reference's
-        /// birthday notification). The gift button's grey and title from that notification's crop (#e8eaef, the title's
-        /// darkest ink #565d67).
+        /// (luma 141 to 144 from the ink); its like badge is the tab bar's badge red, and so is the birthday badge (the
+        /// reference's birthday notification). The gift button's grey and title from that notification's crop (#e8eaef,
+        /// the title's darkest ink #565d67).
         public static let day = Colors(
             barBackground: More.day.barBackground,
             barSeparator: nil,
@@ -471,10 +473,10 @@ public enum Tokens2k17 {
             thumbnailPlaceholder: More.day.background
         )
 
-        /// The Night theme (PresentationTheme.overallDarkAppearance): More's night bar and rows. The dark screenshot of the reference
-        /// agrees with these within its JPEG (rows #191919, hairlines about #3a3a3a, links about #71aaeb, the badge
-        /// #d3534d); its text and date are a little darker (#e5e6e8, #7b7b7b), More's are kept. The bar and the rows are
-        /// one colour at night, so a hairline divides them.
+        /// The Night theme (PresentationTheme.overallDarkAppearance): More's night bar and rows. The dark screenshot of
+        /// the reference agrees with these within its JPEG (rows #191919, hairlines about #3a3a3a, links about #71aaeb,
+        /// the badge #d3534d); its text and date are a little darker (#e5e6e8, #7b7b7b), More's are kept. The bar and the
+        /// rows are one colour at night, so a hairline divides them.
         public static let night = Colors(
             barBackground: More.night.barBackground,
             barSeparator: More.night.separator,
@@ -496,23 +498,24 @@ public enum Tokens2k17 {
         )
     }
 
-    // OldGram: the Friends screen's tokens (FriendsScreen2k17), measured from a screenshot of the reference's 2017 "Друзья".
+    // OldGram: the Friends screen's tokens (FriendsScreen2k17), measured from a screenshot of the reference's 2017
+    // "Друзья".
     /// The Friends screen (FriendsScreen2k17), which the More tab's "Друзья" pushes: More's blue bar with the back chevron,
     /// the title and a "+", a grey band with a round search field under it, the contacts in a plain list with a section
     /// per letter (and "Important" first) and UIKit's section index on the right, and a toolbar at the bottom with the
-    /// "N друзей | M онлайн" control. Measured from a screenshot of the reference's screen of 2017: a 397 x 691 px JPEG of a
-    /// 375 x 667 pt iPhone, at 1.0667 px per point across (the tab bar's five equal tabs, 79.975 px apart) and 1.069 down
-    /// (the 48 pt rows, 51.30 px apart; the bar's bottom at 64.08 pt; the picture's bottom at the screen's), its status bar
-    /// and 3 px on the right cut off. Sizes come from cap heights and from Inter renderings fitted to the pixels (with SF's
-    /// width factor and tracking), weights from the ink against the black first names, colours from flat areas and from
-    /// the fitted darkness of text and hairlines; the whole geometry was drawn over the screenshot to check it. Edges are
-    /// good to about 0.3 pt and text sizes to about 0.5 pt. What the screenshot does not show (the field while editing,
-    /// Cancel, a pressed row, the empty texts, the night colours) follows UIKit's conventions of the time and the other
-    /// 2к17 screens. The bar is More's (barHeight, titleFont, titleBaseline, back*): the reference's title baseline measures 27.6
-    /// (More's 28.3) and its back chevron sits 3 to 4 pt further right, More's are kept so that the pushed screens' bars
-    /// match. The reference's dropdown chevron after the title is not drawn (there are no lists to switch), and neither is its QR
-    /// scanner glyph left of the "+": Telegram has no public route to its scanner (Telegram's new contact screen, which
-    /// the "+" opens, has its own "Add via QR").
+    /// "N друзей | M онлайн" control. Measured from a screenshot of the reference's screen of 2017: a 397 x 691 px JPEG
+    /// of a 375 x 667 pt iPhone, at 1.0667 px per point across (the tab bar's five equal tabs, 79.975 px apart) and
+    /// 1.069 down (the 48 pt rows, 51.30 px apart; the bar's bottom at 64.08 pt; the picture's bottom at the screen's),
+    /// its status bar and 3 px on the right cut off. Sizes come from cap heights and from Inter renderings fitted to
+    /// the pixels (with SF's width factor and tracking), weights from the ink against the black first names, colours
+    /// from flat areas and from the fitted darkness of text and hairlines; the whole geometry was drawn over the
+    /// screenshot to check it. Edges are good to about 0.3 pt and text sizes to about 0.5 pt. What the screenshot does
+    /// not show (the field while editing, Cancel, a pressed row, the empty texts, the night colours) follows UIKit's
+    /// conventions of the time and the other 2к17 screens. The bar is More's (barHeight, titleFont, titleBaseline,
+    /// back*): the reference's title baseline measures 27.6 (More's 28.3) and its back chevron sits 3 to 4 pt further
+    /// right, More's are kept so that the pushed screens' bars match. The reference's dropdown chevron after the title
+    /// is not drawn (there are no lists to switch), and neither is its QR scanner glyph left of the "+": Telegram has
+    /// no public route to its scanner (Telegram's new contact screen, which the "+" opens, has its own "Add via QR").
     public enum Friends {
         /// The "+" (Telegram's new contact screen): two strokes across a square this size, centred in it. Measured: arms
         /// 19.8 x 19.4 pt, stroke 1.8 (1.75 upright, 1.85 across).
@@ -532,8 +535,8 @@ public enum Tokens2k17 {
         public static let searchFieldCornerRadius: CGFloat = 16.0
         /// The field's left edge from the band's, inside the left safe inset (measured 7.92).
         public static let searchFieldLeftInset: CGFloat = 8.0
-        /// The field's right edge from the band's, inside the right safe inset (measured 16.0): the reference's field kept clear of
-        /// the section index's column.
+        /// The field's right edge from the band's, inside the right safe inset (measured 16.0): the reference's field
+        /// kept clear of the section index's column.
         public static let searchFieldRightInset: CGFloat = 16.0
         /// The placeholder "Поиск" and the typed text (measured 15.0 to 15.5, regular). The text is centred in the field
         /// vertically, which puts its baseline 21.4 below the field's top, where the placeholder's measures.
@@ -605,7 +608,8 @@ public enum Tokens2k17 {
         public static let highlightFadeDuration: Double = More.Birthdays.highlightFadeDuration
 
         /// The toolbar at the bottom (measured 44.0 tall, a hairline along its top), the safe area under it in its colour.
-        /// The reference had it above the tab bar; this screen is pushed over the tabs, so it is at the bottom of the screen.
+        /// The reference had it above the tab bar; this screen is pushed over the tabs, so it is at the bottom of the
+        /// screen.
         public static let toolbarHeight: CGFloat = 44.0
         /// The "N друзей | M онлайн" control: a capsule (measured 32.0 tall, radius 16, a 1.06 pt border) centred in the
         /// toolbar, segmentedSideInset from its sides (inside the bottom edge's side insets; measured 7.96 and 8.04), two
@@ -666,12 +670,12 @@ public enum Tokens2k17 {
 
         /// The Classic (day) theme. The bar is More's (the screenshot's JPEG has #5c80b4 for More's #567db6); the band
         /// measures #ecedf1 (More's grouped background, #ededf2); the field, the list and the toolbar are white (the
-        /// toolbar measures #fefefe, as the reference's white tab bar of that version); the placeholder, the magnifier and the headers'
-        /// grey fit luma 134 to 148, #8e8e93 (Notifications' date grey); the index is the selected tab's blue (the same
-        /// channel ratios under the JPEG's chroma loss); the hairlines are More's (the toolbar's integrates to exactly
-        /// More's; the rows' about 20 % darker, within the JPEG's error); the selected segment's fill measures #9da1ac and
-        /// the other segment's title the same grey. Cancel, the swipe action and a pressed row are not in the screenshot:
-        /// the index's blue, and More's pressed grey.
+        /// toolbar measures #fefefe, as the reference's white tab bar of that version); the placeholder, the magnifier
+        /// and the headers' grey fit luma 134 to 148, #8e8e93 (Notifications' date grey); the index is the selected
+        /// tab's blue (the same channel ratios under the JPEG's chroma loss); the hairlines are More's (the toolbar's
+        /// integrates to exactly More's; the rows' about 20 % darker, within the JPEG's error); the selected segment's
+        /// fill measures #9da1ac and the other segment's title the same grey. Cancel, the swipe action and a pressed
+        /// row are not in the screenshot: the index's blue, and More's pressed grey.
         public static let day = Colors(
             barBackground: More.day.barBackground,
             barForeground: More.day.barForeground,

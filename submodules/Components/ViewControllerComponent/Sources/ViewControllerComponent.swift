@@ -224,8 +224,36 @@ open class ViewControllerComponentContainer: ViewController {
                 controller: self.controller
             )
         }
+
+        /// OldGram: this environment with another theme: what a screen hands its content to restyle it (the gift sheet
+        /// under 2к17, with the reference's blue for the theme's accent).
+        public func withTheme(_ theme: PresentationTheme) -> Environment {
+            if self.theme === theme {
+                return self
+            }
+            return Environment(
+                statusBarHeight: self.statusBarHeight,
+                fullStatusBarHeight: self.fullStatusBarHeight,
+                navigationHeight: self.navigationHeight,
+                safeInsets: self.safeInsets,
+                reservedCorners: self.reservedCorners,
+                navigationBarTrailingButtonsInset: self.navigationBarTrailingButtonsInset,
+                sideColumnNavigationButtonFrame: self.sideColumnNavigationButtonFrame,
+                additionalInsets: self.additionalInsets,
+                inputHeight: self.inputHeight,
+                metrics: self.metrics,
+                deviceMetrics: self.deviceMetrics,
+                screenCornerRadii: self.screenCornerRadii,
+                orientation: self.orientation,
+                isVisible: self.isVisible,
+                theme: theme,
+                strings: self.strings,
+                dateTimeFormat: self.dateTimeFormat,
+                controller: self.controller
+            )
+        }
     }
-    
+
     public final class AnimateInTransition {
         public init() {
         }
@@ -346,6 +374,10 @@ open class ViewControllerComponentContainer: ViewController {
     private var presentationData: PresentationData
     private var theme: Theme
     private let baseNavigationColors: BaseNavigationColors
+    /// OldGram: whether this screen shows 2к17's opaque list bar (`NavigationBarTheme.withOldGramClassicListsAppearance`)
+    /// under a white status bar, in UIKit's 44 pt band (`navigationLayout`): a block list (`.blocks` colours) with the
+    /// default bar, while 2к17's classic lists are on (`OldGramClassicLists`). Read once, when the screen is made.
+    private let oldGramClassicListsBar: Bool
     public private(set) var component: AnyComponent<ViewControllerComponentContainer.Environment>
     
     private var presentationDataDisposable: Disposable?
@@ -363,6 +395,8 @@ open class ViewControllerComponentContainer: ViewController {
         theme: Theme = .default,
         updatedPresentationData: (initial: PresentationData, signal: Signal<PresentationData, NoError>)? = nil,
         baseNavigationColors: BaseNavigationColors = .plain,
+        // OldGram: `oldGramClassicListsBar` added last, false by default, so every existing call site is unchanged.
+        oldGramClassicListsBar: Bool = false
     ) where C.EnvironmentType == ViewControllerComponentContainer.Environment {
         self.component = AnyComponent(component)
         self.theme = theme
@@ -377,6 +411,9 @@ open class ViewControllerComponentContainer: ViewController {
         
         let presentationData = effectiveUpdatedPresentationData.initial
         self.presentationData = presentationData
+        // OldGram: see `oldGramClassicListsBar`; a settings list on plain colours asks for the bar itself
+        // (`oldGramClassicListsBar` above: Transcription, Your Color, Chat Automation and its recipients).
+        self.oldGramClassicListsBar = OldGramClassicLists.isEnabled && navigationBarAppearance == .default && (baseNavigationColors == .blocks || oldGramClassicListsBar)
         
         let navigationBarPresentationData: NavigationBarPresentationData?
         switch navigationBarAppearance {
@@ -385,7 +422,9 @@ open class ViewControllerComponentContainer: ViewController {
         case .transparent:
             navigationBarPresentationData = NavigationBarPresentationData(presentationData: presentationData, hideBackground: true, hideBadge: false)
         case .default:
-            navigationBarPresentationData = NavigationBarPresentationData(presentationData: presentationData, hideBackground: false, hideBadge: false, edgeEffectColor: self.baseNavigationColors == .blocks ? self.presentationData.theme.list.itemBlocksBackgroundColor : nil)
+            let defaultNavigationBarPresentationData = NavigationBarPresentationData(presentationData: presentationData, hideBackground: false, hideBadge: false, edgeEffectColor: self.baseNavigationColors == .blocks ? self.presentationData.theme.list.itemBlocksBackgroundColor : nil)
+            // OldGram: 2к17's opaque list bar from the start.
+            navigationBarPresentationData = self.oldGramClassicListsBar ? defaultNavigationBarPresentationData.withOldGramClassicListsAppearance() : defaultNavigationBarPresentationData
         }
         super.init(navigationBarPresentationData: navigationBarPresentationData)
         
@@ -409,6 +448,8 @@ open class ViewControllerComponentContainer: ViewController {
         
         let presentationData = updatedPresentationData.initial
         self.presentationData = presentationData
+        // OldGram: see `oldGramClassicListsBar`.
+        self.oldGramClassicListsBar = OldGramClassicLists.isEnabled && navigationBarAppearance == .default && baseNavigationColors == .blocks
         
         let navigationBarPresentationData: NavigationBarPresentationData?
         switch navigationBarAppearance {
@@ -417,7 +458,9 @@ open class ViewControllerComponentContainer: ViewController {
         case .transparent:
             navigationBarPresentationData = NavigationBarPresentationData(presentationData: presentationData, hideBackground: true, hideBadge: false)
         case .default:
-            navigationBarPresentationData = NavigationBarPresentationData(presentationData: presentationData, hideBackground: false, hideBadge: false, edgeEffectColor: self.baseNavigationColors == .blocks ? self.presentationData.theme.list.itemBlocksBackgroundColor : nil)
+            let defaultNavigationBarPresentationData = NavigationBarPresentationData(presentationData: presentationData, hideBackground: false, hideBadge: false, edgeEffectColor: self.baseNavigationColors == .blocks ? self.presentationData.theme.list.itemBlocksBackgroundColor : nil)
+            // OldGram: 2к17's opaque list bar from the start.
+            navigationBarPresentationData = self.oldGramClassicListsBar ? defaultNavigationBarPresentationData.withOldGramClassicListsAppearance() : defaultNavigationBarPresentationData
         }
         super.init(navigationBarPresentationData: navigationBarPresentationData)
         
@@ -455,7 +498,8 @@ open class ViewControllerComponentContainer: ViewController {
                     case .ignore:
                         strongSelf.statusBar.statusBarStyle = .Ignore
                     case .default:
-                        strongSelf.statusBar.statusBarStyle = resolvedTheme.rootController.statusBarStyle.style
+                        // OldGram: a white status bar over 2к17's opaque list bar.
+                        strongSelf.statusBar.statusBarStyle = strongSelf.oldGramClassicListsBar ? .White : resolvedTheme.rootController.statusBarStyle.style
                 }
                 
                 let navigationBarPresentationData: NavigationBarPresentationData?
@@ -465,7 +509,9 @@ open class ViewControllerComponentContainer: ViewController {
                 case .transparent:
                     navigationBarPresentationData = NavigationBarPresentationData(presentationData: presentationData, hideBackground: true, hideBadge: false)
                 case .default:
-                    navigationBarPresentationData = NavigationBarPresentationData(presentationData: presentationData, hideBackground: false, hideBadge: false, edgeEffectColor: strongSelf.baseNavigationColors == .blocks ? strongSelf.presentationData.theme.list.itemBlocksBackgroundColor : nil)
+                    let defaultNavigationBarPresentationData = NavigationBarPresentationData(presentationData: presentationData, hideBackground: false, hideBadge: false, edgeEffectColor: strongSelf.baseNavigationColors == .blocks ? strongSelf.presentationData.theme.list.itemBlocksBackgroundColor : nil)
+                    // OldGram: 2к17's opaque list bar, kept through theme changes.
+                    navigationBarPresentationData = strongSelf.oldGramClassicListsBar ? defaultNavigationBarPresentationData.withOldGramClassicListsAppearance() : defaultNavigationBarPresentationData
                 }
                 if let navigationBarPresentationData {
                     strongSelf.navigationBar?.updatePresentationData(navigationBarPresentationData, transition: .immediate)
@@ -484,7 +530,8 @@ open class ViewControllerComponentContainer: ViewController {
             case .ignore:
                 self.statusBar.statusBarStyle = .Ignore
             case .default:
-                self.statusBar.statusBarStyle = resolvedTheme.rootController.statusBarStyle.style
+                // OldGram: a white status bar over 2к17's opaque list bar.
+                self.statusBar.statusBarStyle = self.oldGramClassicListsBar ? .White : resolvedTheme.rootController.statusBarStyle.style
         }
     }
     
@@ -552,6 +599,16 @@ open class ViewControllerComponentContainer: ViewController {
         
         self.validLayout = layout
         self.node.containerLayoutUpdated(layout: layout, navigationHeight: navigationHeight, transition: transition)
+    }
+    
+    // OldGram: 2к17's opaque list bar is UIKit's 44 pt bar, not the 60 pt band (`oldGramClassicListsNavigationLayout`);
+    // the component's `navigationHeight` follows it.
+    override open func navigationLayout(layout: ContainerViewLayout) -> ViewController.NavigationLayout {
+        let result = super.navigationLayout(layout: layout)
+        if self.oldGramClassicListsBar {
+            return self.oldGramClassicListsNavigationLayout(result)
+        }
+        return result
     }
     
     public func updateComponent(component: AnyComponent<ViewControllerComponentContainer.Environment>, transition: ComponentTransition) {

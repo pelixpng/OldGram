@@ -8,20 +8,23 @@ import AccountContext
 import TelegramPresentationData
 import AvatarNode
 
-// OldGram: a row of the 2к17 Notifications tab's lists (NotificationsScreen2k17), as the reference drew one in 2017: the avatar
-// with a badge at its corner (a heart for a reaction to a story, a gift for a birthday; a reply has none), the name in
-// bold link blue followed by what happened in black (and, for a reply, the comment it answers in link blue in quotation
-// marks), a reply's own words on the lines under it, the grey date line under the text, and the preview of the story or
-// of the reply's photo or video on the right. One row per event: the reference grouped several people into one row, this does not.
+// OldGram: a row of the 2к17 Notifications tab's lists (NotificationsScreen2k17), as the reference drew one in 2017:
+// the avatar with a badge at its corner (a heart for a reaction to a story, a gift for a birthday; a reply has none),
+// the name in bold link blue followed by what happened in black (and, for a reply, the comment it answers in link blue
+// in quotation marks), a reply's own words on the lines under it, the grey date line under the text, and the preview of
+// the story or of the reply's photo or video on the right. One row per event: the reference grouped several people into
+// one row, this does not.
 //
-// The text is laid out here with CoreText rather than by a label, because the reference put every line, the date's too, 18 pt
-// below the one before, which no label does for 14 pt text: each line is drawn on its own baseline. A row's height
-// comes from its lines (Tokens2k17.Notifications.minRowHeight at least). The row is grey while pressed, as the table
-// cells of the time were; the hairline along its bottom edge is inset on both sides. A new reply's row (one seen unread
-// with the Comments segment on screen) is tinted as the reference tinted new notifications, under the pressed grey.
+// The text is laid out here with CoreText rather than by a label, because the reference put every line, the date's too,
+// 18 pt below the one before, which no label does for 14 pt text: each line is drawn on its own baseline. A row's
+// height comes from its lines (Tokens2k17.Notifications.minRowHeight at least). The row is grey while pressed, as the
+// table cells of the time were; the hairline along its bottom edge is inset on both sides. A new reply's row (one seen
+// unread with the Comments segment on screen) is tinted as the reference tinted new notifications, under the pressed
+// grey.
 //
-// A birthday's row is the reference's birthday notification: "Сегодня день рождения" and the name in link blue after it, no date
-// line, and a grey "ОТПРАВИТЬ ПОДАРОК" button under the text, which has its own action (Telegram's gift screen).
+// A birthday's row is the reference's birthday notification: "Сегодня день рождения" and the name in link blue after
+// it, no date line, and a grey "ОТПРАВИТЬ ПОДАРОК" button under the text, which has its own action (Telegram's gift
+// screen).
 
 /// A row of the Notifications tab's lists, with its texts ready to lay out.
 struct NotificationsRow2k17: Equatable {
@@ -588,9 +591,9 @@ final class NotificationsRow2k17Cell: UITableViewCell {
     }
 }
 
-/// A row's button (a birthday's "Отправить подарок"), as the reference drew it: the title in capitals on a rounded grey, dimmed while
-/// pressed. It draws its background, so all of it gets touches (root CLAUDE.md, "iOS 26/27 windows and touch delivery").
-/// VoiceOver does not see it: the row is one element, with the button as its custom action.
+/// A row's button (a birthday's "Отправить подарок"), as the reference drew it: the title in capitals on a rounded
+/// grey, dimmed while pressed. It draws its background, so all of it gets touches (root CLAUDE.md, "iOS 26/27 windows
+/// and touch delivery"). VoiceOver does not see it: the row is one element, with the button as its custom action.
 final class NotificationsRowButton2k17: UIControl {
     private let titleLabel: UILabel
 

@@ -74,7 +74,7 @@ public class ItemListPermanentInviteLinkItem: ListViewItem, ItemListItem {
     ) {
         self.context = context
         self.presentationData = presentationData
-        self.systemStyle = systemStyle
+        self.systemStyle = itemListResolvedSystemStyle(systemStyle) // OldGram: legacy rows under 2к17's classic lists
         self.invite = invite
         self.count = count
         self.peers = peers

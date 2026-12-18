@@ -3,8 +3,8 @@ import SwiftSignalKit
 import TelegramCore
 import AccountContext
 
-// OldGram: the reactions to the account's own stories, for the 2к17 Notifications tab (NotificationsEvents2k17): the reference's
-// "liked your photo", one row for each person who reacted to a story (any reaction counts as a like).
+// OldGram: the reactions to the account's own stories, for the 2к17 Notifications tab (NotificationsEvents2k17): the
+// reference's "liked your photo", one row for each person who reacted to a story (any reaction counts as a like).
 //
 // Telegram lists who viewed a story, and how they reacted, only while the server keeps the story's viewers list
 // (EngineStoryItem.Views.hasList): for everyone while the story is active and for 24 hours after it expires, for Premium

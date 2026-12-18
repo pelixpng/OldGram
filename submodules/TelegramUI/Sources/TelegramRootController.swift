@@ -340,6 +340,13 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
     /// `settingsHostIndex`), on the root tab bar in place of Telegram's tabs, which `updateRootControllers` then leaves
     /// alone. Telegram's tabs stay if the system has no tabs of its own.
     public func oldGramApplyDesignSystem(_ designSystem: OldGramDesignSystem) {
+        // OldGram: Telegram's settings-style lists look like the reference's (iOS 11 grouped tables under 2к17's blue
+        // bar) while 2к17 is on, whatever tabs the system puts up. Here at launch, before any list is laid out, and
+        // when the system is picked, when no list is on the stack (AppDelegate shows the picker only then).
+        OldGramClassicLists.isEnabled = designSystem == .y2k17
+        // OldGram: and a person's profile opens as the system's own page where it has one (2к17's reference-style page)
+        // from now on.
+        (self.context.sharedContext as? SharedAccountContextImpl)?.oldGramDesignSystem = designSystem
         guard let rootTabController = self.rootTabController as? TabBarControllerImpl, let chatListController = self.chatListController, let accountSettingsController = self.accountSettingsController else {
             return
         }
@@ -398,23 +405,70 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
     /// OldGram: Telegram's settings where the design system's tabs host them rather than have them as a tab
     /// (`OldGramRootTabs.settingsHostIndex`: 2к17's More pushes them): the host tab selected and the settings on top of
     /// the root's stack. Already on the stack, the screens over them go (`animated`); else the stack goes back to the
-    /// root without animation and the settings are pushed on it (`animated`). Every entry point that shows the settings
-    /// goes through here. False, with nothing done, while the root has no such tabs (Telegram's own, 2к14): the caller
-    /// then runs Telegram's code as it is.
+    /// root without animation and the settings are pushed on it (`animated`). Every entry point that needs Telegram's
+    /// settings controller goes through here; those that only show the settings try `oldGramShowHostedSettingsHome`
+    /// first. With settings of the system's own (`OldGramRootTabs.settingsHomeController`: 2к17's reference-style
+    /// list), Telegram's go over them, so that back from Telegram's comes to them, as to the screen they are opened
+    /// from. False, with nothing done, while the root has no such tabs (Telegram's own, 2к14): the caller then runs
+    /// Telegram's code as it is.
     private func oldGramShowHostedSettings(animated: Bool) -> Bool {
         guard let hostIndex = self.oldGramRootTabs?.settingsHostIndex, let rootTabController = self.rootTabController, let accountSettingsController = self.accountSettingsController else {
             return false
         }
         rootTabController.selectedIndex = hostIndex
+        let settingsHomeController = self.oldGramRootTabs?.settingsHomeController
         if self.viewControllers.contains(where: { $0 === accountSettingsController }) {
             var controllers: [UIViewController] = Array(self.viewControllers.prefix(1))
+            if let settingsHomeController {
+                controllers.append(settingsHomeController)
+            }
             controllers.append(accountSettingsController)
             self.setViewControllers(controllers, animated: animated)
+        } else if let settingsHomeController {
+            // OldGram: the system's settings under them, as they are (kept, not pushed again, if on the stack already).
+            var controllers: [UIViewController] = Array(self.viewControllers.prefix(1))
+            controllers.append(settingsHomeController)
+            self.setViewControllers(controllers, animated: false)
+            self.pushViewController(accountSettingsController, animated: animated)
         } else {
             self.popToRoot(animated: false)
             self.pushViewController(accountSettingsController, animated: animated)
         }
         return true
+    }
+
+    /// OldGram: the system's own settings (`OldGramRootTabs.settingsHomeController`: 2к17's reference-style list) where
+    /// the system has them: the host tab selected and they on top of the root's stack, as `oldGramShowHostedSettings`
+    /// shows Telegram's. For what shows the settings without needing Telegram's settings controller itself (a
+    /// `tg://settings` link, the app icon, the contacts). False, with nothing done, without them: the caller then shows
+    /// Telegram's.
+    private func oldGramShowHostedSettingsHome(animated: Bool) -> Bool {
+        guard let hostIndex = self.oldGramRootTabs?.settingsHostIndex, let settingsHomeController = self.oldGramRootTabs?.settingsHomeController, let rootTabController = self.rootTabController else {
+            return false
+        }
+        rootTabController.selectedIndex = hostIndex
+        if self.viewControllers.contains(where: { $0 === settingsHomeController }) {
+            var controllers: [UIViewController] = Array(self.viewControllers.prefix(1))
+            controllers.append(settingsHomeController)
+            self.setViewControllers(controllers, animated: animated)
+        } else {
+            self.popToRoot(animated: false)
+            self.pushViewController(settingsHomeController, animated: animated)
+        }
+        return true
+    }
+
+    /// OldGram: the system's own settings, which a stack rebuilt to open a chat keeps as it keeps Telegram's
+    /// (`NavigateToChatController`). Nil without them.
+    var oldGramSettingsHomeController: ViewController? {
+        return self.oldGramRootTabs?.settingsHomeController
+    }
+
+    /// OldGram: a `tg://settings` link (`OpenResolvedUrl`): the system's own settings, else Telegram's as before.
+    func oldGramOpenSettings() {
+        if !self.oldGramShowHostedSettingsHome(animated: false) {
+            self.openSettings(edit: false)
+        }
     }
     
     /// OldGram: the tab that shows the chats: Telegram's chat list while it is a tab, else the design system's tab that
@@ -552,8 +606,9 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         }
         
         // OldGram: with the settings hosted (2к17's More pushes them), the host tab, the settings pushed on it and the
-        // icon screen over them, as Telegram shows its settings tab and the icon screen over it.
-        if self.oldGramShowHostedSettings(animated: false) {
+        // icon screen over them, as Telegram shows its settings tab and the icon screen over it. The system's own
+        // settings when it has them (2к17's reference-style list), the icon screen needs nothing of Telegram's.
+        if self.oldGramShowHostedSettingsHome(animated: false) || self.oldGramShowHostedSettings(animated: false) {
             self.pushViewController(themeSettingsController(context: self.context, focusOnItemTag: .icon), animated: true)
             return
         }
@@ -1103,8 +1158,9 @@ public final class TelegramRootController: NavigationController, TelegramRootCon
         // OldGram: with the settings hosted (2к17's More pushes them) and no contacts tab, the contacts go over the
         // settings pushed on the host tab, as over Telegram's settings tab. Before the pop to the root below: settings
         // already pushed stay as they are (the helper drops only the screens over them), not popped and pushed again,
-        // which would reset their search and edit mode as leaving the stack does.
-        if !rootTabController.controllers.contains(where: { $0 is ContactsController }), self.oldGramShowHostedSettings(animated: false) {
+        // which would reset their search and edit mode as leaving the stack does. The system's own settings when it has
+        // them (2к17's reference-style list), as for the app icon.
+        if !rootTabController.controllers.contains(where: { $0 is ContactsController }), self.oldGramShowHostedSettingsHome(animated: false) || self.oldGramShowHostedSettings(animated: false) {
             let contactsController = ContactsController(context: self.context, mode: .navigation)
             self.pushedContactsController = contactsController
             self.pushViewController(contactsController)

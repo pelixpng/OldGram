@@ -783,16 +783,26 @@ public struct PresentationThemeSettings: Codable {
         self.largeEmoji = try container.decodeIfPresent(Bool.self, forKey: "largeEmoji") ?? true
         self.reduceMotion = try container.decodeIfPresent(Bool.self, forKey: "reduceMotion") ?? false
 
-        // OldGram: the look is fixed: Classic by day and Night when iOS is dark, each on its default wallpaper, always
-        // with bubbles. Every reader decodes here (`PreferencesEntry` keeps only bytes), so a theme, accent colours,
+        // OldGram: the look is fixed: Classic by day and Night at night, each on its default wallpaper, always with
+        // bubbles. Every reader decodes here (`PreferencesEntry` keeps only bytes), so a theme, accent colours,
         // wallpapers, night settings or bubble-free choices stored by an earlier version, or by any writer, never take
         // effect. Font sizes, corners, the New York font, large emoji and reduce motion stay as decoded. The keys are
-        // still read above, so malformed data fails as before. The values are `defaultSettings`' own.
+        // still read above, so malformed data fails as before. The values are `defaultSettings`' own, but for one
+        // choice: when it is night, which 2к17's «Оформление» (SettingsScreen2k17) sets: always (`force`, «Тёмная»),
+        // never (`.explicitNone`, «Светлая») or, by default, when iOS is dark (`.system`). Any other trigger (by time,
+        // by brightness) reads as `.system`, and the night theme is always Night.
         self.theme = .builtin(.dayClassic)
         self.themePreferredBaseTheme = [:]
         self.themeSpecificAccentColors = [:]
         self.themeSpecificChatWallpapers = [:]
-        self.automaticThemeSwitchSetting = AutomaticThemeSwitchSetting(force: false, trigger: .system, theme: .builtin(.night))
+        let storedAutomaticThemeSwitchSetting = self.automaticThemeSwitchSetting
+        let nightTrigger: AutomaticThemeSwitchTrigger
+        if case .explicitNone = storedAutomaticThemeSwitchSetting.trigger {
+            nightTrigger = .explicitNone
+        } else {
+            nightTrigger = .system
+        }
+        self.automaticThemeSwitchSetting = AutomaticThemeSwitchSetting(force: storedAutomaticThemeSwitchSetting.force, trigger: nightTrigger, theme: .builtin(.night))
         self.chatBubbleSettings.bubbleMode = true
         self.chatBubbleSettings.bubblelessTheme = nil
         self.chatBubbleSettings.bubblelessAutomaticTheme = nil

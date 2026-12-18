@@ -361,11 +361,16 @@ public func navigateToChatControllerImpl(_ params: NavigateToChatControllerParam
                 // them, and back from it returns to them, as to Telegram's settings tab. As a tab (2к14, Telegram's tabs)
                 // they are never in the stack and the filter is as before.
                 let settingsController = (params.navigationController as? TelegramRootControllerInterface)?.getSettingsController()
+                // OldGram: the design system's own settings under them (2к17's reference-style list) stay as they do.
+                let settingsHomeController = (params.navigationController as? TelegramRootController)?.oldGramSettingsHomeController
                 let viewControllers = params.navigationController.viewControllers.filter({ controller in
                     if controller is ForumCreateTopicScreen {
                         return false
                     }
                     if controller === settingsController {
+                        return true
+                    }
+                    if let settingsHomeController, controller === settingsHomeController {
                         return true
                     }
                     if controller is ChatListController {

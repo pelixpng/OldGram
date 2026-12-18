@@ -25,6 +25,10 @@ public protocol ListSectionComponentChildRevealView: ListSectionComponentChildVi
 }
 
 public final class ListSectionContentView: UIView {
+    // OldGram: whether this block was first laid out on a sheet, where 2к17's classic lists keep Telegram's look
+    // (OldGramClassicLists.sheetLayoutDepth); nil before its first layout.
+    private var oldGramIsOnSheet: Bool?
+
     public final class ItemView: UIView {
         public let contents = ComponentView<Empty>()
         public let separatorLayer = SimpleLayer()
@@ -95,6 +99,14 @@ public final class ListSectionContentView: UIView {
     private let contentHighlightContainerLayer: SimpleLayer
     private let contentItemContainerView: UIView
     
+    /// OldGram: the hairlines along the block's top and bottom edges under 2к17's classic lists (see `oldGramIsClassic`),
+    /// created on first use. They lie above the highlights (a pressed first or last row keeps its edge) and below the
+    /// rows, as the separators do: an opaque row that draws its own edges (an ItemList item hosted by
+    /// ListItemComponentAdaptor, whose top and bottom stripes show once ItemList's rounded layout is off) covers them
+    /// with its own stripe at the same pixel, so an edge is never drawn twice.
+    private var oldGramTopEdgeLayer: SimpleLayer?
+    private var oldGramBottomEdgeLayer: SimpleLayer?
+    
     public let externalContentBackgroundView: DynamicCornerRadiusView
     public var automaticallyLayoutExternalContentBackgroundView = true
     
@@ -120,6 +132,25 @@ public final class ListSectionContentView: UIView {
     
     required public init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+    
+    /// OldGram: whether a block `width` wide takes 2к17's classic look (OldGramClassicLists), iOS 11's grouped table:
+    /// square, its separators running to the right edge, hairlines along its top and bottom edges (and, in
+    /// ListSectionComponent, full width). Plain lists are already square and edge to edge. A block on a sheet's
+    /// background (`isModal`) keeps Telegram's look, as the sheet around it does, and so does one narrower than a list's
+    /// rows on the narrowest screen (320 pt less Telegram's 16 pt margins): it is not a row of a list (two previews side
+    /// by side, ChatRankInfoScreen).
+    /// A block on a sheet (`isOnSheet`, see OldGramClassicLists.sheetLayoutDepth) keeps Telegram's look too.
+    static func oldGramIsClassic(style: ListSectionComponent.Style, isModal: Bool, isOnSheet: Bool, width: CGFloat) -> Bool {
+        if !OldGramClassicLists.isEnabled || isModal || isOnSheet || width < 288.0 {
+            return false
+        }
+        switch style {
+        case .glass, .legacy:
+            return true
+        case .plain:
+            return false
+        }
     }
     
     private func updateHighlightedItem(itemId: AnyHashable?) {
@@ -200,12 +231,18 @@ public final class ListSectionContentView: UIView {
         }
         self.externalContentBackgroundView.updateColor(color: backgroundColor, transition: transition)
         
+        // OldGram: 2к17's classic lists: square blocks (see `oldGramIsClassic`).
+        // OldGram: see `oldGramIsOnSheet`.
+        if self.oldGramIsOnSheet == nil {
+            self.oldGramIsOnSheet = OldGramClassicLists.sheetLayoutDepth > 0
+        }
+        let isOldGramClassic = ListSectionContentView.oldGramIsClassic(style: configuration.style, isModal: configuration.isModal, isOnSheet: self.oldGramIsOnSheet == true, width: width)
         let cornerRadius: CGFloat
         switch configuration.style {
         case .glass:
-            cornerRadius = 26.0
+            cornerRadius = isOldGramClassic ? 0.0 : 26.0
         case .legacy:
-            cornerRadius = 11.0
+            cornerRadius = isOldGramClassic ? 0.0 : 11.0
         case .plain:
             cornerRadius = 0.0
         }
@@ -256,7 +293,8 @@ public final class ListSectionContentView: UIView {
                 }
                 var separatorInset: CGFloat = 0.0
                 var itemSeparatorAlpha: CGFloat = 1.0
-                let separatorRightInset: CGFloat = [.glass, .plain].contains(configuration.style) ? 16.0 : 0.0
+                // OldGram: 2к17's classic lists: separators run to the block's right edge, as on iOS 11.
+                let separatorRightInset: CGFloat = !isOldGramClassic && [.glass, .plain].contains(configuration.style) ? 16.0 : 0.0
                 if let itemComponentView = itemComponentView as? ListSectionComponentChildView {
                     separatorInset = itemComponentView.separatorInset
                     itemSeparatorAlpha = itemComponentView.separatorAlpha
@@ -359,13 +397,46 @@ public final class ListSectionContentView: UIView {
             } else {
                 backgroundFrame = CGRect(origin: CGPoint(x: 0.0, y: size.height), size: CGSize(width: size.width, height: 0.0))
             }
-            self.externalContentBackgroundView.update(size: backgroundFrame.size, corners: corners, transition: transition)
+            // OldGram: 2к17's classic lists: the caller's corners are dropped too, the block is square.
+            self.externalContentBackgroundView.update(size: backgroundFrame.size, corners: isOldGramClassic ? DynamicCornerRadiusView.Corners(minXMinY: 0.0, maxXMinY: 0.0, minXMaxY: 0.0, maxXMaxY: 0.0) : corners, transition: transition)
         }
         if self.automaticallyLayoutExternalContentBackgroundView {
             transition.setFrame(view: self.externalContentBackgroundView, frame: backgroundFrame)
         }
         transition.setAlpha(view: self.externalContentBackgroundView, alpha: backgroundAlpha)
         transition.setCornerRadius(layer: self.layer, cornerRadius: contentCornerRadius)
+        
+        // OldGram: 2к17's classic lists: hairlines along the top and bottom edges of the block's background, full width,
+        // in the separators' colour (iOS 11's grouped table); none on a block without a background. Pure decoration:
+        // layers, which take no touches.
+        if isOldGramClassic && backgroundAlpha != 0.0 && backgroundFrame.height > 0.0 {
+            let topEdgeFrame = CGRect(origin: CGPoint(x: 0.0, y: backgroundFrame.minY), size: CGSize(width: size.width, height: UIScreenPixel))
+            let bottomEdgeFrame = CGRect(origin: CGPoint(x: 0.0, y: backgroundFrame.maxY - UIScreenPixel), size: CGSize(width: size.width, height: UIScreenPixel))
+            if let topEdgeLayer = self.oldGramTopEdgeLayer, let bottomEdgeLayer = self.oldGramBottomEdgeLayer {
+                transition.setFrame(layer: topEdgeLayer, frame: topEdgeFrame)
+                transition.setFrame(layer: bottomEdgeLayer, frame: bottomEdgeFrame)
+            } else {
+                let topEdgeLayer = SimpleLayer()
+                let bottomEdgeLayer = SimpleLayer()
+                self.oldGramTopEdgeLayer = topEdgeLayer
+                self.oldGramBottomEdgeLayer = bottomEdgeLayer
+                self.layer.insertSublayer(topEdgeLayer, above: self.contentHighlightContainerLayer)
+                self.layer.insertSublayer(bottomEdgeLayer, above: self.contentHighlightContainerLayer)
+                topEdgeLayer.frame = topEdgeFrame
+                bottomEdgeLayer.frame = bottomEdgeFrame
+            }
+            self.oldGramTopEdgeLayer?.backgroundColor = configuration.theme.list.itemBlocksSeparatorColor.cgColor
+            self.oldGramBottomEdgeLayer?.backgroundColor = configuration.theme.list.itemBlocksSeparatorColor.cgColor
+        } else {
+            if let topEdgeLayer = self.oldGramTopEdgeLayer {
+                self.oldGramTopEdgeLayer = nil
+                topEdgeLayer.removeFromSuperlayer()
+            }
+            if let bottomEdgeLayer = self.oldGramBottomEdgeLayer {
+                self.oldGramBottomEdgeLayer = nil
+                bottomEdgeLayer.removeFromSuperlayer()
+            }
+        }
         
         return UpdateResult(
             size: size,
@@ -467,6 +538,9 @@ public final class ListSectionComponent: Component {
     }
     
     public final class View: UIView {
+        // OldGram: as ListSectionContentView's `oldGramIsOnSheet`.
+        private var oldGramIsOnSheet: Bool?
+
         private let contentView: ListSectionContentView
         
         public var contentViewImpl: UIView {
@@ -477,6 +551,10 @@ public final class ListSectionComponent: Component {
         private var footer: ComponentView<Empty>?
         
         private var component: ListSectionComponent?
+        
+        /// OldGram: how far the block reaches out of the view's bounds on each side under 2к17's classic lists (0
+        /// otherwise; see `update`).
+        private var oldGramOutset: CGFloat = 0.0
         
         public override init(frame: CGRect) {
             self.contentView = ListSectionContentView()
@@ -489,6 +567,15 @@ public final class ListSectionComponent: Component {
         
         required public init?(coder: NSCoder) {
             preconditionFailure()
+        }
+        
+        /// OldGram: under 2к17's classic lists the block reaches `oldGramOutset` out of the view's bounds on each side
+        /// (see `update`), and a tap there belongs to its rows: UIKit would not look for a view outside the bounds.
+        override public func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+            if self.oldGramOutset != 0.0 {
+                return self.bounds.insetBy(dx: -self.oldGramOutset, dy: 0.0).contains(point)
+            }
+            return super.point(inside: point, with: event)
         }
         
         public func itemView(id: AnyHashable) -> UIView? {
@@ -541,7 +628,26 @@ public final class ListSectionComponent: Component {
                 forceUpdate = hint.forceUpdate
             }
             
+            // OldGram: 2к17's classic lists (OldGramClassicLists): a block with a background is full width, like iOS 11's
+            // grouped tables (see `ListSectionContentView.oldGramIsClassic`). Screens place a section 16 pt in from each
+            // side (and the safe inset), so the block is laid out 16 pt wider on each side, out to the screen's edges,
+            // with the header and footer 15 pt in from them (iOS 11's margin); the size returned to the caller is
+            // unchanged and `point(inside:with:)` takes the taps in the overhang. With it off, `oldGramOutset` is 0 and
+            // everything is laid out as before.
+            var hasBlockBackground = true
+            if case .none = component.background {
+                hasBlockBackground = false
+            }
+            if self.oldGramIsOnSheet == nil {
+                self.oldGramIsOnSheet = OldGramClassicLists.sheetLayoutDepth > 0
+            }
+            let oldGramOutset: CGFloat = hasBlockBackground && ListSectionContentView.oldGramIsClassic(style: component.style, isModal: component.isModal, isOnSheet: self.oldGramIsOnSheet == true, width: availableSize.width) ? 16.0 : 0.0
+            self.oldGramOutset = oldGramOutset
+            let blockWidth: CGFloat = availableSize.width + oldGramOutset * 2.0
+            
             let headerSideInset: CGFloat = 16.0
+            let headerX: CGFloat = oldGramOutset != 0.0 ? 15.0 - oldGramOutset : headerSideInset
+            let headerWidth: CGFloat = oldGramOutset != 0.0 ? blockWidth - 15.0 * 2.0 : availableSize.width - headerSideInset * 2.0
             
             var contentHeight: CGFloat = 0.0
             
@@ -556,17 +662,18 @@ public final class ListSectionComponent: Component {
                     self.header = header
                 }
                 
+                // OldGram: `headerWidth` and `headerX` are Telegram's own with the classic look off (see `oldGramOutset`).
                 let headerSize = header.update(
                     transition: headerTransition,
                     component: headerValue,
                     environment: {},
-                    containerSize: CGSize(width: availableSize.width - headerSideInset * 2.0, height: availableSize.height)
+                    containerSize: CGSize(width: headerWidth, height: availableSize.height)
                 )
                 if let headerView = header.view {
                     if headerView.superview == nil {
                         self.addSubview(headerView)
                     }
-                    headerTransition.setFrame(view: headerView, frame: CGRect(origin: CGPoint(x: headerSideInset, y: contentHeight), size: headerSize))
+                    headerTransition.setFrame(view: headerView, frame: CGRect(origin: CGPoint(x: headerX, y: contentHeight), size: headerSize))
                     // Only when the header content or view changes, not on every update.
                     if self.headerAccessibilitySource?.component != headerValue || self.headerAccessibilitySource?.view !== headerView {
                         self.headerAccessibilitySource = (headerValue, headerView)
@@ -603,7 +710,8 @@ public final class ListSectionComponent: Component {
                     component: item.component,
                     environment: {},
                     forceUpdate: forceUpdate,
-                    containerSize: CGSize(width: availableSize.width, height: availableSize.height)
+                    // OldGram: the block's width, `availableSize.width` with the classic look off (see `oldGramOutset`).
+                    containerSize: CGSize(width: blockWidth, height: availableSize.height)
                 )
                 
                 readyItems.append(ListSectionContentView.ReadyItem(
@@ -624,7 +732,8 @@ public final class ListSectionComponent: Component {
                     background: component.background,
                     backgroundColor: component.backgroundColor
                 ),
-                width: availableSize.width,
+                // OldGram: the block's width, `availableSize.width` with the classic look off (see `oldGramOutset`).
+                width: blockWidth,
                 leftInset: 0.0,
                 readyItems: readyItems,
                 transition: transition
@@ -635,7 +744,8 @@ public final class ListSectionComponent: Component {
                 contentHeight += 7.0
             }
             
-            let contentFrame = CGRect(origin: CGPoint(x: 0.0, y: contentHeight), size: CGSize(width: availableSize.width, height: innerContentHeight))
+            // OldGram: the block reaches `oldGramOutset` out of the view on each side (0 with the classic look off).
+            let contentFrame = CGRect(origin: CGPoint(x: -oldGramOutset, y: contentHeight), size: CGSize(width: blockWidth, height: innerContentHeight))
             transition.setFrame(view: self.contentView, frame: contentFrame)
             transition.setFrame(view: self.contentView.externalContentBackgroundView, frame: contentResult.backgroundFrame.offsetBy(dx: contentFrame.minX, dy: contentFrame.minY))
 
@@ -652,11 +762,12 @@ public final class ListSectionComponent: Component {
                     self.footer = footer
                 }
                 
+                // OldGram: placed as the header is (`headerWidth`, `headerX`; Telegram's own with the classic look off).
                 let footerSize = footer.update(
                     transition: footerTransition,
                     component: footerValue,
                     environment: {},
-                    containerSize: CGSize(width: availableSize.width - headerSideInset * 2.0, height: availableSize.height)
+                    containerSize: CGSize(width: headerWidth, height: availableSize.height)
                 )
                 if contentHeight != 0.0 {
                     contentHeight += 8.0 - UIScreenPixel
@@ -665,7 +776,7 @@ public final class ListSectionComponent: Component {
                     if footerView.superview == nil {
                         self.addSubview(footerView)
                     }
-                    footerTransition.setFrame(view: footerView, frame: CGRect(origin: CGPoint(x: headerSideInset, y: contentHeight), size: footerSize))
+                    footerTransition.setFrame(view: footerView, frame: CGRect(origin: CGPoint(x: headerX, y: contentHeight), size: footerSize))
                     if self.footerAccessibilitySource?.component != footerValue || self.footerAccessibilitySource?.view !== footerView {
                         self.footerAccessibilitySource = (footerValue, footerView)
                         View.applyTextAccessibility(to: footerView, traits: .staticText)

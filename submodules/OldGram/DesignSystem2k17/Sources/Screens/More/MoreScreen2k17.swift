@@ -13,22 +13,26 @@ import UIKitRuntimeUtils
 // OldGram: the 2к17 More tab (Ещё), behind the bar's menu icon. It is the screen the 2017 app showed before its settings:
 // a blue bar with the title and a gear, the account's profile row, then the sections (Friends, Groups, Photos, Music,
 // Videos, Bookmarks, Documents; 2017's Games is left out) on a grouped background, and under them the contacts' nearest
-// birthdays (ContactBirthdays2k17), if any is known. The Friends row opens the friends list (FriendsScreen2k17), the
-// Groups row the channels and groups (GroupsScreen2k17); the profile and the other section rows are only drawn: they do
-// nothing. A birthday row opens the chat with the contact, and "show all" the list of all the birthdays
-// (BirthdaysScreen2k17). The gear opens Telegram's settings, pushed on the stack this tab is on, since 2к17 has them
-// behind the gear rather than as a tab (OldGramRootTabs.settingsHostIndex), and the tab shows the settings' badge. Metrics
-// and colours are in Tokens2k17.More, the glyphs in MoreIcon2k17.
+// birthdays (ContactBirthdays2k17), if any is known. The profile row opens the account's own page (the reference-style
+// one, ProfileScreen2k17, which the app opens for Telegram's "My Profile"), the Friends row the friends list
+// (FriendsScreen2k17), the Groups row the channels and groups (GroupsScreen2k17); the other section rows are only
+// drawn: they do nothing. A birthday row opens the chat with the contact, and "show all" the list of all the birthdays
+// (BirthdaysScreen2k17). The gear opens the settings, pushed on the stack this tab is on, since 2к17 has them behind
+// the gear rather than as a tab (OldGramRootTabs.settingsHostIndex): the reference-style list (SettingsScreen2k17),
+// with Telegram's screens behind its rows. Telegram's settings stay alive behind the tab, which shows their badge.
+// Metrics and colours are in Tokens2k17.More, the glyphs in MoreIcon2k17.
 public final class MoreScreen2k17: ViewController {
     private let context: AccountContext
-    /// Telegram's settings, which the gear pushes.
-    private let settingsController: ViewController
+    // OldGram: the gear pushes the reference-style settings now, Telegram's are behind their rows; this tab keeps only
+    // their badge.
+    /// The settings the gear pushes (SettingsScreen2k17's main list).
+    private let settingsHomeController: ViewController
     /// The settings' tab bar item, whose badge this tab shows.
     private let settingsTabBarItem: UITabBarItem
     private var settingsBadgeListenerKey: Int?
 
     private var presentationData: PresentationData
-    /// The account's own peer: the profile row's avatar and name.
+    /// The account's own peer: the profile row's avatar and name, and the page it opens.
     private var peer: EnginePeer?
     private var presentationDataDisposable: Disposable?
     private var peerDisposable: Disposable?
@@ -40,16 +44,18 @@ public final class MoreScreen2k17: ViewController {
 
     private var contentView: MoreScreen2k17ContentView?
 
-    /// `settingsController` is Telegram's settings screen, which the gear pushes; this tab shows its tab bar item's badge.
+    /// `settingsController` is Telegram's settings screen, which the root keeps alive behind this tab; this tab shows
+    /// its tab bar item's badge.
     public convenience init(context: AccountContext, settingsController: ViewController) {
-        self.init(context: context, settingsController: settingsController, birthdays: ContactBirthdays2k17(context: context))
+        self.init(context: context, settingsController: settingsController, settingsHomeController: SettingsScreen2k17(context: context, page: .main), birthdays: ContactBirthdays2k17(context: context))
     }
 
-    /// The same, with the contacts' birthdays given: one that another tab shares (the Notifications tab's), so that a
+    /// The same, with the settings the gear pushes and the contacts' birthdays given: the settings the root shows too
+    /// (OldGramRootTabs.settingsHomeController), the birthdays another tab shares (the Notifications tab's), so that a
     /// read made as either tab appears serves both.
-    init(context: AccountContext, settingsController: ViewController, birthdays: ContactBirthdays2k17) {
+    init(context: AccountContext, settingsController: ViewController, settingsHomeController: ViewController, birthdays: ContactBirthdays2k17) {
         self.context = context
-        self.settingsController = settingsController
+        self.settingsHomeController = settingsHomeController
         self.settingsTabBarItem = settingsController.tabBarItem
         self.presentationData = context.sharedContext.currentPresentationData.with { $0 }
         self.birthdays = birthdays
@@ -134,6 +140,8 @@ public final class MoreScreen2k17: ViewController {
 
         let contentView = MoreScreen2k17ContentView(context: self.context, presentationData: self.presentationData, peer: self.peer, birthdays: self.birthdayEntries, gearPressed: { [weak self] in
             self?.openSettings()
+        }, profilePressed: { [weak self] in
+            self?.openProfile()
         }, birthdayPressed: { [weak self] peer in
             self?.openChat(peer: peer)
         }, showAllBirthdaysPressed: { [weak self] in
@@ -182,16 +190,34 @@ public final class MoreScreen2k17: ViewController {
         self.contentView?.update(presentationData: self.presentationData)
     }
 
-    /// The gear: Telegram's settings pushed on the stack this tab is on; while they are on it already, the screens
-    /// over them are popped.
+    /// The gear: the settings (the reference-style list) pushed on the stack this tab is on; while they are on it
+    /// already, the screens over them are popped.
     private func openSettings() {
         guard let navigationController = self.navigationController as? NavigationController else {
             return
         }
-        if navigationController.viewControllers.contains(where: { $0 === self.settingsController }) {
-            let _ = navigationController.popToViewController(self.settingsController, animated: true)
+        if navigationController.viewControllers.contains(where: { $0 === self.settingsHomeController }) {
+            let _ = navigationController.popToViewController(self.settingsHomeController, animated: true)
         } else {
-            navigationController.pushViewController(self.settingsController)
+            navigationController.pushViewController(self.settingsHomeController)
+        }
+    }
+
+    /// The profile row: the account's own page, pushed on the stack this tab is on. It opens as Telegram's "My Profile"
+    /// (`.myProfile`), which the app opens as the reference-style page (ProfileScreen2k17) while 2к17 is on, so that
+    /// the page gets its way to Telegram's profile. Nothing happens before the account's peer is read.
+    private func openProfile() {
+        guard let peer = self.peer else {
+            return
+        }
+        let context = self.context
+        Task { @MainActor [weak self] in
+            guard let self else {
+                return
+            }
+            context.sharedContext.pushPeerInfoController(context: context, updatedPresentationData: nil, peer: peer, mode: .myProfile, avatarInitiallyExpanded: false, fromChat: false, requestsContext: nil, source: self, push: { [weak self] controller in
+                (self?.navigationController as? NavigationController)?.pushViewController(controller)
+            })
         }
     }
 
@@ -247,8 +273,8 @@ func moreScreen2k17TextFrame(font: UIFont, x: CGFloat, baseline: CGFloat, maxX: 
 }
 
 /// The chevron's frame in a row `rowWidth` wide and `rowHeight` tall whose content ends `rightInset` before its right
-/// edge (the safe inset).
-private func moreScreen2k17ChevronFrame(rowWidth: CGFloat, rowHeight: CGFloat, rightInset: CGFloat) -> CGRect {
+/// edge (the safe inset). The settings' rows (SettingsScreen2k17) put theirs here too.
+func moreScreen2k17ChevronFrame(rowWidth: CGFloat, rowHeight: CGFloat, rightInset: CGFloat) -> CGRect {
     let size = Tokens2k17.More.chevronSize
     let apex = Tokens2k17.More.chevronApex
     let apexX = rowWidth - rightInset - Tokens2k17.More.chevronApexRightInset
@@ -333,7 +359,7 @@ private final class MoreScreen2k17ContentView: UIView {
     private let showAllBirthdaysButton: MoreScreen2k17LinkButton
     private let birthdayRowViews: [BirthdayRow2k17View]
 
-    init(context: AccountContext, presentationData: PresentationData, peer: EnginePeer?, birthdays: [ContactBirthday2k17], gearPressed: @escaping () -> Void, birthdayPressed: @escaping (EnginePeer) -> Void, showAllBirthdaysPressed: @escaping () -> Void, friendsPressed: @escaping () -> Void, groupsPressed: @escaping () -> Void) {
+    init(context: AccountContext, presentationData: PresentationData, peer: EnginePeer?, birthdays: [ContactBirthday2k17], gearPressed: @escaping () -> Void, profilePressed: @escaping () -> Void, birthdayPressed: @escaping (EnginePeer) -> Void, showAllBirthdaysPressed: @escaping () -> Void, friendsPressed: @escaping () -> Void, groupsPressed: @escaping () -> Void) {
         self.context = context
         self.presentationData = presentationData
         self.strings = MoreScreen2k17Strings(languageCode: presentationData.strings.baseLanguageCode)
@@ -361,7 +387,7 @@ private final class MoreScreen2k17ContentView: UIView {
         // A tap on the status bar scrolls up through the controller's scrollToTop, as on Telegram's screens.
         self.scrollView.scrollsToTop = false
 
-        let profileRowView = MoreScreen2k17ProfileRowView()
+        let profileRowView = MoreScreen2k17ProfileRowView(pressed: profilePressed)
         self.profileRowView = profileRowView
         self.profileBlockView = MoreScreen2k17BlockView(rowViews: [profileRowView])
 
@@ -809,15 +835,23 @@ final class MoreScreen2k17BlockView: UIView {
     }
 }
 
-/// The account's row: its avatar and name, "go to profile" under the name, and the chevron. It does nothing yet and is
-/// not highlighted when touched.
-private final class MoreScreen2k17ProfileRowView: UIView {
+/// The account's row: its avatar and name, "go to profile" under the name, and the chevron. It opens the account's own
+/// page, and is grey while pressed, as the section rows with an action are.
+private final class MoreScreen2k17ProfileRowView: UIControl {
+    /// The row's action: the account's own page.
+    private let pressed: () -> Void
+
     private let avatarNode: AvatarNode
     private let nameLabel: UILabel
     private let subtitleLabel: UILabel
     private let chevronView: UIImageView
 
-    init() {
+    /// The colours of the last update; nil before it.
+    private var colors: Tokens2k17.More.Colors?
+
+    init(pressed: @escaping () -> Void) {
+        self.pressed = pressed
+
         self.avatarNode = AvatarNode(font: avatarPlaceholderFont(size: 20.0))
         self.avatarNode.isUserInteractionEnabled = false
 
@@ -840,15 +874,51 @@ private final class MoreScreen2k17ProfileRowView: UIView {
         self.addSubview(self.subtitleLabel)
         self.addSubview(self.chevronView)
 
+        // It draws its own background (the block's colour), so that all of it gets touches: a layer that renders nothing
+        // gets no real touches (root CLAUDE.md, "iOS 26/27 windows and touch delivery").
         self.isAccessibilityElement = true
-        self.accessibilityTraits = [.button, .notEnabled]
+        self.accessibilityTraits = .button
+        self.isExclusiveTouch = true
+        self.addTarget(self, action: #selector(self.touchUpInside), for: .touchUpInside)
     }
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
+    override var isHighlighted: Bool {
+        didSet {
+            if self.isHighlighted == oldValue {
+                return
+            }
+            // Grey at once under the finger; the grey fades when it lifts, as on the section rows.
+            self.updateBackground(animated: !self.isHighlighted)
+        }
+    }
+
+    /// The block's colour, grey while pressed.
+    private func updateBackground(animated: Bool) {
+        guard let colors = self.colors else {
+            return
+        }
+        let color = self.isHighlighted ? colors.itemHighlightedBackground : colors.itemBackground
+        if animated {
+            UIView.animate(withDuration: Tokens2k17.More.Birthdays.highlightFadeDuration, delay: 0.0, options: [.beginFromCurrentState, .allowUserInteraction], animations: {
+                self.backgroundColor = color
+            })
+        } else {
+            self.layer.removeAllAnimations()
+            self.backgroundColor = color
+        }
+    }
+
+    @objc private func touchUpInside() {
+        self.pressed()
+    }
+
     func update(context: AccountContext, theme: PresentationTheme, peer: EnginePeer?, name: String, subtitle: String, colors: Tokens2k17.More.Colors) {
+        self.colors = colors
+
         let avatarSize = Tokens2k17.More.avatarSize
         self.avatarNode.setPeer(context: context, theme: theme, peer: peer, displayDimensions: CGSize(width: avatarSize, height: avatarSize))
 
@@ -857,6 +927,7 @@ private final class MoreScreen2k17ProfileRowView: UIView {
         self.subtitleLabel.text = subtitle
         self.subtitleLabel.textColor = colors.secondaryText
         self.chevronView.image = MoreIcon2k17.chevron.image(color: colors.chevron)
+        self.updateBackground(animated: false)
 
         self.accessibilityLabel = name
     }

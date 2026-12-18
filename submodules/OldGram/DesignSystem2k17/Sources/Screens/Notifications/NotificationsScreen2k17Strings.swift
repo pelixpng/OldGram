@@ -12,8 +12,8 @@ struct NotificationsScreen2k17Strings {
     /// The text of an empty segment.
     let noNotifications: String
     let noReplies: String
-    /// What comes before the name of a birthday's contact (as the reference's "Сегодня день рождения Олега Илларионова", in words
-    /// that keep the name as it is, since Telegram knows no name's cases), today and tomorrow.
+    /// What comes before the name of a birthday's contact (as the reference's "Сегодня день рождения Олега
+    /// Илларионова", in words that keep the name as it is, since Telegram knows no name's cases), today and tomorrow.
     let birthdayToday: String
     let birthdayTomorrow: String
     /// The button under a birthday's text (Telegram's gift screen), shown in capitals.

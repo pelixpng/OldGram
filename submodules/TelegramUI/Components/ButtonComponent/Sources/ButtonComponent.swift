@@ -373,7 +373,12 @@ public final class ButtonComponent: Component {
         public var cornerRadius: CGFloat
         public var isShimmering: Bool
         public var gradient: Gradient?
+        /// OldGram: a press turns the fill `pressedColor`, the content as it is (the reference's filled button under
+        /// 2к17), instead of dimming the button with its content. Only for a `.glass` or `.legacy` flat fill (no
+        /// gradient).
+        public var oldGramPressedFill: Bool
 
+        // OldGram: `oldGramPressedFill` added last, false by default, so every existing call site is unchanged.
         public init(
             style: Style = .legacy,
             color: UIColor,
@@ -381,7 +386,8 @@ public final class ButtonComponent: Component {
             pressedColor: UIColor,
             cornerRadius: CGFloat = 10.0,
             isShimmering: Bool = false,
-            gradient: Gradient? = nil
+            gradient: Gradient? = nil,
+            oldGramPressedFill: Bool = false
         ) {
             self.style = style
             self.color = color
@@ -390,6 +396,7 @@ public final class ButtonComponent: Component {
             self.cornerRadius = cornerRadius
             self.isShimmering = isShimmering
             self.gradient = gradient
+            self.oldGramPressedFill = oldGramPressedFill
         }
         
         public func withIsShimmering(_ isShimmering: Bool) -> Background {
@@ -400,8 +407,14 @@ public final class ButtonComponent: Component {
                 pressedColor: self.pressedColor,
                 cornerRadius: self.cornerRadius,
                 isShimmering: isShimmering,
-                gradient: self.gradient
+                gradient: self.gradient,
+                oldGramPressedFill: self.oldGramPressedFill // OldGram: kept
             )
+        }
+        
+        /// OldGram: whether a press shows as `pressedColor` (see `oldGramPressedFill`).
+        fileprivate var oldGramShowsPressedFill: Bool {
+            return self.oldGramPressedFill && self.style != .actualGlass && self.gradient == nil
         }
     }
 
@@ -561,6 +574,8 @@ public final class ButtonComponent: Component {
         
         private var activityIndicator: ActivityIndicator?
         private var longPressGesture: UILongPressGestureRecognizer?
+        /// OldGram: whether the button is pressed and shows `Background.pressedColor` (`Background.oldGramPressedFill`).
+        private var oldGramIsPressed = false
         
         override init(frame: CGRect) {
             self.containerView = UIView()
@@ -589,6 +604,16 @@ public final class ButtonComponent: Component {
             self.button.addGestureRecognizer(longPressGesture)
 
             self.button.highligthedChanged = { [weak self] highlighted in
+                // OldGram: `Background.oldGramPressedFill`: the fill turns the pressed colour, and back.
+                if let self, let component = self.component, component.background.oldGramShowsPressedFill, self.backgroundReveal == nil {
+                    let isPressed = highlighted && component.isEnabled
+                    if self.oldGramIsPressed != isPressed {
+                        self.oldGramIsPressed = isPressed
+                        let transition: ComponentTransition = isPressed ? .immediate : .easeInOut(duration: 0.2)
+                        transition.setBackgroundColor(view: self.containerView, color: isPressed ? component.background.pressedColor : component.background.color)
+                    }
+                    return
+                }
                 if let self, let component = self.component, component.isEnabled {
                     // OldGram: no liquid glass: every style has the classic press highlight of `.legacy` (the glass styles
                     // had the glass's press, a lift and a stretch toward the finger): the background, with its content,
@@ -848,7 +873,11 @@ public final class ButtonComponent: Component {
                 contentContainerView = self.containerView
                 
                 if self.backgroundReveal == nil {
-                    transition.setBackgroundColor(view: self.containerView, color: component.background.color)
+                    // OldGram: a pressed button keeps its pressed fill (`Background.oldGramPressedFill`).
+                    if !component.background.oldGramShowsPressedFill {
+                        self.oldGramIsPressed = false
+                    }
+                    transition.setBackgroundColor(view: self.containerView, color: self.oldGramIsPressed ? component.background.pressedColor : component.background.color)
                 }
                 transition.setCornerRadius(layer: self.containerView.layer, cornerRadius: cornerRadius)
             }

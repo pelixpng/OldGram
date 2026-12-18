@@ -73,6 +73,9 @@ public final class NavigationBarNode: ASDisplayNode, NavigationBar, NavigationBa
     public var exposesAdditionalContentToAccessibility: Bool = false
     public let customOverBackgroundContentView: UIView
     let edgeEffectViewImpl: EdgeEffectView
+    /// OldGram: 2к17's opaque list bar's flat background (`NavigationBarTheme.oldGramOpaqueBackgroundColor`), made the
+    /// first time a theme asks for one. Pure decoration: it takes no touches.
+    private var oldGramOpaqueBackgroundView: UIView?
     private var backdropAlpha: CGFloat = 1.0
     private var edgeEffectExtension: CGFloat = 0.0
     private let glassContainer: GlassBackgroundContainerView
@@ -363,6 +366,11 @@ public final class NavigationBarNode: ASDisplayNode, NavigationBar, NavigationBa
         guard let placement, !placement.layout.presentedInFormSheet else {
             return nil
         }
+        // OldGram: 2к17's opaque list bar has no iPhone Duo side column: UIKit's bar of iOS 11 keeps its buttons in its
+        // row, and the column's clear capsules would leave its white buttons over the list's background.
+        if self.presentationData.theme.oldGramOpaqueBackgroundColor != nil {
+            return nil
+        }
         return SideColumnLayout.sideColumnRegion(layout: placement.layout, minY: (placement.layout.statusBarHeight ?? 0.0) + 8.0, reservedBelow: placement.reservedBelow)
     }
 
@@ -425,7 +433,11 @@ public final class NavigationBarNode: ASDisplayNode, NavigationBar, NavigationBa
         transition.updateFrame(view: self.rowHost, frame: glassContentBounds)
         transition.updateFrame(view: self.titleHost, frame: glassContentBounds)
 
-        if let edgeEffectColor = theme.edgeEffectColor, edgeEffectColor.alpha == 0.0 {
+        // OldGram: 2к17's opaque list bar draws its flat colour instead of the edge effect, which it hides.
+        self.updateOldGramOpaqueBackground(color: theme.oldGramOpaqueBackgroundColor, frame: backgroundFrame, transition: transition)
+        if theme.oldGramOpaqueBackgroundColor != nil {
+            self.edgeEffectViewImpl.isHidden = true
+        } else if let edgeEffectColor = theme.edgeEffectColor, edgeEffectColor.alpha == 0.0 {
             self.edgeEffectViewImpl.isHidden = true
         } else {
             self.edgeEffectViewImpl.isHidden = false
@@ -437,7 +449,11 @@ public final class NavigationBarNode: ASDisplayNode, NavigationBar, NavigationBa
             self.edgeEffectViewImpl.update(content: theme.edgeEffectColor ?? .white, blur: true, rect: CGRect(origin: CGPoint(), size: edgeEffectFrame.size), edge: .top, edgeSize: min(64.0, edgeEffectHeight), transition: ComponentTransition(transition))
         }
 
-        let rowFrame = CGRect(x: 0.0, y: contentVerticalOrigin + floor((NavigationBarNode.nominalHeight - 44.0) * 0.5), width: size.width, height: 44.0)
+        // OldGram: 2к17's opaque list bar is UIKit's bar of iOS 11: its 44 pt row right under the status bar, in the 44 pt
+        // band its screen reserves (`ViewController.oldGramClassicListsNavigationLayout`), rather than 10 pt down the
+        // 60 pt band. Its title view is centred in that row (`layoutTitleView`).
+        let isOldGramClassicListsBar = theme.oldGramOpaqueBackgroundColor != nil
+        let rowFrame = CGRect(x: 0.0, y: isOldGramClassicListsBar ? layout.additionalTopHeight : (contentVerticalOrigin + floor((NavigationBarNode.nominalHeight - 44.0) * 0.5)), width: size.width, height: 44.0)
         #if targetEnvironment(macCatalyst)
         let placesLeadingButtonsOnRight = true
         let windowControlsInset = catalystWindowControlsInset(in: self.view, rowTop: rowFrame.minY)
@@ -534,7 +550,7 @@ public final class NavigationBarNode: ASDisplayNode, NavigationBar, NavigationBa
         }
 
         self.updateSideColumn(rowView: rowView, region: sideColumn, transition: rowTransition)
-        self.layoutTitleView(layout: layout, rowView: rowView, windowControlsInset: windowControlsInset, contentVerticalOrigin: contentVerticalOrigin, transition: transition)
+        self.layoutTitleView(layout: layout, rowView: rowView, windowControlsInset: windowControlsInset, contentVerticalOrigin: isOldGramClassicListsBar ? rowFrame.minY : contentVerticalOrigin, transition: transition)
         // A title pill moved under the transition's glass: the glass follows it rather than snap at the hand-over. It
         // re-reads this bar now, which is safe: the row, its content and the title view are laid out by here.
         self.glassHold.titlePillLaidOut(self.transitionTitlePill)
@@ -544,13 +560,38 @@ public final class NavigationBarNode: ASDisplayNode, NavigationBar, NavigationBa
         }
     }
 
+    /// OldGram: 2к17's opaque list bar's background: a flat `color` over `frame` (the bar's frame from its top, status bar
+    /// included, and its background extension), under everything the bar draws, with no blur and no fade, and no
+    /// hairline under it (2к17's bar has none). It stays opaque whatever backdrop alpha a screen sets, as the
+    /// reference's bar did. Nil hides it (it is made only for a bar that asks for one).
+    private func updateOldGramOpaqueBackground(color: UIColor?, frame: CGRect, transition: ContainedViewLayoutTransition) {
+        guard let color else {
+            self.oldGramOpaqueBackgroundView?.isHidden = true
+            return
+        }
+        if let opaqueBackgroundView = self.oldGramOpaqueBackgroundView {
+            opaqueBackgroundView.isHidden = false
+            opaqueBackgroundView.backgroundColor = color
+            transition.updateFrame(view: opaqueBackgroundView, frame: frame)
+        } else {
+            let opaqueBackgroundView = UIView()
+            opaqueBackgroundView.isUserInteractionEnabled = false
+            opaqueBackgroundView.backgroundColor = color
+            opaqueBackgroundView.frame = frame
+            self.oldGramOpaqueBackgroundView = opaqueBackgroundView
+            self.backdropHost.insertSubview(opaqueBackgroundView, at: 0)
+        }
+    }
+
     /// `NavigationBarImpl`'s title-view placement, against the row's button widths.
     private func layoutTitleView(layout: Layout, rowView: NavigationBarComponent.View, windowControlsInset: CGFloat, contentVerticalOrigin: CGFloat, transition: ContainedViewLayoutTransition) {
         guard let titleView = self.titleView else {
             return
         }
         let size = layout.size
-        let nominalHeight = NavigationBarNode.nominalHeight
+        // OldGram: on 2к17's opaque list bar the title view is centred in the 44 pt row, which starts at
+        // `contentVerticalOrigin` there (see `update`).
+        let nominalHeight: CGFloat = self.presentationData.theme.oldGramOpaqueBackgroundColor != nil ? 44.0 : NavigationBarNode.nominalHeight
 
         var leftTitleInset: CGFloat = layout.leftInset
         var rightTitleInset: CGFloat = layout.rightInset
@@ -1011,10 +1052,18 @@ public final class NavigationBarNode: ASDisplayNode, NavigationBar, NavigationBa
         }
         let theme = self.presentationData.theme
         var backdropColor: UIColor? = theme.edgeEffectColor ?? .white
-        if let edgeEffectColor = theme.edgeEffectColor, edgeEffectColor.alpha == 0.0 {
+        // OldGram: 2к17's opaque list bar hands a transition its flat colour, fully opaque (the edge effect's tint is
+        // 0.75 otherwise) and always shown (it ignores the backdrop alpha a screen sets).
+        var backdropTintAlpha: CGFloat = 0.75
+        var backdropAlpha = self.backdropAlpha
+        if let opaqueBackgroundColor = theme.oldGramOpaqueBackgroundColor {
+            backdropColor = opaqueBackgroundColor
+            backdropTintAlpha = 1.0
+            backdropAlpha = 1.0
+        } else if let edgeEffectColor = theme.edgeEffectColor, edgeEffectColor.alpha == 0.0 {
             backdropColor = nil
         }
-        return NavigationBarComponentTransitionState(content: content, theme: theme, strings: self.presentationData.strings, rowFrame: self.currentRowFrame, rowAlpha: self.transitionRowAlpha, leftInset: layout.leftInset + 16.0, rightInset: layout.rightInset + 16.0, trailingButtonsInset: self.trailingButtonsInset, placesLeadingButtonsOnRight: self.rowView?.placesLeadingButtonsOnRight ?? false, sideColumnFrame: self.appliedSideColumn?.frame, hidesSideColumnButtons: self.currentHidesSideColumnButtons, backdropHeight: layout.size.height + layout.additionalBackgroundHeight, backdropColor: backdropColor, backdropAlpha: self.backdropAlpha, backdropExtension: self.edgeEffectExtension, leadingPressScale: self.rowView?.detachedLeftPressScale ?? 1.0, leadingPressGlow: self.rowView?.detachedLeftPressGlow ?? 0.0, trailingPressScales: self.rowView?.detachedRightPressScales ?? [], trailingPressGlows: self.rowView?.detachedRightPressGlows ?? [], titlePill: self.transitionTitlePill)
+        return NavigationBarComponentTransitionState(content: content, theme: theme, strings: self.presentationData.strings, rowFrame: self.currentRowFrame, rowAlpha: self.transitionRowAlpha, leftInset: layout.leftInset + 16.0, rightInset: layout.rightInset + 16.0, trailingButtonsInset: self.trailingButtonsInset, placesLeadingButtonsOnRight: self.rowView?.placesLeadingButtonsOnRight ?? false, sideColumnFrame: self.appliedSideColumn?.frame, hidesSideColumnButtons: self.currentHidesSideColumnButtons, backdropHeight: layout.size.height + layout.additionalBackgroundHeight, backdropColor: backdropColor, backdropAlpha: backdropAlpha, backdropExtension: self.edgeEffectExtension, leadingPressScale: self.rowView?.detachedLeftPressScale ?? 1.0, leadingPressGlow: self.rowView?.detachedLeftPressGlow ?? 0.0, trailingPressScales: self.rowView?.detachedRightPressScales ?? [], trailingPressGlows: self.rowView?.detachedRightPressGlows ?? [], backdropTintAlpha: backdropTintAlpha, titlePill: self.transitionTitlePill)
     }
 
     // Tests.

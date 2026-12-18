@@ -7,11 +7,11 @@ import TelegramPresentationData
 import AvatarNode
 import LocalizedPeerData
 
-// OldGram: the stories row at the head of the News tab (NewsScreen2k17), as the reference drew it in 2017: the camera's blue circle
-// ("История") first, then a column per peer with stories (NewsStories2k17): its round avatar and under it its first name
-// (a channel's title), or «Вы» for the account's own. An unseen story has a blue ring around its avatar,
-// a gap in the block's white between them, and its name in the same blue; a seen one has neither, its name grey. The row
-// scrolls sideways when it does not fit. Metrics and colours are in Tokens2k17.News.
+// OldGram: the stories row at the head of the News tab (NewsScreen2k17), as the reference drew it in 2017: the camera's
+// blue circle ("История") first, then a column per peer with stories (NewsStories2k17, the news' or the archive's): its
+// round avatar and under it its first name (a channel's title), or «Вы» for the account's own. An unseen story has a
+// blue ring around its avatar, a gap in the block's white between them, and its name in the same blue; a seen one has
+// neither, its name grey. The row scrolls sideways when it does not fit. Metrics and colours are in Tokens2k17.News.
 final class NewsStoriesView2k17: UIView {
     private let scrollView: UIScrollView
     private let cameraItemView: NewsStoryItemView2k17
@@ -113,6 +113,11 @@ final class NewsStoriesView2k17: UIView {
                 self.scrollView.contentOffset = CGPoint(x: maxOffsetX, y: 0.0)
             }
         }
+    }
+
+    /// The row back at its start (another feed's row, the title menu's choice).
+    func scrollToStart() {
+        self.scrollView.setContentOffset(CGPoint(), animated: false)
     }
 
     /// The avatar of `peerId`'s column, where the story viewer opens from and closes to; nil when the peer has no

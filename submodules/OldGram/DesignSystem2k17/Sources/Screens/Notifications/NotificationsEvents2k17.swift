@@ -7,8 +7,9 @@ import LocalizedPeerData
 
 // OldGram: the rows of the 2к17 Notifications tab's first segment, "Уведомления" (NotificationsScreen2k17): the
 // contacts' birthdays today, then tomorrow (ContactBirthdays2k17, which the More tab may share), then the reactions to
-// the account's own stories, newest first (StoryReactions2k17). The reference showed likes and friend requests here; Telegram has
-// neither, and these are its nearest. One row per event: the reference grouped several people into one row, this does not.
+// the account's own stories, newest first (StoryReactions2k17). The reference showed likes and friend requests here;
+// Telegram has neither, and these are its nearest. One row per event: the reference grouped several people into one
+// row, this does not.
 
 /// `context`'s presentation data as the rows' texts read it (the app's language, the order of first and last names,
 /// the date format): a new one only when one of these changes, not on a change of the theme alone.

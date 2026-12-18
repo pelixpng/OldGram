@@ -356,6 +356,8 @@ final class DataUsageScreenComponent: Component {
         private let totalCategoriesView = ComponentView<Empty>()
         
         private let autoDownloadSettingsContainerView: UIView
+        /// OldGram: the auto-download block's edge hairlines under 2к17's classic lists.
+        private var autoDownloadSettingsEdges: OldGramClassicBlockEdges?
         private let autoDownloadSettingsView = ComponentView<Empty>()
         private let autoDownloadSettingsDescriptionView = ComponentView<Empty>()
         
@@ -380,7 +382,8 @@ final class DataUsageScreenComponent: Component {
             
             self.autoDownloadSettingsContainerView = UIView()
             self.autoDownloadSettingsContainerView.clipsToBounds = true
-            self.autoDownloadSettingsContainerView.layer.cornerRadius = 26.0
+            // OldGram: square under 2к17's classic lists (OldGramClassicBlockEdges).
+            self.autoDownloadSettingsContainerView.layer.cornerRadius = OldGramClassicBlockEdges.blockCornerRadius
             
             super.init(frame: frame)
             
@@ -545,6 +548,11 @@ final class DataUsageScreenComponent: Component {
             // content is centered in the band between the insets. With equal insets both are the old values.
             let rightSideInset: CGFloat = 16.0 + environment.safeInsets.right
             let bandCenterX: CGFloat = environment.safeInsets.left + (availableSize.width - environment.safeInsets.left - environment.safeInsets.right) / 2.0
+            // OldGram: 2к17's classic lists (OldGramClassicBlockEdges): the blocks are full width (to the safe area) and
+            // their titles and footers 15 pt in from the screen's edges, as in iOS 11's grouped tables; with the look off
+            // these are `sideInset` and `rightSideInset`.
+            let blockSideInset: CGFloat = OldGramClassicLists.isEnabled ? environment.safeInsets.left : sideInset
+            let blockRightSideInset: CGFloat = OldGramClassicLists.isEnabled ? environment.safeInsets.right : rightSideInset
             
             let bottomInset: CGFloat = environment.safeInsets.bottom
             
@@ -947,14 +955,15 @@ final class DataUsageScreenComponent: Component {
                     }
                 )),
                 environment: {},
-                containerSize: CGSize(width: availableSize.width - sideInset - rightSideInset, height: .greatestFiniteMagnitude)
+                // OldGram: the classic full-width block (`blockSideInset`).
+                containerSize: CGSize(width: availableSize.width - blockSideInset - blockRightSideInset, height: .greatestFiniteMagnitude)
             )
             if let categoriesComponentView = self.categoriesView.view {
                 if categoriesComponentView.superview == nil {
                     self.scrollContainerView.addSubview(categoriesComponentView)
                 }
                 
-                transition.setFrame(view: categoriesComponentView, frame: CGRect(origin: CGPoint(x: sideInset, y: contentHeight), size: categoriesSize))
+                transition.setFrame(view: categoriesComponentView, frame: CGRect(origin: CGPoint(x: blockSideInset, y: contentHeight), size: categoriesSize))
             }
             contentHeight += categoriesSize.height
             contentHeight += 8.0
@@ -968,9 +977,10 @@ final class DataUsageScreenComponent: Component {
                     linkAttribute: { _ in nil }
                 )), maximumNumberOfLines: 0)),
                 environment: {},
-                containerSize: CGSize(width: availableSize.width - sideInset - rightSideInset - 15.0 * 2.0, height: 10000.0)
+                // OldGram: 15 pt in from the classic full-width block's edges (`blockSideInset`).
+                containerSize: CGSize(width: availableSize.width - blockSideInset - blockRightSideInset - 15.0 * 2.0, height: 10000.0)
             )
-            let categoriesDescriptionFrame = CGRect(origin: CGPoint(x: sideInset + 15.0, y: contentHeight), size: categoriesDescriptionSize)
+            let categoriesDescriptionFrame = CGRect(origin: CGPoint(x: blockSideInset + 15.0, y: contentHeight), size: categoriesDescriptionSize)
             if let categoriesDescriptionComponentView = self.categoriesDescriptionView.view {
                 if categoriesDescriptionComponentView.superview == nil {
                     categoriesDescriptionComponentView.layer.anchorPoint = CGPoint()
@@ -1000,9 +1010,10 @@ final class DataUsageScreenComponent: Component {
                     linkAttribute: { _ in nil }
                 )), maximumNumberOfLines: 0)),
                 environment: {},
-                containerSize: CGSize(width: availableSize.width - sideInset - rightSideInset - 15.0 * 2.0, height: 10000.0)
+                // OldGram: 15 pt in from the classic full-width block's edges (`blockSideInset`).
+                containerSize: CGSize(width: availableSize.width - blockSideInset - blockRightSideInset - 15.0 * 2.0, height: 10000.0)
             )
-            let totalCategoriesTitleFrame = CGRect(origin: CGPoint(x: sideInset + 15.0, y: contentHeight), size: totalCategoriesTitleSize)
+            let totalCategoriesTitleFrame = CGRect(origin: CGPoint(x: blockSideInset + 15.0, y: contentHeight), size: totalCategoriesTitleSize)
             if let totalCategoriesTitleComponentView = self.totalCategoriesTitleView.view {
                 if totalCategoriesTitleComponentView.superview == nil {
                     totalCategoriesTitleComponentView.layer.anchorPoint = CGPoint()
@@ -1026,14 +1037,15 @@ final class DataUsageScreenComponent: Component {
                     toggleCategoryExpanded: nil
                 )),
                 environment: {},
-                containerSize: CGSize(width: availableSize.width - sideInset - rightSideInset, height: .greatestFiniteMagnitude)
+                // OldGram: the classic full-width block (`blockSideInset`).
+                containerSize: CGSize(width: availableSize.width - blockSideInset - blockRightSideInset, height: .greatestFiniteMagnitude)
             )
             if let totalCategoriesComponentView = self.totalCategoriesView.view {
                 if totalCategoriesComponentView.superview == nil {
                     self.scrollContainerView.addSubview(totalCategoriesComponentView)
                 }
                 
-                transition.setFrame(view: totalCategoriesComponentView, frame: CGRect(origin: CGPoint(x: sideInset, y: contentHeight), size: totalCategoriesSize))
+                transition.setFrame(view: totalCategoriesComponentView, frame: CGRect(origin: CGPoint(x: blockSideInset, y: contentHeight), size: totalCategoriesSize))
             }
             contentHeight += totalCategoriesSize.height
             contentHeight += 40.0
@@ -1071,7 +1083,8 @@ final class DataUsageScreenComponent: Component {
                         }
                     )),
                     environment: {},
-                    containerSize: CGSize(width: availableSize.width - sideInset - rightSideInset, height: 10000.0)
+                    // OldGram: the classic full-width block (`blockSideInset`).
+                    containerSize: CGSize(width: availableSize.width - blockSideInset - blockRightSideInset, height: 10000.0)
                 )
             }
             let itemFrame = CGRect(origin: CGPoint(x: 0.0, y: autoDownloadSettingsContentHeight), size: autoDownloadSettingsSize)
@@ -1083,7 +1096,10 @@ final class DataUsageScreenComponent: Component {
             }
             autoDownloadSettingsContentHeight += autoDownloadSettingsSize.height
             self.autoDownloadSettingsContainerView.backgroundColor = environment.theme.list.itemBlocksBackgroundColor
-            transition.setFrame(view: self.autoDownloadSettingsContainerView, frame: CGRect(origin: CGPoint(x: sideInset, y: contentHeight), size: CGSize(width: availableSize.width - sideInset - rightSideInset, height: autoDownloadSettingsContentHeight)))
+            // OldGram: the classic full-width block (`blockSideInset`) and its edge hairlines.
+            let autoDownloadSettingsBlockSize = CGSize(width: availableSize.width - blockSideInset - blockRightSideInset, height: autoDownloadSettingsContentHeight)
+            transition.setFrame(view: self.autoDownloadSettingsContainerView, frame: CGRect(origin: CGPoint(x: blockSideInset, y: contentHeight), size: autoDownloadSettingsBlockSize))
+            OldGramClassicBlockEdges.update(&self.autoDownloadSettingsEdges, view: self.autoDownloadSettingsContainerView, size: autoDownloadSettingsBlockSize, theme: environment.theme, transition: transition)
             
             let autoDownloadSettingsDescriptionSize: CGSize
             if !showsAutoDownloadSettings, let autoDownloadSettingsDescriptionComponentView = self.autoDownloadSettingsDescriptionView.view {
@@ -1103,10 +1119,11 @@ final class DataUsageScreenComponent: Component {
                         maximumNumberOfLines: 0
                     )),
                     environment: {},
-                    containerSize: CGSize(width: availableSize.width - sideInset - rightSideInset - 15.0 * 2.0, height: 10000.0)
+                    // OldGram: 15 pt in from the classic full-width block's edges (`blockSideInset`).
+                    containerSize: CGSize(width: availableSize.width - blockSideInset - blockRightSideInset - 15.0 * 2.0, height: 10000.0)
                 )
             }
-            let autoDownloadSettingsDescriptionFrame = CGRect(origin: CGPoint(x: sideInset + 15.0, y: contentHeight + autoDownloadSettingsContentHeight + 8.0), size: autoDownloadSettingsDescriptionSize)
+            let autoDownloadSettingsDescriptionFrame = CGRect(origin: CGPoint(x: blockSideInset + 15.0, y: contentHeight + autoDownloadSettingsContentHeight + 8.0), size: autoDownloadSettingsDescriptionSize)
             if let autoDownloadSettingsDescriptionComponentView = self.autoDownloadSettingsDescriptionView.view {
                 if autoDownloadSettingsDescriptionComponentView.superview == nil {
                     self.scrollContainerView.addSubview(autoDownloadSettingsDescriptionComponentView)
@@ -1133,9 +1150,10 @@ final class DataUsageScreenComponent: Component {
                     tag: resetTag
                 )),
                 environment: {},
-                containerSize: CGSize(width: availableSize.width - sideInset - rightSideInset, height: 1000.0)
+                // OldGram: the classic full-width block (`blockSideInset`).
+                containerSize: CGSize(width: availableSize.width - blockSideInset - blockRightSideInset, height: 1000.0)
             )
-            let clearButtonFrame = CGRect(origin: CGPoint(x: sideInset, y: contentHeight), size: clearButtonSize)
+            let clearButtonFrame = CGRect(origin: CGPoint(x: blockSideInset, y: contentHeight), size: clearButtonSize)
             if let clearButtonComponentView = self.clearButtonView.view {
                 if clearButtonComponentView.superview == nil {
                     self.scrollContainerView.addSubview(clearButtonComponentView)

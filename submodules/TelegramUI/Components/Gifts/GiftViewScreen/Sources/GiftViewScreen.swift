@@ -5877,12 +5877,16 @@ private final class GiftViewSheetContent: CombinedComponent {
                     }
                 }
                 
+                // OldGram: under 2к17 (OldGramClassicLists) the reference's plain rows with hairlines, edge to edge,
+                // their content `sideInset` from each side (TableComponent.Style.oldGramClassic).
+                let tableIsOldGramClassic = OldGramClassicLists.isEnabled
                 let table = table.update(
                     component: TableComponent(
                         theme: theme,
-                        items: tableItems
+                        items: tableItems,
+                        style: tableIsOldGramClassic ? .oldGramClassic(sideInset: sideInset) : .default
                     ),
-                    availableSize: CGSize(width: context.availableSize.width - sideInset * 2.0, height: .greatestFiniteMagnitude),
+                    availableSize: CGSize(width: tableIsOldGramClassic ? context.availableSize.width : context.availableSize.width - sideInset * 2.0, height: .greatestFiniteMagnitude),
                     transition: context.transition
                 )
                 context.add(table
@@ -6019,12 +6023,18 @@ private final class GiftViewSheetContent: CombinedComponent {
                 originY += 16.0
             }
             
+            // OldGram: under 2к17 (OldGramClassicLists) the reference's filled button: the capsule the glass style
+            // already is, in the reference's blue (the theme's check colours, OldGramGiftSheetTheme), its pressed blue
+            // in place of the dimmed fill, and its title Medium 15 (`buttonTitleFont`) in place of Semibold 17.
+            let buttonIsOldGramClassic = OldGramClassicLists.isEnabled
             let buttonBackground = ButtonComponent.Background(
                 style: .glass,
                 color: theme.list.itemCheckColors.fillColor,
                 foreground: theme.list.itemCheckColors.foregroundColor,
-                pressedColor: theme.list.itemCheckColors.fillColor.withMultipliedAlpha(0.9)
+                pressedColor: buttonIsOldGramClassic ? OldGramClassicLists.buttonHighlightedColor(dark: theme.overallDarkAppearance) : theme.list.itemCheckColors.fillColor.withMultipliedAlpha(0.9),
+                oldGramPressedFill: buttonIsOldGramClassic
             )
+            let buttonTitleFont = buttonIsOldGramClassic ? Font.medium(15.0) : Font.semibold(17.0)
                         
             let buttonComponent: ButtonComponent
             var buttonTransition = context.transition
@@ -6033,7 +6043,7 @@ private final class GiftViewSheetContent: CombinedComponent {
                         background: buttonBackground,
                         content: AnyComponentWithIdentity(
                             id: AnyHashable("custom"),
-                            component: AnyComponent(MultilineTextComponent(text: .plain(NSAttributedString(string: customAction.title, font: Font.semibold(17.0), textColor: theme.list.itemCheckColors.foregroundColor, paragraphAlignment: .center))))
+                            component: AnyComponent(MultilineTextComponent(text: .plain(NSAttributedString(string: customAction.title, font: buttonTitleFont, textColor: theme.list.itemCheckColors.foregroundColor, paragraphAlignment: .center)))) // OldGram: buttonTitleFont
                         ),
                         isEnabled: true,
                         displaysProgress: state.inProgress,
@@ -6048,7 +6058,7 @@ private final class GiftViewSheetContent: CombinedComponent {
                         background: buttonBackground,
                         content: AnyComponentWithIdentity(
                             id: AnyHashable("skip"),
-                            component: AnyComponent(MultilineTextComponent(text: .plain(NSAttributedString(string: strings.Gift_Upgrade_Skip, font: Font.semibold(17.0), textColor: theme.list.itemCheckColors.foregroundColor, paragraphAlignment: .center))))
+                            component: AnyComponent(MultilineTextComponent(text: .plain(NSAttributedString(string: strings.Gift_Upgrade_Skip, font: buttonTitleFont, textColor: theme.list.itemCheckColors.foregroundColor, paragraphAlignment: .center)))) // OldGram: buttonTitleFont
                         ),
                         isEnabled: true,
                         displaysProgress: state.inProgress,
@@ -6072,7 +6082,7 @@ private final class GiftViewSheetContent: CombinedComponent {
                             VStack([
                                 AnyComponentWithIdentity(
                                     id: AnyHashable("label"),
-                                    component: AnyComponent(MultilineTextComponent(text: .plain(NSAttributedString(string: strings.Gift_Wear_Start, font: Font.semibold(17.0), textColor: theme.list.itemCheckColors.foregroundColor, paragraphAlignment: .center))))
+                                    component: AnyComponent(MultilineTextComponent(text: .plain(NSAttributedString(string: strings.Gift_Wear_Start, font: buttonTitleFont, textColor: theme.list.itemCheckColors.foregroundColor, paragraphAlignment: .center)))) // OldGram: buttonTitleFont
                                 ),
                                 AnyComponentWithIdentity(
                                     id: AnyHashable("level"),
@@ -6097,7 +6107,7 @@ private final class GiftViewSheetContent: CombinedComponent {
                                 ),
                                 AnyComponentWithIdentity(
                                     id: AnyHashable("label"),
-                                    component: AnyComponent(MultilineTextComponent(text: .plain(NSAttributedString(string: strings.Gift_Wear_Start, font: Font.semibold(17.0), textColor: theme.list.itemCheckColors.foregroundColor, paragraphAlignment: .center))))
+                                    component: AnyComponent(MultilineTextComponent(text: .plain(NSAttributedString(string: strings.Gift_Wear_Start, font: buttonTitleFont, textColor: theme.list.itemCheckColors.foregroundColor, paragraphAlignment: .center)))) // OldGram: buttonTitleFont
                                 )
                             ], spacing: 3.0)
                         )
@@ -6105,7 +6115,7 @@ private final class GiftViewSheetContent: CombinedComponent {
                 } else {
                     buttonContent = AnyComponentWithIdentity(
                         id: AnyHashable("wear"),
-                        component: AnyComponent(MultilineTextComponent(text: .plain(NSAttributedString(string: strings.Gift_Wear_Start, font: Font.semibold(17.0), textColor: theme.list.itemCheckColors.foregroundColor, paragraphAlignment: .center))))
+                        component: AnyComponent(MultilineTextComponent(text: .plain(NSAttributedString(string: strings.Gift_Wear_Start, font: buttonTitleFont, textColor: theme.list.itemCheckColors.foregroundColor, paragraphAlignment: .center)))) // OldGram: buttonTitleFont
                     )
                 }
                 
@@ -6201,7 +6211,7 @@ private final class GiftViewSheetContent: CombinedComponent {
                     upgradeString = strings.Gift_Upgrade_UpgradeFor(" # \(priceString)").string
                 }
                 let buttonTitle = subject.arguments?.upgradeStars != nil ? strings.Gift_Upgrade_Confirm : upgradeString
-                let buttonAttributedString = NSMutableAttributedString(string: buttonTitle, font: Font.semibold(17.0), textColor: theme.list.itemCheckColors.foregroundColor, paragraphAlignment: .center)
+                let buttonAttributedString = NSMutableAttributedString(string: buttonTitle, font: buttonTitleFont, textColor: theme.list.itemCheckColors.foregroundColor, paragraphAlignment: .center) // OldGram: buttonTitleFont
                 if let range = buttonAttributedString.string.range(of: "#"), let starImage = state.cachedStarImage?.0 {
                     buttonAttributedString.addAttribute(.attachment, value: starImage, range: NSRange(range, in: buttonAttributedString.string))
                     buttonAttributedString.addAttribute(.foregroundColor, value: theme.list.itemCheckColors.foregroundColor, range: NSRange(range, in: buttonAttributedString.string))
@@ -6273,7 +6283,7 @@ private final class GiftViewSheetContent: CombinedComponent {
                         }
                         
                         buttonTitleItems.append(AnyComponentWithIdentity(id: "animated_label", component: AnyComponent(AnimatedTextComponent(
-                            font: Font.with(size: 17.0, weight: .semibold, traits: .monospacedNumbers),
+                            font: buttonIsOldGramClassic ? Font.with(size: 15.0, weight: .medium, traits: .monospacedNumbers) : Font.with(size: 17.0, weight: .semibold, traits: .monospacedNumbers), // OldGram: as buttonTitleFont
                             color: theme.list.itemCheckColors.foregroundColor,
                             items: buttonAnimatedTitleItems,
                             noDelay: true,
@@ -6354,7 +6364,7 @@ private final class GiftViewSheetContent: CombinedComponent {
                         background: buttonBackground,
                         content: AnyComponentWithIdentity(
                             id: AnyHashable("button"),
-                            component: AnyComponent(MultilineTextComponent(text: .plain(NSAttributedString(string: buttonTitle, font: Font.semibold(17.0), textColor: theme.list.itemCheckColors.foregroundColor, paragraphAlignment: .center))))
+                            component: AnyComponent(MultilineTextComponent(text: .plain(NSAttributedString(string: buttonTitle, font: buttonTitleFont, textColor: theme.list.itemCheckColors.foregroundColor, paragraphAlignment: .center)))) // OldGram: buttonTitleFont
                         ),
                         isEnabled: true,
                         displaysProgress: false,
@@ -6377,7 +6387,7 @@ private final class GiftViewSheetContent: CombinedComponent {
                             id: AnyHashable("previewUpgrade"),
                             component: AnyComponent(HStack([
                                 AnyComponentWithIdentity(id: 0, component: AnyComponent(
-                                    MultilineTextComponent(text: .plain(NSAttributedString(string: buttonTitle, font: Font.semibold(17.0), textColor: theme.list.itemCheckColors.foregroundColor, paragraphAlignment: .center))
+                                    MultilineTextComponent(text: .plain(NSAttributedString(string: buttonTitle, font: buttonTitleFont, textColor: theme.list.itemCheckColors.foregroundColor, paragraphAlignment: .center)) // OldGram: buttonTitleFont
                                 ))),
                                 AnyComponentWithIdentity(id: 1, component: AnyComponent(
                                     LottieComponent(
@@ -6402,7 +6412,7 @@ private final class GiftViewSheetContent: CombinedComponent {
                         background: buttonBackground,
                         content: AnyComponentWithIdentity(
                             id: AnyHashable("button"),
-                            component: AnyComponent(MultilineTextComponent(text: .plain(NSAttributedString(string: buttonTitle, font: Font.semibold(17.0), textColor: theme.list.itemCheckColors.foregroundColor, paragraphAlignment: .center))))
+                            component: AnyComponent(MultilineTextComponent(text: .plain(NSAttributedString(string: buttonTitle, font: buttonTitleFont, textColor: theme.list.itemCheckColors.foregroundColor, paragraphAlignment: .center)))) // OldGram: buttonTitleFont
                         ),
                         isEnabled: true,
                         displaysProgress: state.inProgress,
@@ -6415,7 +6425,7 @@ private final class GiftViewSheetContent: CombinedComponent {
                     background: buttonBackground,
                     content: AnyComponentWithIdentity(
                         id: AnyHashable("unlist"),
-                        component: AnyComponent(MultilineTextComponent(text: .plain(NSAttributedString(string: strings.Gift_View_Resale_Unlist_Unlist, font: Font.semibold(17.0), textColor: theme.list.itemCheckColors.foregroundColor, paragraphAlignment: .center))))
+                        component: AnyComponent(MultilineTextComponent(text: .plain(NSAttributedString(string: strings.Gift_View_Resale_Unlist_Unlist, font: buttonTitleFont, textColor: theme.list.itemCheckColors.foregroundColor, paragraphAlignment: .center)))) // OldGram: buttonTitleFont
                     ),
                     isEnabled: true,
                     displaysProgress: state.inProgress,
@@ -6453,7 +6463,7 @@ private final class GiftViewSheetContent: CombinedComponent {
                 buyString += "  \(currencySymbol) \(currencyAmount)"
                 
                 let buttonTitle = subject.arguments?.upgradeStars != nil ? strings.Gift_Upgrade_Confirm : buyString
-                let buttonAttributedString = NSMutableAttributedString(string: buttonTitle, font: Font.semibold(17.0), textColor: theme.list.itemCheckColors.foregroundColor, paragraphAlignment: .center)
+                let buttonAttributedString = NSMutableAttributedString(string: buttonTitle, font: buttonTitleFont, textColor: theme.list.itemCheckColors.foregroundColor, paragraphAlignment: .center) // OldGram: buttonTitleFont
                 
                 
                 if let range = buttonAttributedString.string.range(of: "#"), let starImage = state.cachedStarImage?.0 {
@@ -6499,7 +6509,7 @@ private final class GiftViewSheetContent: CombinedComponent {
                         background: buttonBackground,
                         content: AnyComponentWithIdentity(
                             id: AnyHashable("ok"),
-                            component: AnyComponent(MultilineTextComponent(text: .plain(NSAttributedString(string: strings.Common_OK, font: Font.semibold(17.0), textColor: theme.list.itemCheckColors.foregroundColor, paragraphAlignment: .center))))
+                            component: AnyComponent(MultilineTextComponent(text: .plain(NSAttributedString(string: strings.Common_OK, font: buttonTitleFont, textColor: theme.list.itemCheckColors.foregroundColor, paragraphAlignment: .center)))) // OldGram: buttonTitleFont
                         ),
                         isEnabled: true,
                         displaysProgress: state.inProgress,
@@ -7052,10 +7062,14 @@ final class GiftViewSheetComponent: CombinedComponent {
         let animateOut = StoredActionSlot(Action<Void>.self)
         
         let sheetExternalState = SheetComponent<EnvironmentType>.ExternalState()
+        // OldGram: the reference's blue for the theme's accent in the sheet under 2к17 (OldGramGiftSheetTheme).
+        let oldGramTheme = OldGramGiftSheetTheme()
         
         return { context in
             let environment = context.environment[EnvironmentType.self]
             let controller = environment.controller
+            // OldGram: what the sheet's content is drawn with (see `oldGramTheme`).
+            let contentEnvironment = oldGramTheme.environment(environment.value)
             
             var headerContent: AnyComponent<Empty>?
             if let arguments = context.component.subject.arguments, case .unique = arguments.gift, let fromPeerId = arguments.fromPeerId, var fromPeerName = arguments.fromPeerName, arguments.fromPeerId != context.component.context.account.peerId && !(arguments.fromPeerId?.isTelegramNotifications ?? false) {
@@ -7122,7 +7136,10 @@ final class GiftViewSheetComponent: CombinedComponent {
                         maximumHeight: maximumContentHeight
                     )),
                     headerContent: headerContent,
-                    style: .glass,
+                    // OldGram: under 2к17 (OldGramClassicLists) a sheet flush with the screen's sides and bottom (the
+                    // legacy style, not the glass one inset from the edges), with almost square top corners: the
+                    // reference had no rounded sheets.
+                    style: OldGramClassicLists.isEnabled ? .legacy : .glass,
                     backgroundColor: .color(environment.theme.actionSheet.opaqueItemBackgroundColor),
                     followContentSizeChanges: true,
                     clipsContent: true,
@@ -7140,10 +7157,11 @@ final class GiftViewSheetComponent: CombinedComponent {
                             controller.dismissBalanceOverlay()
                             controller.requestLayout(forceUpdate: true, transition: .easeInOut(duration: 0.3).withUserData(ViewControllerComponentContainer.AnimateOutTransition()))
                         }
-                    }
+                    },
+                    oldGramTopCornerRadius: OldGramClassicLists.isEnabled ? 10.0 : nil // OldGram: see `style` above
                 ),
                 environment: {
-                    environment
+                    contentEnvironment // OldGram: was `environment`; the same but under 2к17 (see `oldGramTheme`)
                     SheetComponentEnvironment(
                         metrics: environment.metrics,
                         deviceMetrics: environment.deviceMetrics,

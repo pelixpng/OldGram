@@ -2035,9 +2035,10 @@ public class UserAppearanceScreen: ViewControllerComponentContainer {
             selectedIndex: initialSection.segmentIndex
         )
 
+        // OldGram: 2к17's opaque list bar while its classic lists are on (`OldGramClassicLists`).
         super.init(context: context, component: UserAppearanceScreenComponent(
             context: context
-        ), navigationBarAppearance: .default, theme: .default, updatedPresentationData: updatedPresentationData)
+        ), navigationBarAppearance: .default, theme: .default, updatedPresentationData: updatedPresentationData, oldGramClassicListsBar: true)
 
         self.automaticallyControlPresentationContextLayout = false
 

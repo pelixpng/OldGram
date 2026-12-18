@@ -1,6 +1,8 @@
 import Foundation
 import SwiftSignalKit
 import Postbox
+// OldGram: refreshContactPresences asks contacts.getStatuses itself.
+internal import TelegramApi
 
 public extension TelegramEngine {
     final class Contacts {
@@ -8,6 +10,36 @@ public extension TelegramEngine {
 
         init(account: Account) {
             self.account = account
+        }
+
+        // OldGram: the contacts' last-seen statuses read again from the server on demand. Telegram reads them
+        // (contacts.getStatuses) once as the contacts sync starts and after a sync at most every 2 minutes
+        // (ContactSyncManager), so a change of the account's own last-seen privacy, which decides which statuses the
+        // server shows it, could take minutes to show. 2к17's Friends screen asks for them as it opens. The same request
+        // and the same write as ContactSyncManager's `updateContactPresences`; an error changes nothing.
+        public func refreshContactPresences() -> Signal<Never, NoError> {
+            let postbox = self.account.postbox
+            let accountPeerId = self.account.peerId
+            return self.account.network.request(Api.functions.contacts.getStatuses())
+            |> `catch` { _ -> Signal<[Api.ContactStatus], NoError> in
+                return .single([])
+            }
+            |> mapToSignal { statuses -> Signal<Never, NoError> in
+                if statuses.isEmpty {
+                    return .complete()
+                }
+                return postbox.transaction { transaction -> Void in
+                    var peerPresences: [PeerId: UpdatedApiPresence] = [:]
+                    for status in statuses {
+                        switch status {
+                        case let .contactStatus(contactStatusData):
+                            peerPresences[PeerId(namespace: Namespaces.Peer.CloudUser, id: PeerId.Id._internalFromInt64Value(contactStatusData.userId))] = UpdatedApiPresence(status: contactStatusData.status, isMin: false)
+                        }
+                    }
+                    updatePeerPresencesClean(transaction: transaction, accountPeerId: accountPeerId, peerPresences: peerPresences)
+                }
+                |> ignoreValues
+            }
         }
 
         public func deleteContactPeerInteractively(peerId: PeerId) -> Signal<Never, NoError> {

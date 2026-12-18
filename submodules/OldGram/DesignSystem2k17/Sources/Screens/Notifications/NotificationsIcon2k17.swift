@@ -9,8 +9,8 @@ import Display
 // - The like badge: a red circle with a white heart, measured on both screenshots (the heart 7.9 x 6.4 pt, centred: two
 //   round lobes of r 2.15 whose centres are 1.78 either side of the axis and 2.15 below the top, joined by their
 //   tangents to a point 6.4 below the top, which leaves the 0.9 pt notch between the lobes the dark one shows).
-// - The birthday badge: a white gift on a red circle, as the reference's 2017 birthday notification has it (the like badge's red,
-//   Tokens2k17.Notifications.Colors.birthdayBadge); the gift is
+// - The birthday badge: a white gift on a red circle, as the reference's 2017 birthday notification has it (the like
+//   badge's red, Tokens2k17.Notifications.Colors.birthdayBadge); the gift is
 //   MoreIcon2k17.gift's drawing scaled from its 24 pt square to Tokens2k17.Notifications.giftGlyphSize, its ribbon in the
 //   badge's colour rather than cut out.
 // - The segmented control: a rounded frame stroked inside its edge, and the fill of a selected (or pressed) segment, round

@@ -55,7 +55,9 @@ public class ItemListMultilineInputItem: ListViewItem, ItemListItem {
     
     public init(presentationData: ItemListPresentationData, systemStyle: ItemListSystemStyle = .legacy, text: String, placeholder: String, maxLength: ItemListMultilineInputItemTextLimit?, sectionId: ItemListSectionId, style: ItemListStyle, capitalization: Bool = true, autocorrection: Bool = true, returnKeyType: UIReturnKeyType = .default, minimalHeight: CGFloat? = nil, textUpdated: @escaping (String) -> Void, shouldUpdateText: @escaping (String) -> Bool = { _ in return true }, processPaste: ((String) -> Void)? = nil, updatedFocus: ((Bool) -> Void)? = nil, tag: ItemListItemTag? = nil, action: (() -> Void)? = nil, inlineAction: ItemListMultilineInputInlineAction? = nil, noInsets: Bool = false) {
         self.presentationData = presentationData
-        self.systemStyle = systemStyle
+        // OldGram: legacy rows under 2к17's classic lists, but not for a field without insets: that one is embedded in
+        // another screen's own card (the profile's bio field, PeerInfoScreenMultilineInputItem), which keeps its look.
+        self.systemStyle = noInsets ? systemStyle : itemListResolvedSystemStyle(systemStyle)
         self.text = text
         self.placeholder = placeholder
         self.maxLength = maxLength

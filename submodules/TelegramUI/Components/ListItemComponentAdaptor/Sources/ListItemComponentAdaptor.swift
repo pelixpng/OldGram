@@ -199,6 +199,14 @@ public final class ListItemComponentAdaptor: Component {
     }
     
     public final class View: UIView, ComponentTaggedView, ListSectionComponent.ChildView {
+        // OldGram: whether this view was first laid out on a sheet, where 2к17's classic lists keep Telegram's look
+        // (OldGramClassicLists.sheetLayoutDepth); nil before its first layout.
+        private var oldGramIsOnSheet: Bool?
+        /// OldGram: 2к17's classic look for this view: on, and not on a sheet.
+        private var oldGramClassic: Bool {
+            return OldGramClassicLists.isEnabled && self.oldGramIsOnSheet != true
+        }
+
         private var button: ActionButton?
         private var tapGestureRecognizer: HighlightTrackingTapGestureRecognizer?
         public var itemNode: ListViewItemNode?
@@ -289,9 +297,24 @@ public final class ListItemComponentAdaptor: Component {
         }
         
         func update(component: ListItemComponentAdaptor, availableSize: CGSize, state: EmptyComponentState, environment: Environment<Empty>, transition: ComponentTransition) -> CGSize {
+            // OldGram: see `oldGramIsOnSheet`.
+            if self.oldGramIsOnSheet == nil {
+                self.oldGramIsOnSheet = OldGramClassicLists.sheetLayoutDepth > 0
+            }
             self.component = component
             self.separatorInset = component.separatorInset
             self.separatorAlpha = component.separatorAlpha
+            
+            // OldGram: 2к17's classic lists (OldGramClassicLists): ListSectionComponent lays its full-width block out wider
+            // than the frame its screen gives it and offers its rows that width, while the screen's `params` keep the
+            // frame's: the hosted item takes the width it is offered, to fill the block. Its own top and bottom stripes,
+            // which ItemList draws once its rounded layout is off, fall on the section's edge hairlines, which lie under
+            // the rows (see ListSectionContentView), so each edge is drawn once. With the look off, or wherever the two
+            // widths agree, `params` are the screen's.
+            var params = component.params
+            if self.oldGramClassic && availableSize.width.isFinite && availableSize.width != params.width {
+                params = ListViewItemLayoutParams(width: availableSize.width, leftInset: params.leftInset, rightInset: params.rightInset, availableHeight: params.availableHeight, isStandalone: params.isStandalone)
+            }
             
             let item = component.itemImpl()
             
@@ -308,7 +331,7 @@ public final class ListItemComponentAdaptor: Component {
                 item.updateNode(
                     async: { f in f() },
                     node: { return itemNode },
-                    params: component.params,
+                    params: params,
                     neighbors: .none,
                     animation: mappedAnimation,
                     completion: { [weak itemNode] layout, apply in
@@ -343,7 +366,7 @@ public final class ListItemComponentAdaptor: Component {
                 var itemNode: ListViewItemNode?
                 item.nodeConfiguredForParams(
                     async: { f in f() },
-                    params: component.params,
+                    params: params,
                     synchronousLoads: true,
                     neighbors: .none,
                     completion: { result, apply in

@@ -702,12 +702,13 @@ public final class BusinessRecipientListScreen: ViewControllerComponentContainer
     init(context: AccountContext, peerList: BusinessRecipientListScreenComponent.PeerList, mode: Mode, update: @escaping (BusinessRecipientListScreenComponent.PeerList) -> Void) {
         self.context = context
         
+        // OldGram: 2к17's opaque list bar while its classic lists are on (`OldGramClassicLists`).
         super.init(context: context, component: BusinessRecipientListScreenComponent(
             context: context,
             initialData: InitialData(peerList: peerList),
             mode: mode,
             update: update
-        ), navigationBarAppearance: .default, theme: .default, updatedPresentationData: nil)
+        ), navigationBarAppearance: .default, theme: .default, updatedPresentationData: nil, oldGramClassicListsBar: true)
         
         let presentationData = context.sharedContext.currentPresentationData.with { $0 }
         self.title = ""

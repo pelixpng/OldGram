@@ -142,6 +142,14 @@ public final class ListTextFieldItemComponent: Component {
     }
     
     public final class View: UIView, UITextFieldDelegate, ListSectionComponent.ChildView, ComponentTaggedView {
+        // OldGram: whether this view was first laid out on a sheet, where 2к17's classic lists keep Telegram's look
+        // (OldGramClassicLists.sheetLayoutDepth); nil before its first layout.
+        private var oldGramIsOnSheet: Bool?
+        /// OldGram: 2к17's classic look for this view: on, and not on a sheet.
+        private var oldGramClassic: Bool {
+            return OldGramClassicLists.isEnabled && self.oldGramIsOnSheet != true
+        }
+
         private let textField: TextField
         private let placeholder = ComponentView<Empty>()
         private let clearButton = ComponentView<Empty>()
@@ -232,6 +240,10 @@ public final class ListTextFieldItemComponent: Component {
         }
         
         func update(component: ListTextFieldItemComponent, availableSize: CGSize, state: EmptyComponentState, environment: Environment<Empty>, transition: ComponentTransition) -> CGSize {
+            // OldGram: see `oldGramIsOnSheet`.
+            if self.oldGramIsOnSheet == nil {
+                self.oldGramIsOnSheet = OldGramClassicLists.sheetLayoutDepth > 0
+            }
             self.isUpdating = true
             defer {
                 self.isUpdating = false
@@ -273,11 +285,13 @@ public final class ListTextFieldItemComponent: Component {
                 self.textField.textColor = component.theme.list.itemPrimaryTextColor
             }
             
+            // OldGram: 2к17's classic lists (OldGramClassicLists): iOS 11's cell, the legacy 12 pt above and below the text
+            // (not glass's 16) and 15 pt in from the side, the section's separator following the text.
             var verticalInset: CGFloat = 12.0
-            if case .glass = component.style {
+            if case .glass = component.style, !self.oldGramClassic {
                 verticalInset = 16.0
             }
-            let sideInset: CGFloat = 16.0
+            let sideInset: CGFloat = self.oldGramClassic ? 15.0 : 16.0
             
             self.textField.sideInset = sideInset
             
@@ -382,7 +396,8 @@ public final class ListTextFieldItemComponent: Component {
                 self.counter.view?.removeFromSuperview()
             }
             
-            self.separatorInset = 16.0 + component.contentInsets.left
+            // OldGram: `sideInset`, Telegram's 16 with the classic look off.
+            self.separatorInset = sideInset + component.contentInsets.left
             
             return CGSize(width: availableSize.width, height: contentHeight)
         }

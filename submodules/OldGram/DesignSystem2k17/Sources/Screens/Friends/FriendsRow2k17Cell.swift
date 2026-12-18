@@ -8,9 +8,9 @@ import AvatarNode
 
 // OldGram: a contact's row of the 2к17 Friends list (FriendsList2k17View), in a UITableView that reuses it for other
 // contacts as the list scrolls: the round avatar, then the name, "First Last", the first name regular and the last name
-// heavier, as the reference's list showed them, with the hairline between it and the next row of its section. The row is grey while
-// pressed, as the table cells of the time were. VoiceOver reads it as one button: the name, then "в сети" for a contact
-// online; its action adds the contact to the important ones or takes it off. Metrics and colours are in
+// heavier, as the reference's list showed them, with the hairline between it and the next row of its section. The row
+// is grey while pressed, as the table cells of the time were. VoiceOver reads it as one button: the name, then "в сети"
+// for a contact online; its action adds the contact to the important ones or takes it off. Metrics and colours are in
 // Tokens2k17.Friends.
 final class FriendsRow2k17Cell: UITableViewCell {
     static let reuseIdentifier = "FriendsRow2k17Cell"

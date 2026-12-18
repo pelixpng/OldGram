@@ -97,7 +97,7 @@ final class ItemListInviteLinkUsageLimitItem: ListViewItem, ItemListItem {
     
     init(theme: PresentationTheme, systemStyle: ItemListSystemStyle, strings: PresentationStrings, dateTimeFormat: PresentationDateTimeFormat, value: InviteLinkUsageLimit, enabled: Bool, sectionId: ItemListSectionId, updated: @escaping (InviteLinkUsageLimit) -> Void) {
         self.theme = theme
-        self.systemStyle = systemStyle
+        self.systemStyle = itemListResolvedSystemStyle(systemStyle) // OldGram: legacy rows under 2к17's classic lists
         self.strings = strings
         self.dateTimeFormat = dateTimeFormat
         self.value = value

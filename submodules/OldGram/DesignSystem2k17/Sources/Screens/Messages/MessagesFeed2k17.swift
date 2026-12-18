@@ -7,8 +7,8 @@ import TelegramPresentationData
 import ChatListUI
 
 // OldGram: the dialogs of the 2к17 Messages tab (MessagesScreen2k17), live: Telegram's root chat list without channels and
-// the Replies chat, as the tab showed it while it was Telegram's own list (`oldGramHidesChannels`), made into the reference's rows
-// (MessagesRowBuilder2k17).
+// the Replies chat, as the tab showed it while it was Telegram's own list (`oldGramHidesChannels`), made into the
+// reference's rows (MessagesRowBuilder2k17).
 //
 // - The list is the one Telegram's list follows (AccountViewTracker's chat list view), with the same filter in the
 //   database (`keepsGroupLayout`): a window of the newest chats, pinned ones first in their pinned order, the archive row

@@ -22,9 +22,9 @@ extension Tokens2k17 {
     /// band (44 pt, a 28 pt field) and its toolbar control (29.5 pt, radius about 4, 10 pt side insets, 13 pt titles, a
     /// dark grey fill) in UIKit's style of the time, unlike the Friends screenshot's later build: Friends' are kept, so
     /// that the two screens pushed from More match. The bar matches More's within 0.8 pt (title baseline 27.5, the back
-    /// chevron's apex 21.75 below the bar's top). The reference's dropdown chevron after the title and its globe right of it (a
-    /// wireframe globe in More's gear square, its community search) are not drawn: the toolbar switches the lists, and
-    /// the search band searches globally too.
+    /// chevron's apex 21.75 below the bar's top). The reference's dropdown chevron after the title and its globe right
+    /// of it (a wireframe globe in More's gear square, its community search) are not drawn: the toolbar switches the
+    /// lists, and the search band searches globally too.
     public enum Groups {
         /// The search field's right edge from the band's, inside the right safe inset, while it is resting: there is no
         /// section index to keep clear of, so the field ends as far from the right as it starts from the left (Friends'
@@ -52,9 +52,9 @@ extension Tokens2k17 {
         public static let nameFont: UIFont = UIFont.systemFont(ofSize: 16.0, weight: .medium)
         /// The name's baseline, from the row's top: 2.75 above the avatar's centre (measured 2.58 to 2.97).
         public static let nameBaseline: CGFloat = 26.25
-        /// The second line (the reference's «Открытая группа»; here the kind of the community, and in the global search its
-        /// subscriber or member count), on one line, truncated at its end: More's subtitle font (measured 13 to 13.5,
-        /// regular).
+        /// The second line (the reference's «Открытая группа»; here the kind of the community, and in the global search
+        /// its subscriber or member count), on one line, truncated at its end: More's subtitle font (measured 13 to
+        /// 13.5, regular).
         public static let subtitleFont: UIFont = More.subtitleFont
         /// The second line's baseline, from the row's top: 15.25 below the avatar's centre (measured 14.83 to 15.52),
         /// 18 below the name's.

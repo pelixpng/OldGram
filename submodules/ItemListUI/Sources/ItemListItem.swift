@@ -130,7 +130,27 @@ public func itemListNeighborsGroupedInsets(_ neighbors: ItemListNeighbors, _ par
 }
 
 public func itemListHasRoundedBlockLayout(_ params: ListViewItemLayoutParams) -> Bool {
+    // OldGram: no rounded cards under 2к17's classic lists (OldGramClassicLists): the blocks are full width, as in
+    // UIKit's grouped tables of iOS 11, so every row drops its corner mask and shows the block's top and bottom hairlines.
+    if OldGramClassicLists.isEnabled {
+        return false
+    }
     return params.width >= 320.0
+}
+
+/// OldGram: the style a list row is drawn in. Under 2к17's classic lists (OldGramClassicLists) every row takes the
+/// pre-glass `.legacy` style, whatever its screen asked for: 44 pt rows and separators that run to the right edge, as in
+/// UIKit's grouped tables of iOS 11. Otherwise the screen's style, unchanged.
+public func itemListResolvedSystemStyle(_ systemStyle: ItemListSystemStyle) -> ItemListSystemStyle {
+    return OldGramClassicLists.isEnabled ? .legacy : systemStyle
+}
+
+/// OldGram: a blocks list's side margins under 2к17's classic lists (OldGramClassicLists), for the hosts that inset
+/// their list themselves: none, so the blocks are full width, but the safe insets (a landscape notch) and, on a side
+/// with an iPhone Duo side strip, the strip plus 16pt (`listSideMargins(base:)`), so rows still clear both.
+public func itemListClassicSideMargins(layout: ContainerViewLayout) -> (left: CGFloat, right: CGFloat) {
+    let margins = layout.listSideMargins(base: 0.0)
+    return (max(margins.left, layout.safeInsets.left), max(margins.right, layout.safeInsets.right))
 }
 
 public final class ItemListPresentationData: Equatable {

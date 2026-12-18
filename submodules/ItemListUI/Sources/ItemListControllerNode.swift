@@ -753,6 +753,11 @@ open class ItemListControllerNode: ASDisplayNode, ASGestureRecognizerDelegate {
     /// The list's side margins: as wide as today's, and on a side with a side strip (iPhone Duo) at least
     /// 16pt clear of the strip.
     private func listSideMargins(layout: ContainerViewLayout) -> (left: CGFloat, right: CGFloat) {
+        // OldGram: under 2к17's classic lists the blocks are full width (no side margin, rows clear only the safe insets
+        // and a side strip), so the margin overlays shrink to those insets and the tap band spans the rows.
+        if OldGramClassicLists.isEnabled {
+            return itemListClassicSideMargins(layout: layout)
+        }
         let base: CGFloat = layout.size.width >= 320.0 ? max(16.0, floor((layout.size.width - 674.0) / 2.0)) : 0.0
         return layout.listSideMargins(base: base)
     }

@@ -146,6 +146,11 @@ open class ItemListController: ViewController, KeyShortcutResponder, Presentable
     
     private var presentationData: ItemListPresentationData
     private let hideNavigationBarBackground: Bool
+    /// OldGram: whether this screen shows 2к17's opaque list bar (`NavigationBarTheme.withOldGramClassicListsAppearance`)
+    /// under a white status bar, in UIKit's 44 pt band (`navigationLayout`): while 2к17's classic lists are on
+    /// (`OldGramClassicLists`), for every list but one that asked for no bar background (the attachment menu's files).
+    /// Read once, when the screen is made.
+    private let oldGramClassicListsBar: Bool
     
     private var validLayout: ContainerViewLayout?
     
@@ -304,15 +309,23 @@ open class ItemListController: ViewController, KeyShortcutResponder, Presentable
         
         self.presentationData = presentationData
         self.hideNavigationBarBackground = hideNavigationBarBackground
+        // OldGram: 2к17's opaque list bar from the start (see `oldGramClassicListsBar`).
+        let oldGramClassicListsBar = OldGramClassicLists.isEnabled && !hideNavigationBarBackground
+        self.oldGramClassicListsBar = oldGramClassicListsBar
         
-        super.init(navigationBarPresentationData: NavigationBarPresentationData(theme: NavigationBarTheme(rootControllerTheme: presentationData.theme), strings: NavigationBarStrings(presentationStrings: presentationData.strings)))
+        var navigationBarTheme = NavigationBarTheme(rootControllerTheme: presentationData.theme)
+        if oldGramClassicListsBar {
+            navigationBarTheme = navigationBarTheme.withOldGramClassicListsAppearance()
+        }
+        super.init(navigationBarPresentationData: NavigationBarPresentationData(theme: navigationBarTheme, strings: NavigationBarStrings(presentationStrings: presentationData.strings)))
         
         self.isOpaqueWhenInOverlay = true
         self.blocksBackgroundWhenInOverlay = true
         self.automaticallyControlPresentationContextLayout = false
         self._hasGlassStyle = true
         
-        self.statusBar.statusBarStyle = presentationData.theme.rootController.statusBarStyle.style
+        // OldGram: a white status bar over 2к17's opaque list bar.
+        self.statusBar.statusBarStyle = oldGramClassicListsBar ? .White : presentationData.theme.rootController.statusBarStyle.style
         
         self.scrollToTop = { [weak self] in
             self?.willScrollToTop?()
@@ -373,7 +386,7 @@ open class ItemListController: ViewController, KeyShortcutResponder, Presentable
                                 }
                             case let .textWithSubtitle(title, subtitle):
                                 strongSelf.title = ""
-                                strongSelf.navigationItem.titleView = ItemListTextWithSubtitleTitleView(theme: controllerState.presentationData.theme, title: title, subtitle: subtitle)
+                                strongSelf.navigationItem.titleView = ItemListTextWithSubtitleTitleView(theme: controllerState.presentationData.theme, title: title, subtitle: subtitle, oldGramClassicListsBar: strongSelf.oldGramClassicListsBar)
                                 strongSelf.segmentedTitleView = nil
                                 if previousHadContentNode {
                                     strongSelf.navigationBar?.setContentNode(nil, animated: false)
@@ -468,6 +481,11 @@ open class ItemListController: ViewController, KeyShortcutResponder, Presentable
                                         default:
                                             image = nil
                                         }
+                                        // OldGram: on 2к17's opaque list bar the icon is white like the bar's other
+                                        // buttons: as a template image it takes the bar's button colour.
+                                        if strongSelf.oldGramClassicListsBar {
+                                            image = image?.withRenderingMode(.alwaysTemplate)
+                                        }
                                         item = UIBarButtonItem(image: image, style: leftNavigationButton.style.barButtonItemStyle, target: strongSelf, action: #selector(strongSelf.leftNavigationButtonPressed))
                                         item.accessibilityLabel = itemListNavigationIconAccessibilityLabel(icon, strings: controllerState.presentationData.strings)
                                     }
@@ -515,7 +533,8 @@ open class ItemListController: ViewController, KeyShortcutResponder, Presentable
                         for (content, style, _, staysInRow) in rightNavigationButtonTitleAndStyle {
                             let item: UIBarButtonItem
                             if case .activity = style {
-                                item = UIBarButtonItem(customDisplayNode: ProgressNavigationButtonNode(color: controllerState.presentationData.theme.rootController.navigationBar.controlColor))
+                                // OldGram: a white spinner on 2к17's opaque list bar.
+                                item = UIBarButtonItem(customDisplayNode: ProgressNavigationButtonNode(color: strongSelf.oldGramClassicListsBar ? OldGramClassicLists.barForegroundColor : controllerState.presentationData.theme.rootController.navigationBar.controlColor))
                             } else {
                                 let action: Selector = (index == 0 && rightNavigationButtonTitleAndStyle.count > 1) ? #selector(strongSelf.secondaryRightNavigationButtonPressed) : #selector(strongSelf.rightNavigationButtonPressed)
                                 switch content {
@@ -542,6 +561,10 @@ open class ItemListController: ViewController, KeyShortcutResponder, Presentable
                                                 image = PresentationResourcesRootController.navigationShareIcon(controllerState.presentationData.theme)
                                             default:
                                                 image = nil
+                                            }
+                                            // OldGram: white on 2к17's opaque list bar, as the left icon above.
+                                            if strongSelf.oldGramClassicListsBar {
+                                                image = image?.withRenderingMode(.alwaysTemplate)
                                             }
                                             item = UIBarButtonItem(image: image, style: style.barButtonItemStyle, target: strongSelf, action: action)
                                             item.accessibilityLabel = itemListNavigationIconAccessibilityLabel(icon, strings: controllerState.presentationData.strings)
@@ -584,8 +607,13 @@ open class ItemListController: ViewController, KeyShortcutResponder, Presentable
                     if strongSelf.presentationData != controllerState.presentationData || isFirstTime {
                         strongSelf.presentationData = controllerState.presentationData
                         
-                        strongSelf.navigationBar?.updatePresentationData(NavigationBarPresentationData(theme: NavigationBarTheme(rootControllerTheme: strongSelf.presentationData.theme, edgeEffectColor: state.0.style == .blocks ? strongSelf.presentationData.theme.list.blocksBackgroundColor : strongSelf.presentationData.theme.list.plainBackgroundColor), strings: NavigationBarStrings(presentationStrings: strongSelf.presentationData.strings)), transition: .immediate)
-                        strongSelf.statusBar.updateStatusBarStyle(strongSelf.presentationData.theme.rootController.statusBarStyle.style, animated: true)
+                        var navigationBarTheme = NavigationBarTheme(rootControllerTheme: strongSelf.presentationData.theme, edgeEffectColor: state.0.style == .blocks ? strongSelf.presentationData.theme.list.blocksBackgroundColor : strongSelf.presentationData.theme.list.plainBackgroundColor)
+                        // OldGram: 2к17's opaque list bar under a white status bar (see `oldGramClassicListsBar`).
+                        if strongSelf.oldGramClassicListsBar {
+                            navigationBarTheme = navigationBarTheme.withOldGramClassicListsAppearance()
+                        }
+                        strongSelf.navigationBar?.updatePresentationData(NavigationBarPresentationData(theme: navigationBarTheme, strings: NavigationBarStrings(presentationStrings: strongSelf.presentationData.strings)), transition: .immediate)
+                        strongSelf.statusBar.updateStatusBarStyle(strongSelf.oldGramClassicListsBar ? .White : strongSelf.presentationData.theme.rootController.statusBarStyle.style, animated: true)
                         
                         strongSelf.segmentedTitleView?.theme = controllerState.presentationData.theme
                         
@@ -596,7 +624,8 @@ open class ItemListController: ViewController, KeyShortcutResponder, Presentable
                         var items = strongSelf.fullRightBarButtonItems
                         for i in 0 ..< strongSelf.rightNavigationButtonTitleAndStyle.count {
                             if case .activity = strongSelf.rightNavigationButtonTitleAndStyle[i].1 {
-                                items[i] = UIBarButtonItem(customDisplayNode: ProgressNavigationButtonNode(color: controllerState.presentationData.theme.rootController.navigationBar.controlColor))!
+                                // OldGram: white on 2к17's opaque list bar, as above.
+                                items[i] = UIBarButtonItem(customDisplayNode: ProgressNavigationButtonNode(color: strongSelf.oldGramClassicListsBar ? OldGramClassicLists.barForegroundColor : controllerState.presentationData.theme.rootController.navigationBar.controlColor))!
                                 items[i].staysInRow = strongSelf.rightNavigationButtonTitleAndStyle[i].2
                             }
                         }
@@ -641,6 +670,16 @@ open class ItemListController: ViewController, KeyShortcutResponder, Presentable
         
         self.controllerNode.navigationBarSideColumn = self.navigationBarSideColumnExtent(layout: layout)
         self.controllerNode.containerLayoutUpdated(layout, navigationBarHeight: self.cleanNavigationHeight, transition: transition, additionalInsets: self.additionalInsets)
+    }
+    
+    // OldGram: 2к17's opaque list bar is UIKit's 44 pt bar, not the 60 pt band (`oldGramClassicListsNavigationLayout`);
+    // the list's top inset (`cleanNavigationHeight`) follows the bar's frame.
+    override open func navigationLayout(layout: ContainerViewLayout) -> ViewController.NavigationLayout {
+        let result = super.navigationLayout(layout: layout)
+        if self.oldGramClassicListsBar {
+            return self.oldGramClassicListsNavigationLayout(result)
+        }
+        return result
     }
 
     @objc func leftNavigationButtonPressed() {
@@ -769,21 +808,36 @@ private final class ItemListTextWithSubtitleTitleView: UIView, NavigationBarTitl
     
     private var validLayout: CGSize?
     var requestUpdate: ((ContainedViewLayoutTransition) -> Void)?
+    /// OldGram: whether it sits on 2к17's opaque list bar (`ItemListController.oldGramClassicListsBar`).
+    private let oldGramClassicListsBar: Bool
     
-    init(theme: PresentationTheme, title: String, subtitle: String) {
+    /// OldGram: the title's and subtitle's colours: the theme's bar text colours, or on 2к17's opaque list bar white and
+    /// white at 0.7, as that bar's own title and buttons.
+    private static func textColors(theme: PresentationTheme, oldGramClassicListsBar: Bool) -> (title: UIColor, subtitle: UIColor) {
+        if oldGramClassicListsBar {
+            return (OldGramClassicLists.barForegroundColor, OldGramClassicLists.barForegroundColor.withMultipliedAlpha(0.7))
+        }
+        return (theme.rootController.navigationBar.primaryTextColor, theme.rootController.navigationBar.secondaryTextColor)
+    }
+    
+    init(theme: PresentationTheme, title: String, subtitle: String, oldGramClassicListsBar: Bool) {
+        self.oldGramClassicListsBar = oldGramClassicListsBar
+        // OldGram: colours from `textColors`.
+        let colors = ItemListTextWithSubtitleTitleView.textColors(theme: theme, oldGramClassicListsBar: oldGramClassicListsBar)
+        
         self.titleNode = ImmediateTextNode()
         self.titleNode.displaysAsynchronously = false
         self.titleNode.maximumNumberOfLines = 1
         self.titleNode.isOpaque = false
         
-        self.titleNode.attributedText = NSAttributedString(string: title, font: Font.semibold(17.0), textColor: theme.rootController.navigationBar.primaryTextColor)
+        self.titleNode.attributedText = NSAttributedString(string: title, font: Font.semibold(17.0), textColor: colors.title)
         
         self.subtitleNode = ImmediateTextNode()
         self.subtitleNode.displaysAsynchronously = false
         self.subtitleNode.maximumNumberOfLines = 1
         self.subtitleNode.isOpaque = false
         
-        self.subtitleNode.attributedText = NSAttributedString(string: subtitle, font: Font.regular(12.0), textColor: theme.rootController.navigationBar.secondaryTextColor)
+        self.subtitleNode.attributedText = NSAttributedString(string: subtitle, font: Font.regular(12.0), textColor: colors.subtitle)
         
         super.init(frame: CGRect())
         
@@ -796,8 +850,10 @@ private final class ItemListTextWithSubtitleTitleView: UIView, NavigationBarTitl
     }
     
     func updateTheme(theme: PresentationTheme) {
-        self.titleNode.attributedText = NSAttributedString(string: self.titleNode.attributedText?.string ?? "", font: Font.semibold(17.0), textColor: theme.rootController.navigationBar.primaryTextColor)
-        self.subtitleNode.attributedText = NSAttributedString(string: self.subtitleNode.attributedText?.string ?? "", font: Font.regular(12.0), textColor: theme.rootController.navigationBar.secondaryTextColor)
+        // OldGram: colours from `textColors`.
+        let colors = ItemListTextWithSubtitleTitleView.textColors(theme: theme, oldGramClassicListsBar: self.oldGramClassicListsBar)
+        self.titleNode.attributedText = NSAttributedString(string: self.titleNode.attributedText?.string ?? "", font: Font.semibold(17.0), textColor: colors.title)
+        self.subtitleNode.attributedText = NSAttributedString(string: self.subtitleNode.attributedText?.string ?? "", font: Font.regular(12.0), textColor: colors.subtitle)
         if let size = self.validLayout {
             let _ = self.updateLayout(availableSize: size, transition: .immediate)
         }

@@ -10,10 +10,10 @@ import UIKitRuntimeUtils
 // per letter) in a plain UITableView, which makes views only for the rows on screen and reuses them as the list scrolls,
 // so that thousands of contacts stay cheap (every row is Tokens2k17.Friends.rowHeight tall: the table needs no row's
 // height to place the others). The headers float as UIKit's did; the section index right of the rows is UIKit's, the
-// magnifier on its top scrolling to the top, then the letters of the sections shown. A row's tap opens the chat, its long
-// press the menu that adds it to the important contacts or takes it off, and its swipe to the left the same action. The
-// list is shown again only when its rows change, not when only who is online changes while every contact is listed.
-// A grey text in the middle of the list says why it is empty.
+// magnifier on its top scrolling to the top, then the letters of the sections shown. A row's tap opens the contact's page,
+// its long press the menu that adds it to the important contacts or takes it off, and its swipe to the left the same
+// action. The list is shown again only when its rows change, not when only who is online changes while every contact is
+// listed. A grey text in the middle of the list says why it is empty.
 final class FriendsList2k17View: UIView, UITableViewDataSource, UITableViewDelegate, UIGestureRecognizerDelegate {
     private let context: AccountContext
     private let tableView: UITableView

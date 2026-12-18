@@ -7,11 +7,11 @@ import TelegramPresentationData
 import AvatarNode
 
 // OldGram: a community's row of the 2к17 Groups list (GroupsList2k17View), in a UITableView that reuses it for other
-// communities as the list scrolls: the round avatar (round for every kind, forums too, as the reference's were), then the name
-// over a grey second line saying what the community is («Открытый канал», «Закрытая группа»; in the global search, its
-// subscriber or member count after it), as the reference's list of 2017 showed them, with the hairline between it and the next row
-// of its section. The row is grey while pressed, as Friends' rows are. VoiceOver reads it as one button: the name, then
-// the second line. Metrics and colours are in Tokens2k17.Groups.
+// communities as the list scrolls: the round avatar (round for every kind, forums too, as the reference's were), then
+// the name over a grey second line saying what the community is («Открытый канал», «Закрытая группа»; in the global
+// search, its subscriber or member count after it), as the reference's list of 2017 showed them, with the hairline
+// between it and the next row of its section. The row is grey while pressed, as Friends' rows are. VoiceOver reads it
+// as one button: the name, then the second line. Metrics and colours are in Tokens2k17.Groups.
 final class GroupsRow2k17Cell: UITableViewCell {
     static let reuseIdentifier = "GroupsRow2k17Cell"
 

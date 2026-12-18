@@ -849,7 +849,8 @@ private final class SpeechToTextReferenceContentSource: ContextReferenceContentS
 
 public final class SpeechToTextSettingsScreen: ViewControllerComponentContainer {
     public init(context: AccountContext) {
-        super.init(context: context, component: SpeechToTextSettingsScreenComponent(context: context), navigationBarAppearance: .default, theme: .default, updatedPresentationData: nil)
+        // OldGram: 2к17's opaque list bar while its classic lists are on (`OldGramClassicLists`).
+        super.init(context: context, component: SpeechToTextSettingsScreenComponent(context: context), navigationBarAppearance: .default, theme: .default, updatedPresentationData: nil, oldGramClassicListsBar: true)
 
         let presentationData = context.sharedContext.currentPresentationData.with { $0 }
         // The navigation bar's own title: it draws above the bar's edge effect and moves with the push (a title view

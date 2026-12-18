@@ -1436,10 +1436,11 @@ public final class ChatbotSetupScreen: ViewControllerComponentContainer {
     public init(context: AccountContext, initialData: InitialData) {
         self.context = context
         
+        // OldGram: 2к17's opaque list bar while its classic lists are on (`OldGramClassicLists`).
         super.init(context: context, component: ChatbotSetupScreenComponent(
             context: context,
             initialData: initialData
-        ), navigationBarAppearance: .default, theme: .default, updatedPresentationData: nil)
+        ), navigationBarAppearance: .default, theme: .default, updatedPresentationData: nil, oldGramClassicListsBar: true)
         
         let presentationData = context.sharedContext.currentPresentationData.with { $0 }
         self.title = ""

@@ -67,7 +67,7 @@ final class AutodownloadSizeLimitItem: ListViewItem, ItemListItem {
         self.accessibilityLabel = accessibilityLabel
         self.theme = theme
         self.strings = strings
-        self.systemStyle = systemStyle
+        self.systemStyle = itemListResolvedSystemStyle(systemStyle) // OldGram: legacy rows under 2к17's classic lists
         self.decimalSeparator = decimalSeparator
         self.text = text
         self.value = value

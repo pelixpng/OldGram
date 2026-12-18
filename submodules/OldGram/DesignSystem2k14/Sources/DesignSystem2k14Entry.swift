@@ -1,5 +1,6 @@
 import Foundation
 import Display
+import TelegramCore
 import AccountContext
 import OldGramDesignSystemCore
 
@@ -19,6 +20,11 @@ public final class DesignSystem2k14Entry: OldGramDesignSystemEntry {
 
     public func makeRootTabs(context: AccountContext, chatListController: ViewController, settingsController: ViewController) -> OldGramRootTabs? {
         // 2к14 keeps Telegram's tabs and bar for now.
+        return nil
+    }
+
+    public func makePeerProfile(context: AccountContext, peer: EnginePeer, isMyProfile: Bool, openTelegramProfile: @escaping OldGramOpenTelegramProfile) -> ViewController? {
+        // 2к14 has no page of a person yet: Telegram's profile opens.
         return nil
     }
 }

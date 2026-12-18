@@ -9,14 +9,16 @@ import TelegramPresentationData
 import TelegramUIPreferences
 
 // OldGram: the 2к17 Friends screen (Друзья), which the More tab's Friends row pushes (MoreScreen2k17): the account's
-// Telegram contacts as the reference's 2017 friends list showed them. The More tab's blue bar with a back chevron, the title and a
-// "+" (Telegram's new contact screen; the reference's QR code glyph is left out, Telegram having no route to its scanner from here);
-// under it a grey band with the search field (FriendsSearchBand2k17View); then the list (FriendsList2k17View): the
-// contacts the user marked as important, then a section per letter, with the section index on the right; at the bottom a
-// toolbar with "N друзей | M онлайн" (FriendsSegmentedControl2k17), the second segment listing only the contacts online.
-// A row opens the chat with the contact; its long press (an action sheet) or its swipe adds it to the important ones or
-// takes it off. The data are FriendsContacts2k17's and FriendsImportantContacts2k17's. The reference had the toolbar above its tab
-// bar; this screen is pushed over the tabs, so the toolbar is at the bottom of the screen. Metrics and colours are in
+// Telegram contacts as the reference's 2017 friends list showed them. The More tab's blue bar with a back chevron, the
+// title and a "+" (Telegram's new contact screen; the reference's QR code glyph is left out, Telegram having no route
+// to its scanner from here); under it a grey band with the search field (FriendsSearchBand2k17View); then the list
+// (FriendsList2k17View): the contacts the user marked as important, then a section per letter, with the section index
+// on the right; at the bottom a toolbar with "N друзей | M онлайн" (FriendsSegmentedControl2k17), the second segment
+// listing only the contacts online. A row opens the contact's page, as the reference's friends list opened the friend's
+// (Telegram's profile, which the app opens as the reference's page, ProfileScreen2k17, while 2к17 is on); its long
+// press (an action sheet) or its swipe adds it to the important ones or takes it off. The data are
+// FriendsContacts2k17's and FriendsImportantContacts2k17's. The reference had the toolbar above its tab bar; this
+// screen is pushed over the tabs, so the toolbar is at the bottom of the screen. Metrics and colours are in
 // Tokens2k17.Friends, the glyphs in FriendsIcon2k17, the texts in FriendsScreen2k17Strings.
 final class FriendsScreen2k17: ViewController {
     private let context: AccountContext
@@ -95,7 +97,7 @@ final class FriendsScreen2k17: ViewController {
         }, addPressed: { [weak self] in
             self?.openAddContact()
         }, rowSelected: { [weak self] contact in
-            self?.openChat(contact: contact)
+            self?.openProfile(contact: contact)
         }, rowLongPressed: { [weak self] contact in
             self?.openImportantMenu(contact: contact)
         }, importantToggled: { [weak self] contact in
@@ -122,8 +124,23 @@ final class FriendsScreen2k17: ViewController {
     override func viewWillAppear(_ animated: Bool) {
         super.viewWillAppear(animated)
 
-        // As the screen is pushed, or the chat over it is popped: the contacts whose online time passed are taken off.
+        // As the screen is pushed, or the page over it is popped: the contacts whose online time passed are taken off.
         self.contacts.updateOnline()
+        self.refreshPresences()
+    }
+
+    /// Asks the server for the contacts' statuses (contacts.getStatuses) as the screen appears, at most every 30 seconds:
+    /// Telegram asks only as it starts and after a sync (at most every 2 minutes), so who is online, and the statuses a
+    /// change of the account's own last-seen privacy reveals, would otherwise show late. The list follows by itself
+    /// (FriendsContacts2k17 watches the presences).
+    private func refreshPresences() {
+        let now = CFAbsoluteTimeGetCurrent()
+        if let lastPresencesRefresh = friendsScreen2k17LastPresencesRefresh, now < lastPresencesRefresh + 30.0 {
+            return
+        }
+        friendsScreen2k17LastPresencesRefresh = now
+        // Not cancelled with the screen: the statuses it brings serve the rest of the app too.
+        let _ = self.context.engine.contacts.refreshContactPresences().start()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -143,13 +160,21 @@ final class FriendsScreen2k17: ViewController {
         }, completed: {})
     }
 
-    /// A row: the chat with the contact, pushed over this list, which stays on the stack under it.
-    private func openChat(contact: FriendsContact2k17) {
+    /// A row: the contact's page, pushed over this list, which stays on the stack under it. It opens as Telegram's
+    /// profile of a person (`.generic`), which the app opens as the reference's page (ProfileScreen2k17) while 2к17 is
+    /// on, so that the page gets its way to Telegram's profile.
+    private func openProfile(contact: FriendsContact2k17) {
         self.contentView?.endSearchEditing()
-        guard let navigationController = self.navigationController as? NavigationController else {
-            return
+        let context = self.context
+        let peer = contact.peer
+        Task { @MainActor [weak self] in
+            guard let self else {
+                return
+            }
+            context.sharedContext.pushPeerInfoController(context: context, updatedPresentationData: nil, peer: peer, mode: .generic, avatarInitiallyExpanded: false, fromChat: false, requestsContext: nil, source: self, push: { [weak self] controller in
+                (self?.navigationController as? NavigationController)?.pushViewController(controller)
+            })
         }
-        self.context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: navigationController, context: self.context, chatLocation: .peer(contact.peer), keepStack: .always))
     }
 
     /// A row's long press: Telegram's action sheet with the contact's name, "Добавить в важные" or "Убрать из важных",
@@ -432,3 +457,7 @@ private final class FriendsScreen2k17ContentView: UIView {
         self.listView.update(size: listFrame.size, leftInset: leftInset, rightInset: rightInset, bottomInset: keyboardInset)
     }
 }
+
+/// When the Friends screen last asked for the contacts' statuses (FriendsScreen2k17.refreshPresences), for every screen
+/// of the app's run. Main thread only.
+private var friendsScreen2k17LastPresencesRefresh: CFAbsoluteTime?

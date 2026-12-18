@@ -14,12 +14,14 @@ import TelegramUIPreferences
 //   screen. Sorting happens only when the contacts themselves change, not on a presence's change.
 // - Sorting follows Telegram's name sort order setting (PresentationData.nameSortOrder): by first or by last name (the
 //   other one when that one is empty), then the other name. A contact's section is the first letter of that name, in
-//   the reference's order: the Cyrillic letters (Ё goes with Е, Й keeps its own section), the Latin ones (accents dropped: É goes
-//   with E), then "#" for everything else.
-// - A contact is online while Telegram shows them online with an expiry still to come (EnginePeer.Presence.Status
-//   .present(until:)). A contact who hides when they were last seen comes as "recently", "last week" or "last month"
-//   and is not online here (Telegram itself shows such a contact online for 30 seconds after they type; this does not).
-//   One timer, for the expiry nearest to come, takes the contacts off as their time passes.
+//   the reference's order: the Cyrillic letters (Ё goes with Е, Й keeps its own section), the Latin ones (accents
+//   dropped: É goes with E), then "#" for everything else.
+// - A contact is online while Telegram shows them online, and for two minutes after (`friendsScreen2k17OnlineGrace`),
+//   as the reference counted a person online for a while after they left: Telegram's online status with an expiry
+//   (EnginePeer.Presence.Status .present(until:)) whose expiry, or last-seen time, is at most two minutes ago. A
+//   contact who hides when they were last seen comes as "recently", "last week" or "last month" and is not online here
+//   (Telegram itself shows such a contact online for 30 seconds after they type; this does not). One timer, for the
+//   end nearest to come, takes the contacts off as their time passes.
 // - The important contacts are the user's own choice, per account: their peer ids in UserDefaults
 //   (FriendsImportantContacts2k17), empty at first. Ids of people who are no longer contacts are kept but not shown, so
 //   that a contact deleted and added again, or a list read before the contacts were synchronized, keeps the mark.
@@ -138,11 +140,20 @@ func friendsScreen2k17Matches(_ contact: FriendsContact2k17, queryWords: [String
     return true
 }
 
-/// The time until which `presence` shows its contact online, if that is still to come at `now`: Telegram's online
-/// status with an expiry. A hidden last-seen time ("recently" and the others) is never online here.
+/// How long after Telegram stops showing a person online 2к17 still counts them online (the Friends screen's «онлайн»,
+/// the dialogs' green dot), in seconds: two minutes, the user's choice, as the reference showed people online for a
+/// while after they left rather than only to the second.
+let friendsScreen2k17OnlineGrace: Int32 = 120
+
+/// The time until which `presence` counts its contact online, if that is still to come at `now`: Telegram's online
+/// status with an expiry (for someone offline, their last-seen time), plus `friendsScreen2k17OnlineGrace`. A hidden
+/// last-seen time ("recently" and the others) is never online here.
 func friendsScreen2k17OnlineUntil(_ presence: EnginePeer.Presence, now: Int32) -> Int32? {
-    if case let .present(until) = presence.status, until >= now {
-        return until
+    if case let .present(until) = presence.status {
+        let onlineUntil = until + friendsScreen2k17OnlineGrace
+        if onlineUntil >= now {
+            return onlineUntil
+        }
     }
     return nil
 }

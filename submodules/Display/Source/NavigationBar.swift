@@ -30,8 +30,14 @@ public final class NavigationBarTheme {
     /// The glass of capsules whose buttons ask for no tint of their own, when it is not the panel glass: the profile's
     /// buttons over a cover colour or its expanded avatar. Nil: the panel glass (or clear, by `glassStyle`).
     public let glassTintColor: UIColor?
+    /// OldGram: 2к17's opaque bar over Telegram's settings-style lists (`OldGramClassicLists`,
+    /// `withOldGramClassicListsAppearance()`): a flat colour the bar draws over its whole frame, status bar included,
+    /// instead of its edge effect, with its 44 pt row right under the status bar as UIKit's bar of iOS 11 had it (the
+    /// screen reserves that height). Nil, as every other bar: the edge effect and the 60 pt row band.
+    public let oldGramOpaqueBackgroundColor: UIColor?
     
-    public init(overallDarkAppearance: Bool, buttonColor: UIColor, disabledButtonColor: UIColor, primaryTextColor: UIColor, badgeBackgroundColor: UIColor, badgeTextColor: UIColor, edgeEffectColor: UIColor? = nil, accentButtonColor: UIColor, accentDisabledButtonColor: UIColor, accentForegroundColor: UIColor, glassStyle: NavigationBar.GlassStyle = .default, glassTintColor: UIColor? = nil) {
+    // OldGram: `oldGramOpaqueBackgroundColor` added last, nil by default, so every existing call site is unchanged.
+    public init(overallDarkAppearance: Bool, buttonColor: UIColor, disabledButtonColor: UIColor, primaryTextColor: UIColor, badgeBackgroundColor: UIColor, badgeTextColor: UIColor, edgeEffectColor: UIColor? = nil, accentButtonColor: UIColor, accentDisabledButtonColor: UIColor, accentForegroundColor: UIColor, glassStyle: NavigationBar.GlassStyle = .default, glassTintColor: UIColor? = nil, oldGramOpaqueBackgroundColor: UIColor? = nil) {
         self.overallDarkAppearance = overallDarkAppearance
         self.buttonColor = buttonColor
         self.disabledButtonColor = disabledButtonColor
@@ -44,6 +50,66 @@ public final class NavigationBarTheme {
         self.accentForegroundColor = accentForegroundColor
         self.glassStyle = glassStyle
         self.glassTintColor = glassTintColor
+        self.oldGramOpaqueBackgroundColor = oldGramOpaqueBackgroundColor
+    }
+}
+
+/// OldGram: the bar of Telegram's settings-style lists under the 2к17 design system (`OldGramClassicLists`): the
+/// reference's bar of 2018, UIKit's opaque bar of iOS 11 in 2к17's colours. ItemListController and
+/// ViewControllerComponentContainer's block lists build it from their usual bar through these, and only while
+/// `OldGramClassicLists.isEnabled`.
+public extension NavigationBarTheme {
+    /// This bar as 2к17's opaque list bar: 2к17's bar colour (blue by day, dark grey at night) drawn flat behind the
+    /// bar, the title, back chevron, buttons (text and icons, accent ones such as Done included) and the back button's
+    /// badge in white, disabled buttons in white at 0.5, and no button capsules: every capsule's glass is clear, which
+    /// draws no fill, hairline or blur. A hidden badge stays hidden.
+    func withOldGramClassicListsAppearance() -> NavigationBarTheme {
+        let foregroundColor = OldGramClassicLists.barForegroundColor
+        let backgroundColor = OldGramClassicLists.barBackgroundColor(dark: self.overallDarkAppearance)
+        return NavigationBarTheme(
+            overallDarkAppearance: self.overallDarkAppearance,
+            buttonColor: foregroundColor,
+            disabledButtonColor: foregroundColor.withMultipliedAlpha(0.5),
+            primaryTextColor: foregroundColor,
+            badgeBackgroundColor: self.badgeBackgroundColor.alpha.isZero ? self.badgeBackgroundColor : foregroundColor,
+            badgeTextColor: self.badgeTextColor.alpha.isZero ? self.badgeTextColor : backgroundColor,
+            edgeEffectColor: self.edgeEffectColor,
+            accentButtonColor: .clear,
+            accentDisabledButtonColor: .clear,
+            accentForegroundColor: foregroundColor,
+            glassStyle: self.glassStyle,
+            glassTintColor: .clear,
+            oldGramOpaqueBackgroundColor: backgroundColor
+        )
+    }
+}
+
+/// OldGram: see `NavigationBarTheme.withOldGramClassicListsAppearance()`.
+public extension NavigationBarPresentationData {
+    /// This bar's data with 2к17's opaque list bar.
+    func withOldGramClassicListsAppearance() -> NavigationBarPresentationData {
+        return NavigationBarPresentationData(theme: self.theme.withOldGramClassicListsAppearance(), strings: self.strings)
+    }
+}
+
+/// OldGram: see `NavigationBarTheme.withOldGramClassicListsAppearance()`.
+public extension ViewController {
+    /// `navigationLayout`, as `ViewController.navigationLayout(layout:)` computes it, for a screen whose bar is 2к17's
+    /// opaque list bar, which lays its row out right under the status bar: UIKit's 44 pt band instead of the 60 pt one
+    /// (52 instead of 68 in a glass modal, whose extra 8 pt sit above the row), so the bar and the screen's content
+    /// inset are 16 pt shorter. An expansion content node (tabs under the row) keeps its height below the band; a
+    /// replacement content node (a search field) keeps its own height, which does not depend on the band.
+    func oldGramClassicListsNavigationLayout(_ navigationLayout: ViewController.NavigationLayout) -> ViewController.NavigationLayout {
+        let defaultContentHeight = navigationLayout.defaultContentHeight - 16.0
+        let bandContentHeight = self.navigationBar?.contentHeight(defaultHeight: navigationLayout.defaultContentHeight) ?? navigationLayout.defaultContentHeight
+        let classicContentHeight = self.navigationBar?.contentHeight(defaultHeight: defaultContentHeight) ?? defaultContentHeight
+        var result = navigationLayout
+        result.defaultContentHeight = defaultContentHeight
+        result.navigationFrame.size.height -= bandContentHeight - classicContentHeight
+        if !self.displayNavigationBar {
+            result.navigationFrame.origin.y = -result.navigationFrame.size.height
+        }
+        return result
     }
 }
 

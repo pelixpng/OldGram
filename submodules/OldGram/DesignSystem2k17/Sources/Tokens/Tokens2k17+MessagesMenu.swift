@@ -4,9 +4,10 @@ import Display
 
 // OldGram: the tokens of the 2к17 Messages tab's title menu and folder tabs (MessagesMenu2k17.swift).
 extension Tokens2k17.Messages {
-    /// The title «Сообщения ⌄» (a button: it opens the menu) and the menu under the bar, as the reference's later versions had their
-    /// title open a list under it. Not measured: the reference's 2017 Messages title had no menu (the user's 2018 picture has the
-    /// chevron, 11 x 6 pt at 375 pt, 4 pt after the title); the menu's rows are More's section rows with a switch.
+    /// The title «Сообщения ⌄» (a button: it opens the menu) and the menu under the bar, as the reference's later
+    /// versions had their title open a list under it. Not measured: the reference's 2017 Messages title had no menu
+    /// (the user's 2018 picture has the chevron, 11 x 6 pt at 375 pt, 4 pt after the title); the menu's rows are More's
+    /// section rows with a switch.
     public enum Menu {
         /// The chevron after the title: a "⌄" titleChevronSize big, its line titleChevronLineWidth, titleChevronSpacing
         /// after the title, its middle titleChevronBaselineOffset above the title's baseline (the lower-case letters'
@@ -29,8 +30,8 @@ extension Tokens2k17.Messages {
 
     /// The folder tabs under the search band while the menu's "Папки" is on: Telegram's folders as text tabs, "Все чаты"
     /// among them where Telegram puts it, with each folder's unread count in a capsule after its title, the selected tab
-    /// in the bar's blue with a line under it; they scroll sideways when they do not fit. Not the reference's (it had no folders):
-    /// a strip of the 2к17 screens' look, More's white with a hairline under it.
+    /// in the bar's blue with a line under it; they scroll sideways when they do not fit. Not the reference's (it had
+    /// no folders): a strip of the 2к17 screens' look, More's white with a hairline under it.
     public enum Folders {
         public static let stripHeight: CGFloat = 40.0
         /// The first tab starts stripLeftInset from the left safe edge; a tab has tabHorizontalPadding on each side of

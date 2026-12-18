@@ -20,17 +20,24 @@ public enum TabBar2k17Icon: Int, CaseIterable {
 
     /// The icon filled with `color`, at the screen's scale. Images are cached per icon and colour; main thread only.
     public func image(color: UIColor) -> UIImage {
-        let key = TabBar2k17IconCacheKey(icon: self, color: color.argb)
+        return self.image(color: color, size: Tokens2k17.TabBar.iconSize)
+    }
+
+    /// The icon scaled to a `size` pt square (the News title menu's glyph, NewsMenu2k17View), drawn at that size rather
+    /// than scaled from the bar's image. Cached as `image(color:)`.
+    func image(color: UIColor, size: CGFloat) -> UIImage {
+        let key = TabBar2k17IconCacheKey(icon: self, color: color.argb, size: size)
         if let image = tabBar2k17IconCache[key] {
             return image
         }
-        let size = CGSize(width: Tokens2k17.TabBar.iconSize, height: Tokens2k17.TabBar.iconSize)
         let format = UIGraphicsImageRendererFormat()
         format.scale = UIScreenScale
         format.opaque = false
         format.preferredRange = .standard
-        let image = UIGraphicsImageRenderer(size: size, format: format).image { rendererContext in
+        let image = UIGraphicsImageRenderer(size: CGSize(width: size, height: size), format: format).image { rendererContext in
             let context = rendererContext.cgContext
+            let scale = size / Tokens2k17.TabBar.iconSize
+            context.scaleBy(x: scale, y: scale)
             context.setFillColor(color.cgColor)
             context.setStrokeColor(color.cgColor)
             self.draw(in: context)
@@ -180,6 +187,7 @@ public enum TabBar2k17Icon: Int, CaseIterable {
 private struct TabBar2k17IconCacheKey: Hashable {
     let icon: TabBar2k17Icon
     let color: UInt32
+    let size: CGFloat
 }
 
 /// Drawn icons, per icon and colour (a handful in all: five icons in two or three colours per theme). Main thread only.

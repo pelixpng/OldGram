@@ -10,12 +10,12 @@ import TelegramUIPreferences
 import UIKitRuntimeUtils
 import OldGramDesignSystemCore
 
-// OldGram: the 2к17 Messages tab (Сообщения), the middle one, as the reference's dialogs of 2017: the More tab's blue bar with the
-// title and a compose glyph on the right (Telegram's New Message screen), Friends' grey band with the round search field,
-// then the chats, one 71 pt row each (MessagesRow2k17Cell): the archive first if Telegram's archive has chats, then the
-// pinned chats, then the others, newest first, without channels and the Replies chat, as the tab had them while it was
-// Telegram's own list. The rows are MessagesFeed2k17's, the search's MessagesSearchFeed2k17's, laid out by the content
-// view (MessagesScreen2k17ContentView). Telegram's root chat list stays alive off screen behind this tab
+// OldGram: the 2к17 Messages tab (Сообщения), the middle one, as the reference's dialogs of 2017: the More tab's blue bar
+// with the title and a compose glyph on the right (Telegram's New Message screen), Friends' grey band with the round
+// search field, then the chats, one 71 pt row each (MessagesRow2k17Cell): the archive first if Telegram's archive has
+// chats, then the pinned chats, then the others, newest first, without channels and the Replies chat, as the tab had them
+// while it was Telegram's own list. The rows are MessagesFeed2k17's, the search's MessagesSearchFeed2k17's, laid out by
+// the content view (MessagesScreen2k17ContentView). Telegram's root chat list stays alive off screen behind this tab
 // (OldGramRootTabs.chatListHostIndex): this tab shows its tab bar item's badge, the unread count without channels and
 // Replies, and searches where the root would have searched in it (OldGramChatsSearchHost). Since that list is never on
 // screen, this tab gives Telegram's history preload its top chats itself. A row opens its chat as Telegram's list opens

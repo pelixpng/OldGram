@@ -6,8 +6,8 @@ import AccountContext
 import TelegramPresentationData
 import AvatarNode
 
-// OldGram: a chat's row of the 2к17 Messages tab (MessagesList2k17View), as the reference's 2017 dialogs showed it, in a
-// UITableView that reuses it for other chats as the list scrolls: the round avatar (the green online dot on its lower
+// OldGram: a chat's row of the 2к17 Messages tab (MessagesList2k17View), as the reference's 2017 dialogs showed it, in
+// a UITableView that reuses it for other chats as the list scrolls: the round avatar (the green online dot on its lower
 // right), the title in its first line (two people before a group's, a padlock before a secret chat's, a struck-through
 // speaker after a muted chat's) with the time at its right end, then the last message on one line (the sender's small
 // avatar before it in a group or for one's own message, a media description in link blue, a draft after its red label,
@@ -388,7 +388,8 @@ final class MessagesRow2k17Cell: UITableViewCell {
 }
 
 /// The three dots after a typing line, in the preview's grey: each pulses in scale and alpha, one after another from the
-/// left, as the reference's did. The dots run only while they are shown in a window; a row hides them for any other preview.
+/// left, as the reference's did. The dots run only while they are shown in a window; a row hides them for any other
+/// preview.
 final class MessagesTypingDots2k17View: UIView {
     private static let animationKey = "typing"
 

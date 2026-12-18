@@ -6,15 +6,17 @@ import LocalizedPeerData
 
 // OldGram: how a chat of Telegram's list becomes a row of the 2к17 Messages tab (MessagesRow2k17), shared by the dialogs
 // (MessagesFeed2k17) and the search (MessagesSearchFeed2k17), so that a chat reads the same in both. The rules follow
-// Telegram's own chat list row (ChatListItem, ChatListItemStrings) where the reference's screen has the same thing, and the reference's where
-// it differs:
-// - the title is Telegram's (Saved Messages by name, a deleted account as Telegram names it), with the reference's group glyph
-//   before a group's title and a padlock before a secret chat's;
+// Telegram's own chat list row (ChatListItem, ChatListItemStrings) where the reference's screen has the same thing, and
+// the reference's where it differs:
+// - the title is Telegram's (Saved Messages by name, a deleted account as Telegram names it), with the reference's
+//   group glyph before a group's title and a padlock before a secret chat's;
 // - the preview is the last message's text in grey, or Telegram's description of its media or of a service message
 //   («Фотография», «Стикер») in link blue, or a draft after a red «Черновик: », or who is typing, never the author's name:
-//   the reference shows a small avatar before the preview instead, the account's own for its messages and the author's in groups;
-// - the badge is the reference's counter of unread messages (grey when the chat is muted; "1" for a chat only marked unread), a red
-//   "!" for a message that failed, or the reference's blue dot while the other side has not read the account's last message.
+//   the reference shows a small avatar before the preview instead, the account's own for its messages and the author's
+//   in groups;
+// - the badge is the reference's counter of unread messages (grey when the chat is muted; "1" for a chat only marked
+//   unread), a red "!" for a message that failed, or the reference's blue dot while the other side has not read the
+//   account's last message.
 // What depends on neither the clock nor who is typing is worked out once per list, off the main thread
 // (MessagesDialog2k17); the row itself, with the time, the online dot and the typing line, on the main thread.
 

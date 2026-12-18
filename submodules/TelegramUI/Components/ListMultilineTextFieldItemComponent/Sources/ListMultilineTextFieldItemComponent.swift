@@ -235,6 +235,14 @@ public final class ListMultilineTextFieldItemComponent: Component {
     }
     
     public final class View: UIView, ListSectionComponent.ChildView, ComponentTaggedView {
+        // OldGram: whether this view was first laid out on a sheet, where 2к17's classic lists keep Telegram's look
+        // (OldGramClassicLists.sheetLayoutDepth); nil before its first layout.
+        private var oldGramIsOnSheet: Bool?
+        /// OldGram: 2к17's classic look for this view: on, and not on a sheet.
+        private var oldGramClassic: Bool {
+            return OldGramClassicLists.isEnabled && self.oldGramIsOnSheet != true
+        }
+
         private let textField = ComponentView<Empty>()
         private let textFieldExternalState = TextFieldComponent.ExternalState()
         
@@ -340,6 +348,10 @@ public final class ListMultilineTextFieldItemComponent: Component {
         }
         
         func update(component: ListMultilineTextFieldItemComponent, availableSize: CGSize, state: EmptyComponentState, environment: Environment<Empty>, transition: ComponentTransition) -> CGSize {
+            // OldGram: see `oldGramIsOnSheet`.
+            if self.oldGramIsOnSheet == nil {
+                self.oldGramIsOnSheet = OldGramClassicLists.sheetLayoutDepth > 0
+            }
             self.isUpdating = true
             defer {
                 self.isUpdating = false
@@ -349,16 +361,18 @@ public final class ListMultilineTextFieldItemComponent: Component {
             self.component = component
             self.state = state
             
+            // OldGram: 2к17's classic lists (OldGramClassicLists): iOS 11's cell, the legacy 12 pt above and below the text
+            // (not glass's 16) and 15 pt in from the sides, the section's separator following the text.
             let verticalInset: CGFloat
             switch component.style {
             case .glass:
-                verticalInset = 16.0
+                verticalInset = self.oldGramClassic ? 12.0 : 16.0
             case .legacy:
                 verticalInset = 12.0
             }
             
-            let leftInset: CGFloat = 16.0
-            var rightInset: CGFloat = 16.0
+            let leftInset: CGFloat = self.oldGramClassic ? 15.0 : 16.0
+            var rightInset: CGFloat = self.oldGramClassic ? 15.0 : 16.0
             let modeSelectorSize = CGSize(width: 32.0, height: 32.0)
             
             if component.inputMode != nil {
@@ -522,7 +536,8 @@ public final class ListMultilineTextFieldItemComponent: Component {
                 rightAccessoryTransition.setFrame(view: rightAccessoryView, frame: rightAccessoryFrame)
             }
             
-            self.separatorInset = 16.0
+            // OldGram: `leftInset`, Telegram's 16 with the classic look off.
+            self.separatorInset = leftInset
             
             if let resetText = component.resetText {
                 component.externalState?.hasText = !resetText.value.isEmpty

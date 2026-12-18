@@ -371,6 +371,14 @@ public final class ListActionItemComponent: Component {
     }
     
     public final class View: UIView, ListSectionComponent.ChildView, ComponentTaggedView {
+        // OldGram: whether this view was first laid out on a sheet, where 2к17's classic lists keep Telegram's look
+        // (OldGramClassicLists.sheetLayoutDepth); nil before its first layout.
+        private var oldGramIsOnSheet: Bool?
+        /// OldGram: 2к17's classic look for this view: on, and not on a sheet.
+        private var oldGramClassic: Bool {
+            return OldGramClassicLists.isEnabled && self.oldGramIsOnSheet != true
+        }
+
         public func matches(tag: Any) -> Bool {
             if let component = self.component, let componentTag = component.tag {
                 let tag = tag as AnyObject
@@ -667,6 +675,10 @@ public final class ListActionItemComponent: Component {
         }
         
         func update(component: ListActionItemComponent, availableSize: CGSize, state: EmptyComponentState, environment: Environment<Empty>, transition: ComponentTransition) -> CGSize {
+            // OldGram: see `oldGramIsOnSheet`.
+            if self.oldGramIsOnSheet == nil {
+                self.oldGramIsOnSheet = OldGramClassicLists.sheetLayoutDepth > 0
+            }
             let previousComponent = self.component
             self.component = component
             
@@ -675,7 +687,9 @@ public final class ListActionItemComponent: Component {
             var customAccessorySize: CGSize?
             var customAccessoryTransition: ComponentTransition = transition
             
-            var contentLeftInset: CGFloat = 16.0
+            // OldGram: 2к17's classic lists (OldGramClassicLists): the row's content starts 15 pt in, as iOS 11's grouped
+            // cells do (the section's separator follows it through `separatorInset`).
+            var contentLeftInset: CGFloat = self.oldGramClassic ? 15.0 : 16.0
             let contentRightInset: CGFloat
             switch component.accessory {
             case .none:
@@ -748,7 +762,9 @@ public final class ListActionItemComponent: Component {
             contentHeight += titleSize.height
             contentHeight += contentInsets.bottom
             
-            if case .glass = component.style, contentHeight < 52.0 {
+            // OldGram: 2к17's classic lists: no glass minimum, the row is as tall as its content (about 44 pt for a line of
+            // 17 pt text, iOS 11's cell), as with the legacy style.
+            if case .glass = component.style, contentHeight < 52.0, !self.oldGramClassic {
                 contentHeight = 52.0
             }
             
@@ -1050,7 +1066,8 @@ public final class ListActionItemComponent: Component {
                     case .middle:
                         switchY = floor((contentHeight - switchSize.height) * 0.5)
                     }
-                    let switchFrame = CGRect(origin: CGPoint(x: availableSize.width - 16.0 - switchSize.width, y: switchY), size: switchSize)
+                    // OldGram: 2к17's classic lists: the switch 15 pt in from the right edge, as on iOS 11.
+                    let switchFrame = CGRect(origin: CGPoint(x: availableSize.width - (self.oldGramClassic ? 15.0 : 16.0) - switchSize.width, y: switchY), size: switchSize)
                     switchTransition.setFrame(view: switchNode.view, frame: switchFrame)
                           
                     if case .lock = toggle.style {
@@ -1147,7 +1164,8 @@ public final class ListActionItemComponent: Component {
                         }
                         switchSize = switchView.bounds.size
                     }
-                    let switchFrame = CGRect(origin: CGPoint(x: availableSize.width - 16.0 - switchSize.width, y: floor((min(60.0, contentHeight) - switchSize.height) * 0.5)), size: switchSize)
+                    // OldGram: 2к17's classic lists: the switch 15 pt in from the right edge, as on iOS 11.
+                    let switchFrame = CGRect(origin: CGPoint(x: availableSize.width - (self.oldGramClassic ? 15.0 : 16.0) - switchSize.width, y: floor((min(60.0, contentHeight) - switchSize.height) * 0.5)), size: switchSize)
                     switchTransition.setFrame(view: switchNode.view, frame: switchFrame)
                 }
             } else {

@@ -141,6 +141,8 @@ import EmojiStatusSelectionComponent
 import EntityKeyboard
 import PeerInfoCommon
 import ProfileScreen
+// OldGram: the chosen design system, whose own page of a person opens in place of Telegram's profile.
+import OldGramDesignSystemCore
 
 private final class AccountUserInterfaceInUseContext {
     let subscribers = Bag<(Bool) -> Void>()
@@ -369,6 +371,11 @@ public final class SharedAccountContextImpl: SharedAccountContext {
     private var widgetDataContext: WidgetDataContext?
     // OldGram: in place of widgetDataContext (there are no home screen widgets).
     private var oldGramNotificationsPresentationDataContext: OldGramNotificationsPresentationDataContext?
+    /// OldGram: the design system the user chose, set as the root applies it
+    /// (`TelegramRootController.oldGramApplyDesignSystem`: at launch, on an account switch and once it is picked). The
+    /// choice is the device's, as this context is the app's. A person's profile opens as the system's own page where it
+    /// has one (`oldGramPeerProfile`); nil until a system is chosen (while the picker is up): Telegram's profile opens.
+    var oldGramDesignSystem: OldGramDesignSystem?
     
     private weak var appDelegate: AppDelegate?
     
@@ -2260,6 +2267,10 @@ public final class SharedAccountContextImpl: SharedAccountContext {
     
     @MainActor
     public func makePeerInfoController(context: AccountContext, updatedPresentationData: (initial: PresentationData, signal: Signal<PresentationData, NoError>)?, peer: EnginePeer, mode: PeerInfoControllerMode, avatarInitiallyExpanded: Bool, fromChat: Bool, requestsContext: PeerInvitationImportersContext?) async -> ViewController? {
+        // OldGram: a person's profile is the design system's own page where it has one (2к17's page), at once.
+        if let controller = self.oldGramPeerProfile(context: context, peer: peer, mode: mode) {
+            return controller
+        }
         switch profileScreenRoute(context: context, peer: peer) {
         case .today:
             return self.immediatePeerInfoController(context: context, updatedPresentationData: updatedPresentationData, peer: peer, mode: mode, avatarInitiallyExpanded: avatarInitiallyExpanded, isOpenedFromChat: fromChat, requestsContext: requestsContext)
@@ -2283,6 +2294,15 @@ public final class SharedAccountContextImpl: SharedAccountContext {
 
     @MainActor
     public func pushPeerInfoController(context: AccountContext, updatedPresentationData: (initial: PresentationData, signal: Signal<PresentationData, NoError>)?, peer: EnginePeer, mode: PeerInfoControllerMode, avatarInitiallyExpanded: Bool, fromChat: Bool, requestsContext: PeerInvitationImportersContext?, source: ViewController?, push: @escaping (ViewController) -> Void) {
+        // OldGram: the body is oldGramPushPeerInfoController's, which may open the design system's page of a person.
+        self.oldGramPushPeerInfoController(context: context, updatedPresentationData: updatedPresentationData, peer: peer, mode: mode, avatarInitiallyExpanded: avatarInitiallyExpanded, fromChat: fromChat, requestsContext: requestsContext, source: source, push: push, oldGramAllowsDesignSystem: true)
+    }
+
+    /// OldGram: `pushPeerInfoController`'s body, with the design system's own page of a person
+    /// (`oldGramPeerProfile`) opened in place of Telegram's profile while `oldGramAllowsDesignSystem`; that page's
+    /// `openTelegramProfile` passes false, so that Telegram's profile opens.
+    @MainActor
+    private func oldGramPushPeerInfoController(context: AccountContext, updatedPresentationData: (initial: PresentationData, signal: Signal<PresentationData, NoError>)?, peer: EnginePeer, mode: PeerInfoControllerMode, avatarInitiallyExpanded: Bool, fromChat: Bool, requestsContext: PeerInvitationImportersContext?, source: ViewController?, push: @escaping (ViewController) -> Void, oldGramAllowsDesignSystem: Bool) {
         // Only the latest open runs (the async opening): today's pending push blocked touches while it waited, the async
         // wait doesn't, so a double tap starts two opens. The token does the work: the previous open's is no longer
         // current, so it builds no screen once its data is read, and pushes nothing. Cancelling its task changes nothing
@@ -2290,6 +2310,12 @@ public final class SharedAccountContextImpl: SharedAccountContext {
         self.profileOpenTask?.cancel()
         self.profileOpenTask = nil
         let token = self.profileOpenGate.begin()
+        // OldGram: the design system's own page of a person is built and pushed in this turn, as today's screen is; the
+        // token taken above supersedes an open in flight all the same.
+        if oldGramAllowsDesignSystem, let controller = self.oldGramPeerProfile(context: context, peer: peer, mode: mode) {
+            push(controller)
+            return
+        }
         let route = profileScreenRoute(context: context, peer: peer)
         if case .today = route {
             // Today's screen is built and pushed in this turn, with today's timing; an open in flight is superseded.
@@ -2328,6 +2354,67 @@ public final class SharedAccountContextImpl: SharedAccountContext {
             }
             push(controller)
         }
+    }
+
+    /// OldGram: the design system's own page of `peer` (2к17's pages, `OldGramDesignSystemEntry.makePeerProfile`) in
+    /// place of Telegram's profile, or nil for Telegram's. A person has one: not a bot (a bot's profile has its
+    /// commands, settings and widget page), a deleted account, the service notifications, Replies, Verification Codes
+    /// or anonymous saved messages. The account's own page opens for `.myProfile` only (its `.generic` profile is Saved
+    /// Messages'), another person's for `.generic`, `.group` (a group message's author) and `.reaction` (a reaction's).
+    /// A broadcast channel has one too (the reference's community page), for the same `.generic`, `.group` (a channel
+    /// posting in a group) and `.reaction`; not a supergroup or a gigagroup, nor a channel's direct messages (a
+    /// monoforum), a basic group, a community or a secret chat. Every other mode opens a tab or a part of Telegram's
+    /// profile (gifts, media, similar channels, story albums, groups in common, the calls, a topic), which stays. None
+    /// before a system is chosen (`oldGramDesignSystem`), and none from 2к14, which has no such page yet.
+    @MainActor
+    private func oldGramPeerProfile(context: AccountContext, peer: EnginePeer, mode: PeerInfoControllerMode) -> ViewController? {
+        // OldGram: a person's page or, since the channel page, a broadcast channel's: the guard became a switch.
+        guard let designSystem = self.oldGramDesignSystem else {
+            return nil
+        }
+        let isMyProfile: Bool
+        switch peer {
+        case let .user(user):
+            guard user.botInfo == nil, !peer.isDeleted, !peer.id.isTelegramNotifications, !peer.id.isRepliesOrVerificationCodes, !peer.id.isAnonymousSavedMessages else {
+                return nil
+            }
+            isMyProfile = peer.id == context.account.peerId
+            switch mode {
+            case .myProfile:
+                guard isMyProfile else {
+                    return nil
+                }
+            case .generic, .group, .reaction:
+                guard !isMyProfile else {
+                    return nil
+                }
+            default:
+                return nil
+            }
+        case let .channel(channel):
+            // OldGram: a broadcast channel's page; not a supergroup or gigagroup (`.group` info), not a channel's direct
+            // messages (a monoforum). A community is its own EnginePeer case and never gets here.
+            guard case .broadcast = channel.info, !channel.flags.contains(.isMonoforum) else {
+                return nil
+            }
+            switch mode {
+            case .generic, .group, .reaction:
+                break
+            default:
+                // OldGram: gifts, media, similar channels, story albums, gift collections… stay Telegram's.
+                return nil
+            }
+            isMyProfile = false
+        default:
+            return nil
+        }
+        // What the page cannot do itself opens Telegram's profile, without asking the system again.
+        let controller = oldGramDesignSystemEntry(designSystem).makePeerProfile(context: context, peer: peer, isMyProfile: isMyProfile, openTelegramProfile: { [weak self] peer, mode, source, push in
+            self?.oldGramPushPeerInfoController(context: context, updatedPresentationData: nil, peer: peer, mode: mode, avatarInitiallyExpanded: false, fromChat: false, requestsContext: nil, source: source, push: push, oldGramAllowsDesignSystem: false)
+        })
+        // Presented as Telegram's profile is (`immediatePeerInfoController`, `profileScreenAfterLoading`).
+        controller?.navigationPresentation = .modalInLargeLayout
+        return controller
     }
 
     /// Today's screen (`PeerInfoScreenImpl`) while Profile v2 is off (`profileScreenRoute`), built at once as before v2.

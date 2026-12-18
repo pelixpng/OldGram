@@ -906,6 +906,11 @@ public final class ResizableSheetComponent<ChildEnvironmentType: Sendable & Equa
         }
 
         func update(component: ResizableSheetComponent<ChildEnvironmentType>, availableSize: CGSize, state: EmptyComponentState, environment: Environment<EnvironmentType>, transition: ComponentTransition) -> CGSize {
+            // OldGram: the lists on a sheet keep Telegram's look under 2к17 (OldGramClassicLists.sheetLayoutDepth).
+            OldGramClassicLists.sheetLayoutDepth += 1
+            defer {
+                OldGramClassicLists.sheetLayoutDepth -= 1
+            }
             self.scrollView.delaysContentTouches = component.delaysContentTouches
             self.dismissPanGesture?.isEnabled = !component.isEmbedded
             self.isUpdating = true

@@ -88,7 +88,11 @@ public final class SheetComponent<ChildEnvironmentType: Sendable & Equatable>: C
     public let onPan: () -> Void
     public let willDismiss: () -> Void
     public let didAppear: () -> Void
+    /// OldGram: the sheet's top corner radius in place of its style's (for a sheet restyled under 2к17, the reference's
+    /// square-ish gift sheet); nil keeps the style's.
+    public let oldGramTopCornerRadius: CGFloat?
     
+    // OldGram: `oldGramTopCornerRadius` added last, nil by default, so every existing call site is unchanged.
     public init(
         content: AnyComponent<ChildEnvironmentType>,
         headerContent: AnyComponent<Empty>? = nil,
@@ -103,7 +107,8 @@ public final class SheetComponent<ChildEnvironmentType: Sendable & Equatable>: C
         animateOut: ActionSlot<Action<()>>,
         didAppear: @escaping () -> Void = {},
         onPan: @escaping () -> Void = {},
-        willDismiss: @escaping () -> Void = {}
+        willDismiss: @escaping () -> Void = {},
+        oldGramTopCornerRadius: CGFloat? = nil
     ) {
         self.content = content
         self.headerContent = headerContent
@@ -119,6 +124,7 @@ public final class SheetComponent<ChildEnvironmentType: Sendable & Equatable>: C
         self.onPan = onPan
         self.willDismiss = willDismiss
         self.didAppear = didAppear
+        self.oldGramTopCornerRadius = oldGramTopCornerRadius
     }
     
     public static func ==(lhs: SheetComponent, rhs: SheetComponent) -> Bool {
@@ -147,6 +153,10 @@ public final class SheetComponent<ChildEnvironmentType: Sendable & Equatable>: C
             return false
         }
         if lhs.animateOut != rhs.animateOut {
+            return false
+        }
+        // OldGram: see `oldGramTopCornerRadius`.
+        if lhs.oldGramTopCornerRadius != rhs.oldGramTopCornerRadius {
             return false
         }
         return true
@@ -413,6 +423,11 @@ public final class SheetComponent<ChildEnvironmentType: Sendable & Equatable>: C
         private var isCentered = false
         private var currentAvailableSize: CGSize?
         func update(component: SheetComponent<ChildEnvironmentType>, availableSize: CGSize, state: EmptyComponentState, environment: Environment<EnvironmentType>, transition: ComponentTransition) -> CGSize {
+            // OldGram: the lists on a sheet keep Telegram's look under 2к17 (OldGramClassicLists.sheetLayoutDepth).
+            OldGramClassicLists.sheetLayoutDepth += 1
+            defer {
+                OldGramClassicLists.sheetLayoutDepth -= 1
+            }
             let previousHasInputHeight = self.currentHasInputHeight
             let sheetEnvironment = environment[SheetComponentEnvironment.self].value
             component.animateOut.connect { [weak self] completion in
@@ -446,6 +461,10 @@ public final class SheetComponent<ChildEnvironmentType: Sendable & Equatable>: C
             case .legacy:
                 topCornerRadius = 12.0
                 bottomCornerRadius = 12.0
+            }
+            // OldGram: see `oldGramTopCornerRadius`.
+            if let oldGramTopCornerRadius = component.oldGramTopCornerRadius {
+                topCornerRadius = oldGramTopCornerRadius
             }
             // iPhone Duo's cover screen: a glass sheet at the bottom edge rounds each bottom corner by its own screen
             // corner (8pt on the hinge side, 59pt outside), 2pt inside it like the single radius above. Nil wherever the

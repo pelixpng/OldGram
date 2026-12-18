@@ -59,7 +59,7 @@ public class ItemListExpandableSwitchItem: ListViewItem, ItemListItem {
     
     public init(presentationData: ItemListPresentationData, systemStyle: ItemListSystemStyle = .legacy, icon: UIImage? = nil, title: String, value: Bool, isExpanded: Bool, subItems: [SubItem], type: ItemListExpandableSwitchItemNodeType = .regular, enableInteractiveChanges: Bool = true, enabled: Bool = true, displayLocked: Bool = false, disableLeadingInset: Bool = false, maximumNumberOfLines: Int = 1, noCorners: Bool = false, sectionId: ItemListSectionId, style: ItemListStyle, updated: @escaping (Bool) -> Void, activatedWhileDisabled: @escaping () -> Void = {}, selectAction: @escaping () -> Void, subAction: @escaping (SubItem) -> Void, tag: ItemListItemTag? = nil) {
         self.presentationData = presentationData
-        self.systemStyle = systemStyle
+        self.systemStyle = itemListResolvedSystemStyle(systemStyle) // OldGram: legacy rows under 2к17's classic lists
         self.icon = icon
         self.title = title
         self.value = value
@@ -158,7 +158,8 @@ private final class SubItemNode: HighlightTrackingButtonNode {
         self.action = action
         
         let leftInset: CGFloat = 60.0
-        let separatorRightInset: CGFloat = 16.0
+        // OldGram: under 2к17's classic lists the separators run to the right edge, as the legacy rows' do.
+        let separatorRightInset: CGFloat = OldGramClassicLists.isEnabled ? 0.0 : 16.0
         
         if themeUpdated {
             self.separatorNode.backgroundColor = presentationData.theme.list.itemBlocksSeparatorColor

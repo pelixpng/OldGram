@@ -124,6 +124,49 @@ private extension StorageUsageScreenComponent.Category {
     }
 }
 
+/// OldGram: 2к17's classic lists (OldGramClassicLists) for this module's own blocks (Storage Usage, Data Usage), which
+/// are not ListSectionComponents: while the look is on they are square and full width, like iOS 11's grouped tables,
+/// and these are the hairlines along a block's top and bottom edges, in the separators' colour. They lie above the
+/// block's rows (`zPosition`) and are layers, which take no touches. Telegram's blocks are rounded (26 pt) and 16 pt in.
+final class OldGramClassicBlockEdges {
+    private let topLayer = SimpleLayer()
+    private let bottomLayer = SimpleLayer()
+    
+    private init(view: UIView) {
+        self.topLayer.zPosition = 1.0
+        self.bottomLayer.zPosition = 1.0
+        view.layer.addSublayer(self.topLayer)
+        view.layer.addSublayer(self.bottomLayer)
+    }
+    
+    private func update(size: CGSize, color: UIColor, transition: ComponentTransition) {
+        self.topLayer.backgroundColor = color.cgColor
+        self.bottomLayer.backgroundColor = color.cgColor
+        transition.setFrame(layer: self.topLayer, frame: CGRect(origin: CGPoint(), size: CGSize(width: size.width, height: UIScreenPixel)))
+        transition.setFrame(layer: self.bottomLayer, frame: CGRect(origin: CGPoint(x: 0.0, y: size.height - UIScreenPixel), size: CGSize(width: size.width, height: UIScreenPixel)))
+    }
+    
+    /// Lays out the edges of a block `view` of `size` while the look is on, creating them in `edges` on first use; does
+    /// nothing with it off.
+    static func update(_ edges: inout OldGramClassicBlockEdges?, view: UIView, size: CGSize, theme: PresentationTheme, transition: ComponentTransition) {
+        if !OldGramClassicLists.isEnabled {
+            return
+        }
+        if let current = edges {
+            current.update(size: size, color: theme.list.itemBlocksSeparatorColor, transition: transition)
+        } else {
+            let created = OldGramClassicBlockEdges(view: view)
+            edges = created
+            created.update(size: size, color: theme.list.itemBlocksSeparatorColor, transition: .immediate)
+        }
+    }
+    
+    /// The corner radius of a block: square while the look is on, Telegram's 26 pt otherwise.
+    static var blockCornerRadius: CGFloat {
+        return OldGramClassicLists.isEnabled ? 0.0 : 26.0
+    }
+}
+
 final class StorageUsageScreenComponent: Component {
     typealias EnvironmentType = ViewControllerComponentContainer.Environment
     
@@ -783,6 +826,8 @@ final class StorageUsageScreenComponent: Component {
         private let keepDurationDescriptionView = ComponentView<Empty>()
         private var keepDurationSectionContainerView: UIView
         private var keepDurationItems: [AnyHashable: ComponentView<Empty>] = [:]
+        /// OldGram: the keep-media block's edge hairlines under 2к17's classic lists.
+        private var keepDurationSectionEdges: OldGramClassicBlockEdges?
         
         private let keepSizeTitleView = ComponentView<Empty>()
         private let keepSizeView = ComponentView<Empty>()
@@ -825,7 +870,8 @@ final class StorageUsageScreenComponent: Component {
             
             self.keepDurationSectionContainerView = UIView()
             self.keepDurationSectionContainerView.clipsToBounds = true
-            self.keepDurationSectionContainerView.layer.cornerRadius = 26.0
+            // OldGram: square under 2к17's classic lists (OldGramClassicBlockEdges).
+            self.keepDurationSectionContainerView.layer.cornerRadius = OldGramClassicBlockEdges.blockCornerRadius
             
             self.headerProgressBackgroundLayer = SimpleLayer()
             self.headerProgressForegroundLayer = SimpleLayer()
@@ -1284,6 +1330,11 @@ final class StorageUsageScreenComponent: Component {
             // content is centered in the band between the insets. With equal insets both are the old values.
             let rightSideInset: CGFloat = 16.0 + environment.safeInsets.right
             let bandCenterX: CGFloat = environment.safeInsets.left + (availableSize.width - environment.safeInsets.left - environment.safeInsets.right) / 2.0
+            // OldGram: 2к17's classic lists (OldGramClassicBlockEdges): the blocks are full width (to the safe area) and
+            // their titles and footers 15 pt in from the screen's edges, as in iOS 11's grouped tables; with the look off
+            // these are `sideInset` and `rightSideInset`.
+            let blockSideInset: CGFloat = OldGramClassicLists.isEnabled ? environment.safeInsets.left : sideInset
+            let blockRightSideInset: CGFloat = OldGramClassicLists.isEnabled ? environment.safeInsets.right : rightSideInset
             
             var bottomInset: CGFloat = environment.safeInsets.bottom
             
@@ -1813,14 +1864,15 @@ final class StorageUsageScreenComponent: Component {
                         }
                     )),
                     environment: {},
-                    containerSize: CGSize(width: availableSize.width - sideInset - rightSideInset, height: .greatestFiniteMagnitude)
+                    // OldGram: the classic full-width block (`blockSideInset`).
+                    containerSize: CGSize(width: availableSize.width - blockSideInset - blockRightSideInset, height: .greatestFiniteMagnitude)
                 )
                 if let categoriesComponentView = self.categoriesView.view {
                     if categoriesComponentView.superview == nil {
                         self.scrollContainerView.addSubview(categoriesComponentView)
                     }
                     
-                    transition.setFrame(view: categoriesComponentView, frame: CGRect(origin: CGPoint(x: sideInset, y: contentHeight), size: categoriesSize))
+                    transition.setFrame(view: categoriesComponentView, frame: CGRect(origin: CGPoint(x: blockSideInset, y: contentHeight), size: categoriesSize))
                 }
                 contentHeight += categoriesSize.height
                 contentHeight += 8.0
@@ -1835,9 +1887,10 @@ final class StorageUsageScreenComponent: Component {
                         linkAttribute: { _ in nil }
                     )), maximumNumberOfLines: 0)),
                     environment: {},
-                    containerSize: CGSize(width: availableSize.width - sideInset - rightSideInset - 15.0 * 2.0, height: 10000.0)
+                    // OldGram: 15 pt in from the classic full-width block's edges (`blockSideInset`).
+                    containerSize: CGSize(width: availableSize.width - blockSideInset - blockRightSideInset - 15.0 * 2.0, height: 10000.0)
                 )
-                let categoriesDescriptionFrame = CGRect(origin: CGPoint(x: sideInset + 15.0, y: contentHeight), size: categoriesDescriptionSize)
+                let categoriesDescriptionFrame = CGRect(origin: CGPoint(x: blockSideInset + 15.0, y: contentHeight), size: categoriesDescriptionSize)
                 if let categoriesDescriptionComponentView = self.categoriesDescriptionView.view {
                     if categoriesDescriptionComponentView.superview == nil {
                         self.scrollContainerView.addSubview(categoriesDescriptionComponentView)
@@ -1866,9 +1919,10 @@ final class StorageUsageScreenComponent: Component {
                         maximumNumberOfLines: 0
                     )),
                     environment: {},
-                    containerSize: CGSize(width: availableSize.width - sideInset - rightSideInset - 15.0 * 2.0, height: 10000.0)
+                    // OldGram: 15 pt in from the classic full-width block's edges (`blockSideInset`).
+                    containerSize: CGSize(width: availableSize.width - blockSideInset - blockRightSideInset - 15.0 * 2.0, height: 10000.0)
                 )
-                let keepDurationTitleFrame = CGRect(origin: CGPoint(x: sideInset + 15.0, y: contentHeight), size: keepDurationTitleSize)
+                let keepDurationTitleFrame = CGRect(origin: CGPoint(x: blockSideInset + 15.0, y: contentHeight), size: keepDurationTitleSize)
                 if let keepDurationTitleComponentView = self.keepDurationTitleView.view {
                     if keepDurationTitleComponentView.superview == nil {
                         keepDurationTitleComponentView.accessibilityTraits = .header
@@ -1944,7 +1998,8 @@ final class StorageUsageScreenComponent: Component {
                             }
                         )),
                         environment: {},
-                        containerSize: CGSize(width: availableSize.width - sideInset - rightSideInset, height: 10000.0)
+                        // OldGram: the classic full-width block (`blockSideInset`).
+                        containerSize: CGSize(width: availableSize.width - blockSideInset - blockRightSideInset, height: 10000.0)
                     )
                     let itemFrame = CGRect(origin: CGPoint(x: 0.0, y: keepContentHeight), size: itemSize)
                     if let itemView = item.view {
@@ -1956,7 +2011,10 @@ final class StorageUsageScreenComponent: Component {
                     keepContentHeight += itemSize.height
                 }
                 self.keepDurationSectionContainerView.backgroundColor = environment.theme.list.itemBlocksBackgroundColor
-                transition.setFrame(view: self.keepDurationSectionContainerView, frame: CGRect(origin: CGPoint(x: sideInset, y: contentHeight), size: CGSize(width: availableSize.width - sideInset - rightSideInset, height: keepContentHeight)))
+                // OldGram: the classic full-width block (`blockSideInset`) and its edge hairlines.
+                let keepDurationSectionSize = CGSize(width: availableSize.width - blockSideInset - blockRightSideInset, height: keepContentHeight)
+                transition.setFrame(view: self.keepDurationSectionContainerView, frame: CGRect(origin: CGPoint(x: blockSideInset, y: contentHeight), size: keepDurationSectionSize))
+                OldGramClassicBlockEdges.update(&self.keepDurationSectionEdges, view: self.keepDurationSectionContainerView, size: keepDurationSectionSize, theme: environment.theme, transition: transition)
                 contentHeight += keepContentHeight
                 contentHeight += 8.0
                 
@@ -1974,9 +2032,10 @@ final class StorageUsageScreenComponent: Component {
                         maximumNumberOfLines: 0
                     )),
                     environment: {},
-                    containerSize: CGSize(width: availableSize.width - sideInset - rightSideInset - 15.0 * 2.0, height: 10000.0)
+                    // OldGram: 15 pt in from the classic full-width block's edges (`blockSideInset`).
+                    containerSize: CGSize(width: availableSize.width - blockSideInset - blockRightSideInset - 15.0 * 2.0, height: 10000.0)
                 )
-                let keepDurationDescriptionFrame = CGRect(origin: CGPoint(x: sideInset + 15.0, y: contentHeight), size: keepDurationDescriptionSize)
+                let keepDurationDescriptionFrame = CGRect(origin: CGPoint(x: blockSideInset + 15.0, y: contentHeight), size: keepDurationDescriptionSize)
                 if let keepDurationDescriptionComponentView = self.keepDurationDescriptionView.view {
                     if keepDurationDescriptionComponentView.superview == nil {
                         self.scrollContainerView.addSubview(keepDurationDescriptionComponentView)
@@ -2000,9 +2059,10 @@ final class StorageUsageScreenComponent: Component {
                         maximumNumberOfLines: 0
                     )),
                     environment: {},
-                    containerSize: CGSize(width: availableSize.width - sideInset - rightSideInset - 15.0 * 2.0, height: 10000.0)
+                    // OldGram: 15 pt in from the classic full-width block's edges (`blockSideInset`).
+                    containerSize: CGSize(width: availableSize.width - blockSideInset - blockRightSideInset - 15.0 * 2.0, height: 10000.0)
                 )
-                let keepSizeTitleFrame = CGRect(origin: CGPoint(x: sideInset + 15.0, y: contentHeight), size: keepSizeTitleSize)
+                let keepSizeTitleFrame = CGRect(origin: CGPoint(x: blockSideInset + 15.0, y: contentHeight), size: keepSizeTitleSize)
                 if let keepSizeTitleComponentView = self.keepSizeTitleView.view {
                     if keepSizeTitleComponentView.superview == nil {
                         keepSizeTitleComponentView.accessibilityTraits = .header
@@ -2032,9 +2092,10 @@ final class StorageUsageScreenComponent: Component {
                         }
                     )),
                     environment: {},
-                    containerSize: CGSize(width: availableSize.width - sideInset - rightSideInset, height: 10000.0)
+                    // OldGram: the classic full-width block (`blockSideInset`).
+                    containerSize: CGSize(width: availableSize.width - blockSideInset - blockRightSideInset, height: 10000.0)
                 )
-                let keepSizeFrame = CGRect(origin: CGPoint(x: sideInset, y: contentHeight), size: keepSizeSize)
+                let keepSizeFrame = CGRect(origin: CGPoint(x: blockSideInset, y: contentHeight), size: keepSizeSize)
                 if let keepSizeComponentView = self.keepSizeView.view {
                     if keepSizeComponentView.superview == nil {
                         self.scrollContainerView.addSubview(keepSizeComponentView)
@@ -2058,9 +2119,10 @@ final class StorageUsageScreenComponent: Component {
                         maximumNumberOfLines: 0
                     )),
                     environment: {},
-                    containerSize: CGSize(width: availableSize.width - sideInset - rightSideInset - 15.0 * 2.0, height: 10000.0)
+                    // OldGram: 15 pt in from the classic full-width block's edges (`blockSideInset`).
+                    containerSize: CGSize(width: availableSize.width - blockSideInset - blockRightSideInset - 15.0 * 2.0, height: 10000.0)
                 )
-                let keepSizeDescriptionFrame = CGRect(origin: CGPoint(x: sideInset + 15.0, y: contentHeight), size: keepSizeDescriptionSize)
+                let keepSizeDescriptionFrame = CGRect(origin: CGPoint(x: blockSideInset + 15.0, y: contentHeight), size: keepSizeDescriptionSize)
                 if let keepSizeDescriptionComponentView = self.keepSizeDescriptionView.view {
                     if keepSizeDescriptionComponentView.superview == nil {
                         self.scrollContainerView.addSubview(keepSizeDescriptionComponentView)

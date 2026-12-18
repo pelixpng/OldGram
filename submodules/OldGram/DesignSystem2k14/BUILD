@@ -14,6 +14,8 @@ swift_library(
         "//submodules/Display:Display",
         "//submodules/AccountContext:AccountContext",
         "//submodules/OldGram/DesignSystemCore:OldGramDesignSystemCore",
+        # OldGram: the entry's makePeerProfile takes the person as an EnginePeer.
+        "//submodules/TelegramCore:TelegramCore",
     ],
     visibility = [
         # Only TelegramUI may depend on a design system (and the system's own modules, if it is split

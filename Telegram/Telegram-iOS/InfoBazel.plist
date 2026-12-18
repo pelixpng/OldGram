@@ -75,7 +75,7 @@
 		<string>comgooglemaps</string>
 		<string>youtube</string>
 		<string>twitter</string>
-		<string>vk</string>
+		<!-- OldGram: one unused scheme removed here; no code queries it -->
 		<string>waze</string>
 		<string>googlechrome</string>
 		<string>firefox</string>

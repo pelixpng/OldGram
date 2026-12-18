@@ -208,6 +208,12 @@ func navigationBarGlassTintColor(_ tint: NavigationBarComponent.Button.Tint, the
 /// A button's content color. Accent buttons draw on their accent capsule in the accent foreground color; a disabled
 /// text button takes the disabled color while images keep theirs, as the old bar drew them.
 func navigationButtonContentColor(theme: NavigationBarTheme, tint: NavigationBarComponent.Button.Tint, isEnabled: Bool, isText: Bool) -> UIColor {
+    // OldGram: on 2к17's opaque list bar (`NavigationBarTheme.oldGramOpaqueBackgroundColor`) every disabled button, an
+    // icon or the Done checkmark too, takes the disabled colour (white at 0.5): its capsules are clear, so a disabled
+    // accent capsule no longer shows the state.
+    if theme.oldGramOpaqueBackgroundColor != nil && !isEnabled {
+        return theme.disabledButtonColor
+    }
     switch tint {
     case .generic:
         return (isText && !isEnabled) ? theme.disabledButtonColor : theme.buttonColor

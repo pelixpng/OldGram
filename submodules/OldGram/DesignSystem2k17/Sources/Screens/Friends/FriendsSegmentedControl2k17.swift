@@ -2,14 +2,14 @@ import Foundation
 import UIKit
 import Display
 
-// OldGram: the control in the 2к17 Friends screen's toolbar (FriendsScreen2k17), "N друзей | M онлайн", as UIKit's tinted
-// control drew it in the reference's toolbar in 2017: a capsule with a thin grey border, two equal segments, the selected one filled
-// grey with a white title, the other white (the toolbar's colour at night) with a grey title. The line between the
-// segments has the fill's colour and merges with it. A pressed segment that is not selected is filled faintly. The
-// selection changes when the finger lifts on a segment, at once, as UIKit's did; VoiceOver reads the segments as buttons,
-// the selected one with its trait. It behaves as the Notifications tab's control (NotificationsSegmentedControl2k17),
-// whose metrics and colours are that bar's; this one's are Tokens2k17.Friends'. The capsule's parts are layers' rounded
-// corners rather than images: its height is fixed and its radius is half of it.
+// OldGram: the control in the 2к17 Friends screen's toolbar (FriendsScreen2k17), "N друзей | M онлайн", as UIKit's
+// tinted control drew it in the reference's toolbar in 2017: a capsule with a thin grey border, two equal segments, the
+// selected one filled grey with a white title, the other white (the toolbar's colour at night) with a grey title. The
+// line between the segments has the fill's colour and merges with it. A pressed segment that is not selected is filled
+// faintly. The selection changes when the finger lifts on a segment, at once, as UIKit's did; VoiceOver reads the
+// segments as buttons, the selected one with its trait. It behaves as the Notifications tab's control
+// (NotificationsSegmentedControl2k17), whose metrics and colours are that bar's; this one's are Tokens2k17.Friends'.
+// The capsule's parts are layers' rounded corners rather than images: its height is fixed and its radius is half of it.
 final class FriendsSegmentedControl2k17: UIView {
     private let backgroundView: UIView
     private let selectedFillView: UIView

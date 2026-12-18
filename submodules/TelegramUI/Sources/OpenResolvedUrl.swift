@@ -1055,7 +1055,9 @@ func openResolvedUrlImpl(
                 if let navigationController {
                     if path.isEmpty {
                         if let rootController = context.sharedContext.mainWindow?.viewController as? TelegramRootController {
-                            rootController.openSettings(edit: false)
+                            // OldGram: the design system's own settings where it has them (2к17's reference-style
+                            // list), else Telegram's as before.
+                            rootController.oldGramOpenSettings()
                         }
                         return
                     }

@@ -166,8 +166,11 @@ final class MessagesScreen2k17ContentView: UIView {
                 menuView.channelsChanged = self.menuChannelsChanged
                 menuView.editFoldersPressed = self.editFoldersPressed
                 menuView.dismissRequested = self.menuDismissRequested
-                // Over the band and the lists, under the bar, out of which it slides.
-                self.insertSubview(menuView, belowSubview: self.barView)
+                // Over everything: the search band is above the bar (it moves up over it while searching), so a menu
+                // under the bar was under the band too, which hid its first row («Папки»). The menu itself takes no
+                // touches above the bar's bottom edge, where the bar's title closes it, and clips its panel there, so
+                // that the panel still comes out from under the bar.
+                self.insertSubview(menuView, aboveSubview: self.bandSeparatorView)
                 self.menuView = menuView
                 isNew = true
                 // The keyboard goes: the menu covers the field.

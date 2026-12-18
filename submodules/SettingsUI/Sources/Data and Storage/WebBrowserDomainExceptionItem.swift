@@ -45,7 +45,7 @@ final class WebBrowserDomainExceptionItem: ListViewItem, ItemListItem {
         deleted: (() -> Void)?
     ) {
         self.presentationData = presentationData
-        self.systemStyle = systemStyle
+        self.systemStyle = itemListResolvedSystemStyle(systemStyle) // OldGram: legacy rows under 2к17's classic lists
         self.context = context
         self.title = title
         self.label = label
