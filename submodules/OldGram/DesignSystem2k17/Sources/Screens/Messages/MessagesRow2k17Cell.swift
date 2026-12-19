@@ -16,6 +16,9 @@ import AvatarNode
 // pressed, as the table cells of the time were. Everything it shows is resolved in its row (MessagesRow2k17): it only lays
 // it out. VoiceOver reads it as one button, the title, then the row's own summary; the list gives it the swipe actions
 // as custom actions. Metrics and colours are in Tokens2k17.Messages.
+// OldGram: a pinned chat has a small grey push pin before its time. The avatars are set again only when the row's peer
+// (or its photo) changes, so a row shown again with new values keeps its picture; a cell given another chat outside a
+// scroll (the list changed) reads the new picture from the cache at once instead of fading it in.
 final class MessagesRow2k17Cell: UITableViewCell {
     static let reuseIdentifier: String = "MessagesRow2k17Cell"
 
@@ -28,6 +31,8 @@ final class MessagesRow2k17Cell: UITableViewCell {
     private let nameLabel: UILabel
     /// The mute glyph after the title.
     private let muteGlyphView: UIImageView
+    /// The pin glyph before the time.
+    private let pinGlyphView: UIImageView
     private let timeLabel: UILabel
     private let smallAvatarNode: AvatarNode
     private let previewLabel: UILabel
@@ -73,6 +78,10 @@ final class MessagesRow2k17Cell: UITableViewCell {
         self.muteGlyphView = UIImageView()
         self.muteGlyphView.isUserInteractionEnabled = false
         self.muteGlyphView.isHidden = true
+
+        self.pinGlyphView = UIImageView()
+        self.pinGlyphView.isUserInteractionEnabled = false
+        self.pinGlyphView.isHidden = true
 
         self.timeLabel = UILabel()
         self.timeLabel.font = Tokens2k17.Messages.timeFont
@@ -121,6 +130,7 @@ final class MessagesRow2k17Cell: UITableViewCell {
         self.contentView.addSubview(self.titleGlyphView)
         self.contentView.addSubview(self.nameLabel)
         self.contentView.addSubview(self.muteGlyphView)
+        self.contentView.addSubview(self.pinGlyphView)
         self.contentView.addSubview(self.timeLabel)
         self.contentView.addSubview(self.smallAvatarNode.view)
         self.contentView.addSubview(self.previewLabel)
@@ -179,19 +189,21 @@ final class MessagesRow2k17Cell: UITableViewCell {
 
     /// Shows `row`. `strings` gives a draft its «Черновик: » label. `hasSeparator` is false only for a section's last row
     /// that a header follows. The content keeps `leftInset` and `rightInset` (the safe insets) from the row's sides;
-    /// backgrounds and the hairline span the width.
-    func update(context: AccountContext, theme: PresentationTheme, colors: Tokens2k17.Messages.Colors, strings: MessagesScreen2k17Strings, row: MessagesRow2k17, hasSeparator: Bool, leftInset: CGFloat, rightInset: CGFloat) {
+    /// backgrounds and the hairline span the width. `synchronousLoad`: a new avatar is read from the cache at once (the
+    /// list changed under a row on screen) rather than in the background with a fade (a row scrolled in). AvatarNode
+    /// keeps an unchanged peer's picture as it is, whatever is asked.
+    func update(context: AccountContext, theme: PresentationTheme, colors: Tokens2k17.Messages.Colors, strings: MessagesScreen2k17Strings, row: MessagesRow2k17, hasSeparator: Bool, leftInset: CGFloat, rightInset: CGFloat, synchronousLoad: Bool) {
         self.colors = colors
         self.row = row
         self.leftInset = leftInset
         self.rightInset = rightInset
 
         let avatarSize = Tokens2k17.Messages.avatarSize
-        self.avatarNode.setPeer(context: context, theme: theme, peer: row.avatarPeer, overrideImage: messagesRow2k17AvatarOverride(row.avatarIcon), displayDimensions: CGSize(width: avatarSize, height: avatarSize))
+        self.avatarNode.setPeer(context: context, theme: theme, peer: row.avatarPeer, overrideImage: messagesRow2k17AvatarOverride(row.avatarIcon), synchronousLoad: synchronousLoad, displayDimensions: CGSize(width: avatarSize, height: avatarSize))
 
         if let smallAvatarPeer = row.smallAvatarPeer {
             let smallAvatarSize = Tokens2k17.Messages.smallAvatarSize
-            self.smallAvatarNode.setPeer(context: context, theme: theme, peer: smallAvatarPeer, displayDimensions: CGSize(width: smallAvatarSize, height: smallAvatarSize))
+            self.smallAvatarNode.setPeer(context: context, theme: theme, peer: smallAvatarPeer, synchronousLoad: synchronousLoad, displayDimensions: CGSize(width: smallAvatarSize, height: smallAvatarSize))
             self.smallAvatarNode.isHidden = false
         } else {
             self.smallAvatarNode.isHidden = true
@@ -218,6 +230,14 @@ final class MessagesRow2k17Cell: UITableViewCell {
         } else {
             self.muteGlyphView.image = nil
             self.muteGlyphView.isHidden = true
+        }
+
+        if row.isPinned {
+            self.pinGlyphView.image = MessagesIcon2k17.pin.image(color: colors.pinGlyph)
+            self.pinGlyphView.isHidden = false
+        } else {
+            self.pinGlyphView.image = nil
+            self.pinGlyphView.isHidden = true
         }
 
         self.timeLabel.text = row.time
@@ -290,7 +310,7 @@ final class MessagesRow2k17Cell: UITableViewCell {
         // The column the time, the counter and the dot end in.
         let contentMaxX = width - rightInset - Tokens2k17.Messages.rightInset
 
-        let timeMinX: CGFloat
+        var timeMinX: CGFloat
         if row.time != nil {
             let timeWidth = ceil(self.timeLabel.sizeThatFits(unboundedSize).width)
             let timeFrame = moreScreen2k17TextFrame(font: Tokens2k17.Messages.timeFont, x: contentMaxX - timeWidth, baseline: Tokens2k17.Messages.timeBaseline, maxX: contentMaxX)
@@ -299,6 +319,13 @@ final class MessagesRow2k17Cell: UITableViewCell {
         } else {
             // No time: the name may reach the column's end.
             timeMinX = contentMaxX + Tokens2k17.Messages.nameTimeSpacing
+        }
+        // A pinned chat's pin before the time (at the column's end without one); the name stops before the pin.
+        if row.isPinned {
+            let pinSize = Tokens2k17.Messages.pinGlyphSize
+            let pinMaxX = row.time != nil ? timeMinX - Tokens2k17.Messages.pinGlyphTimeSpacing : contentMaxX
+            self.pinGlyphView.frame = CGRect(x: pinMaxX - pinSize.width, y: Tokens2k17.Messages.timeBaseline - Tokens2k17.Messages.pinGlyphTopAboveBaseline, width: pinSize.width, height: pinSize.height)
+            timeMinX = pinMaxX - pinSize.width
         }
 
         // The name after the glyph before it, as wide as its text, so that the mute glyph follows the text; it stops

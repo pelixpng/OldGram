@@ -14,6 +14,13 @@ import TelegramPresentationData
 // grey, to the right «Прочитано» or «Не прочитано» in blue; VoiceOver offers the same as the row's actions. While nothing
 // is known yet the list shows a spinner in its middle, once it is known to be empty a grey text there, and a spinner under
 // the last row while more rows are coming; the list asks for them when its end is less than a screen away.
+// OldGram: rows that come, go or move are inserted, deleted and moved in the table (by their ids) rather than the whole
+// table reloaded: a reload gave the rows on screen to other cells, whose avatars were set to other chats and faded in
+// again, so the avatars blinked whenever a chat moved (a new message, a sent one). A cell keeps its chat now, and its
+// avatar with it; a cell that gets another chat because the list changed (not because it scrolled in) reads that chat's
+// picture from the cache at once. The swipes also pin or unpin («Закрепить» / «Открепить», green, to the right after
+// the read action) and move a chat to the archive or back («Архив» / «Из архива», slate, to the left between the sound and
+// «Удалить»); a long press on a row asks for its sheet of the same actions (MessagesRowAction2k17.menu).
 final class MessagesList2k17View: UIView, UITableViewDataSource, UITableViewDelegate {
     /// A row on screen and how far below the list's top edge it is: what keeps the rows on screen in place when the
     /// list changes.
@@ -46,13 +53,13 @@ final class MessagesList2k17View: UIView, UITableViewDataSource, UITableViewDele
     private var rightInset: CGFloat = 0.0
     /// What the tab bar or the keyboard covers of the list's bottom.
     private var bottomInset: CGFloat = 0.0
+    /// The cells made or given other rows now are because the list changed, not because it scrolled: their avatars are
+    /// read from the cache at once (MessagesRow2k17Cell.update's synchronousLoad).
+    private var loadsAvatarsSynchronously = false
 
-    /// A tap on a row (after the table deselects it).
-    var rowSelected: ((MessagesRow2k17) -> Void)?
-    /// A swipe action, or its VoiceOver custom action, once the swipe has closed (dispatched async to main).
-    var deleteSelected: ((MessagesRow2k17) -> Void)?
-    var muteSelected: ((MessagesRow2k17) -> Void)?
-    var readSelected: ((MessagesRow2k17) -> Void)?
+    /// A tap on a row (`.open`, after the table deselects it), a long press (`.menu`, for a row with actions), or a swipe
+    /// action or its VoiceOver custom action (once the swipe has closed: dispatched async to main).
+    var rowAction: ((MessagesRowAction2k17, MessagesRow2k17) -> Void)?
     /// The rows' end is less than a screen below the visible part.
     var nearEnd: (() -> Void)?
 
@@ -119,6 +126,12 @@ final class MessagesList2k17View: UIView, UITableViewDataSource, UITableViewDele
         self.tableView.dataSource = self
         self.tableView.delegate = self
 
+        // A long press on a row of the dialogs: its sheet. The press cancels the row's touch, so the row is not opened.
+        if allowsSwipeActions {
+            let longPressRecognizer = UILongPressGestureRecognizer(target: self, action: #selector(self.longPressGesture(_:)))
+            self.tableView.addGestureRecognizer(longPressRecognizer)
+        }
+
         self.addSubview(self.tableView)
         self.addSubview(self.emptyLabel)
         self.addSubview(self.loadingIndicator)
@@ -141,12 +154,14 @@ final class MessagesList2k17View: UIView, UITableViewDataSource, UITableViewDele
 
     /// The sections, and what to show when there are none. If nothing changed, nothing happens. If the sections, their
     /// titles and their rows' ids are the same, the visible cells are updated in place, so an open swipe stays open.
-    /// Otherwise the table reloads, keeping the rows on screen in place by id unless the list is at its top.
-    /// `isLoading` puts a spinner in the middle while there are no rows. `isLoadingMore` puts one under the rows.
-    /// `emptyText` is shown centred while there are no rows and `isLoading` is false; nil means no text.
-    func update(sections: [MessagesListSection2k17], isLoading: Bool, isLoadingMore: Bool, emptyText: String?) {
+    /// If only rows came, went or moved within their sections, the table inserts, deletes and moves them, every other
+    /// row keeping its cell; otherwise (sections or titles changed, or `fromTop`) it reloads. Either way the rows on screen
+    /// stay in place by id unless the list is at its top; `fromTop` (another list shown in this one) shows the new rows
+    /// from the top instead. `isLoading` puts a spinner in the middle while there are no rows. `isLoadingMore` puts one
+    /// under the rows. `emptyText` is shown centred while there are no rows and `isLoading` is false; nil means no text.
+    func update(sections: [MessagesListSection2k17], isLoading: Bool, isLoadingMore: Bool, emptyText: String?, fromTop: Bool = false) {
         let sectionsChanged = self.sections != sections
-        if !sectionsChanged && self.isLoading == isLoading && self.isLoadingMore == isLoadingMore && self.emptyText == emptyText {
+        if !fromTop && !sectionsChanged && self.isLoading == isLoading && self.isLoadingMore == isLoadingMore && self.emptyText == emptyText {
             return
         }
         self.isLoading = isLoading
@@ -156,7 +171,11 @@ final class MessagesList2k17View: UIView, UITableViewDataSource, UITableViewDele
             self.emptyLabel.text = emptyText
             self.setNeedsLayout()
         }
-        if sectionsChanged {
+        if fromTop {
+            self.sections = sections
+            self.rowsHeight = self.computeRowsHeight()
+            self.reload(toTop: true)
+        } else if sectionsChanged {
             if messagesList2k17SameRows(self.sections, sections) {
                 self.sections = sections
                 self.rowsHeight = self.computeRowsHeight()
@@ -218,36 +237,56 @@ final class MessagesList2k17View: UIView, UITableViewDataSource, UITableViewDele
         self.footerIndicator.color = self.colors.emptyText
     }
 
-    /// Shows the same sections again, every row and header; the list stays where it was unless it is now shorter than
-    /// that.
-    private func reload() {
+    /// Shows the sections again, every row and header; the list stays where it was unless it is now shorter than that,
+    /// or goes to its top (`toTop`). The rows on screen read their avatars from the cache at once: the reload gives them
+    /// to other cells.
+    private func reload(toTop: Bool = false) {
+        self.loadsAvatarsSynchronously = true
         self.headerViews.removeAll()
         self.tableView.reloadData()
-        self.clampOffset()
+        if toTop {
+            self.tableView.setContentOffset(CGPoint(x: 0.0, y: -self.tableView.adjustedContentInset.top), animated: false)
+        } else {
+            self.clampOffset()
+        }
+        self.tableView.layoutIfNeeded()
+        self.loadsAvatarsSynchronously = false
     }
 
     /// Shows `sections`, which differ from the ones shown in their rows or headers: the first row on screen that kept
     /// the row after it stays where it was. A row on screen that moved away (a chat whose new message took it to the
-    /// top) is not followed, and neither is one that went away; the rows around them stay.
+    /// top) is not followed, and neither is one that went away; the rows around them stay. The table reloads, the cells
+    /// on screen showing their avatars from the cache at once.
     private func setSections(_ sections: [MessagesListSection2k17]) {
         let anchors = self.currentAnchors()
+        self.loadsAvatarsSynchronously = true
+        defer {
+            self.loadsAvatarsSynchronously = false
+        }
+
+        // A reload: the cells on screen may go to other rows, which then take their avatars from the cache at once
+        // (`loadsAvatarsSynchronously`), so nothing blinks. Batch updates (inserting, deleting and moving the rows that
+        // changed, without animation) left rows without cells on a device: blank gaps in the list.
         self.sections = sections
         self.rowsHeight = self.computeRowsHeight()
         self.headerViews.removeAll()
         self.tableView.reloadData()
 
-        guard let (anchor, indexPath) = self.chooseAnchor(anchors) else {
+        if let (anchor, indexPath) = self.chooseAnchor(anchors) {
+            self.tableView.layoutIfNeeded()
+            let minOffsetY = -self.tableView.adjustedContentInset.top
+            let maxOffsetY = max(minOffsetY, self.tableView.contentSize.height + self.tableView.adjustedContentInset.bottom - self.tableView.bounds.height)
+            let rowMinY = self.tableView.rectForRow(at: indexPath).minY
+            let offsetY = min(maxOffsetY, max(minOffsetY, rowMinY - anchor.offset))
+            if self.tableView.contentOffset.y != offsetY {
+                self.tableView.contentOffset = CGPoint(x: self.tableView.contentOffset.x, y: offsetY)
+            }
+        } else {
             self.clampOffset()
-            return
         }
+        // The cells for the rows now on screen, then the rows that kept their cells shown with their new values.
         self.tableView.layoutIfNeeded()
-        let minOffsetY = -self.tableView.adjustedContentInset.top
-        let maxOffsetY = max(minOffsetY, self.tableView.contentSize.height + self.tableView.adjustedContentInset.bottom - self.tableView.bounds.height)
-        let rowMinY = self.tableView.rectForRow(at: indexPath).minY
-        let offsetY = min(maxOffsetY, max(minOffsetY, rowMinY - anchor.offset))
-        if self.tableView.contentOffset.y != offsetY {
-            self.tableView.contentOffset = CGPoint(x: self.tableView.contentOffset.x, y: offsetY)
-        }
+        self.updateVisibleCells()
     }
 
     /// The rows on screen, top to bottom, and where they are, unless the list is at its top (then new rows above them
@@ -402,35 +441,63 @@ final class MessagesList2k17View: UIView, UITableViewDataSource, UITableViewDele
         // A section's last row has no hairline under it when a header follows: the header has one along its top.
         let isLastInSection = indexPath.row == self.sections[indexPath.section].rows.count - 1
         let headerFollows = indexPath.section + 1 < self.sections.count && self.sections[indexPath.section + 1].title != nil
-        cell.update(context: self.context, theme: self.theme, colors: self.colors, strings: self.strings, row: row, hasSeparator: !(isLastInSection && headerFollows), leftInset: self.leftInset, rightInset: self.rightInset)
+        cell.update(context: self.context, theme: self.theme, colors: self.colors, strings: self.strings, row: row, hasSeparator: !(isLastInSection && headerFollows), leftInset: self.leftInset, rightInset: self.rightInset, synchronousLoad: self.loadsAvatarsSynchronously)
         cell.accessibilityCustomActions = self.accessibilityActions(for: row)
     }
 
-    /// The row's swipe actions for VoiceOver, which reads the row as one element: read or unread, mute or unmute, delete.
+    /// The row's swipe actions for VoiceOver, which reads the row as one element: read or unread, pin or unpin, mute or
+    /// unmute, to the archive or back, delete.
     private func accessibilityActions(for row: MessagesRow2k17) -> [UIAccessibilityCustomAction] {
         guard self.allowsSwipeActions else {
             return []
         }
-        var actions: [UIAccessibilityCustomAction] = []
+        var entries: [(name: String, action: MessagesRowAction2k17)] = []
         if let isUnread = row.actions.isUnread {
-            actions.append(UIAccessibilityCustomAction(name: isUnread ? self.strings.markRead : self.strings.markUnread, actionHandler: { [weak self] _ in
-                self?.readSelected?(row)
-                return true
-            }))
+            entries.append((isUnread ? self.strings.markRead : self.strings.markUnread, .toggleRead))
+        }
+        if let isPinned = row.actions.isPinned {
+            entries.append((isPinned ? self.strings.unpin : self.strings.pin, .togglePinned))
         }
         if let isMuted = row.actions.isMuted {
-            actions.append(UIAccessibilityCustomAction(name: isMuted ? self.strings.unmute : self.strings.mute, actionHandler: { [weak self] _ in
-                self?.muteSelected?(row)
-                return true
-            }))
+            entries.append((isMuted ? self.strings.unmute : self.strings.mute, .toggleMuted))
+        }
+        if let isArchived = row.actions.isArchived {
+            entries.append((isArchived ? self.strings.fromArchive : self.strings.toArchive, .toggleArchived))
         }
         if row.actions.delete != nil {
-            actions.append(UIAccessibilityCustomAction(name: self.strings.delete, actionHandler: { [weak self] _ in
-                self?.deleteSelected?(row)
-                return true
-            }))
+            entries.append((self.strings.delete, .delete))
         }
-        return actions
+        return entries.map { entry -> UIAccessibilityCustomAction in
+            let action = entry.action
+            return UIAccessibilityCustomAction(name: entry.name, actionHandler: { [weak self] _ in
+                self?.rowAction?(action, row)
+                return true
+            })
+        }
+    }
+
+    /// A long press on a row with actions: its sheet, once, as the press is recognized.
+    @objc private func longPressGesture(_ recognizer: UILongPressGestureRecognizer) {
+        guard recognizer.state == .began else {
+            return
+        }
+        guard let indexPath = self.tableView.indexPathForRow(at: recognizer.location(in: self.tableView)), let row = self.row(at: indexPath), !row.actions.isEmpty else {
+            return
+        }
+        self.rowAction?(.menu, row)
+    }
+
+    /// A swipe action with `title` on `color` that asks for `action` on `row` once the swipe has closed, so that a sheet
+    /// it brings comes up over a row at rest.
+    private func swipeAction(title: String, color: UIColor, action: MessagesRowAction2k17, row: MessagesRow2k17) -> UIContextualAction {
+        let contextualAction = UIContextualAction(style: .normal, title: title, handler: { [weak self] _, _, completion in
+            completion(true)
+            DispatchQueue.main.async {
+                self?.rowAction?(action, row)
+            }
+        })
+        contextualAction.backgroundColor = color
+        return contextualAction
     }
 
     // MARK: UITableViewDataSource
@@ -490,34 +557,23 @@ final class MessagesList2k17View: UIView, UITableViewDataSource, UITableViewDele
         guard let row = self.row(at: indexPath) else {
             return
         }
-        self.rowSelected?(row)
+        self.rowAction?(.open, row)
     }
 
     func tableView(_ tableView: UITableView, trailingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
         // An empty configuration, not nil: nil would give UIKit's own delete action.
         var actions: [UIContextualAction] = []
         if self.allowsSwipeActions, let row = self.row(at: indexPath) {
-            // The first action is the outermost: «Удалить» at the row's right edge, the sound's before it.
+            // The first action is the outermost: «Удалить» at the row's right edge, the archive's before it, the sound's
+            // before that.
             if row.actions.delete != nil {
-                let action = UIContextualAction(style: .normal, title: self.strings.delete, handler: { [weak self] _, _, completion in
-                    completion(true)
-                    // Once the action has closed: the delete sheet comes up over a row at rest.
-                    DispatchQueue.main.async {
-                        self?.deleteSelected?(row)
-                    }
-                })
-                action.backgroundColor = self.colors.swipeDelete
-                actions.append(action)
+                actions.append(self.swipeAction(title: self.strings.delete, color: self.colors.swipeDelete, action: .delete, row: row))
+            }
+            if let isArchived = row.actions.isArchived {
+                actions.append(self.swipeAction(title: isArchived ? self.strings.fromArchive : self.strings.toArchive, color: self.colors.swipeArchive, action: .toggleArchived, row: row))
             }
             if let isMuted = row.actions.isMuted {
-                let action = UIContextualAction(style: .normal, title: isMuted ? self.strings.unmute : self.strings.mute, handler: { [weak self] _, _, completion in
-                    completion(true)
-                    DispatchQueue.main.async {
-                        self?.muteSelected?(row)
-                    }
-                })
-                action.backgroundColor = self.colors.swipeMute
-                actions.append(action)
+                actions.append(self.swipeAction(title: isMuted ? self.strings.unmute : self.strings.mute, color: self.colors.swipeMute, action: .toggleMuted, row: row))
             }
         }
         let configuration = UISwipeActionsConfiguration(actions: actions)
@@ -528,15 +584,14 @@ final class MessagesList2k17View: UIView, UITableViewDataSource, UITableViewDele
 
     func tableView(_ tableView: UITableView, leadingSwipeActionsConfigurationForRowAt indexPath: IndexPath) -> UISwipeActionsConfiguration? {
         var actions: [UIContextualAction] = []
-        if self.allowsSwipeActions, let row = self.row(at: indexPath), let isUnread = row.actions.isUnread {
-            let action = UIContextualAction(style: .normal, title: isUnread ? self.strings.markRead : self.strings.markUnread, handler: { [weak self] _, _, completion in
-                completion(true)
-                DispatchQueue.main.async {
-                    self?.readSelected?(row)
-                }
-            })
-            action.backgroundColor = self.colors.swipeRead
-            actions.append(action)
+        if self.allowsSwipeActions, let row = self.row(at: indexPath) {
+            // «Прочитано» at the row's left edge (a full swipe reads), «Закрепить» after it.
+            if let isUnread = row.actions.isUnread {
+                actions.append(self.swipeAction(title: isUnread ? self.strings.markRead : self.strings.markUnread, color: self.colors.swipeRead, action: .toggleRead, row: row))
+            }
+            if let isPinned = row.actions.isPinned {
+                actions.append(self.swipeAction(title: isPinned ? self.strings.unpin : self.strings.pin, color: self.colors.swipePin, action: .togglePinned, row: row))
+            }
         }
         let configuration = UISwipeActionsConfiguration(actions: actions)
         configuration.performsFirstActionWithFullSwipe = true

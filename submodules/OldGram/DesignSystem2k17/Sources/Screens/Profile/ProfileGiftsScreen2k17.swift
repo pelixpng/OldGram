@@ -245,7 +245,7 @@ private final class ProfileGiftsScreen2k17ContentView: UIView, UITableViewDataSo
     private let barView: UIView
     private let titleLabel: UILabel
     private let backButton: MoreScreen2k17BarButton
-    private let tableView: UITableView
+    private let tableView: ProfileGiftsScreen2k17TableView
     private let emptyLabel: UILabel
 
     var backPressed: (() -> Void)?
@@ -272,7 +272,7 @@ private final class ProfileGiftsScreen2k17ContentView: UIView, UITableViewDataSo
 
         self.backButton = MoreScreen2k17BarButton()
 
-        self.tableView = UITableView(frame: CGRect(), style: .plain)
+        self.tableView = ProfileGiftsScreen2k17TableView(frame: CGRect(), style: .plain)
         self.tableView.separatorStyle = .none
         self.tableView.contentInsetAdjustmentBehavior = .never
         self.tableView.automaticallyAdjustsScrollIndicatorInsets = false
@@ -468,6 +468,15 @@ private final class ProfileGiftsScreen2k17ContentView: UIView, UITableViewDataSo
                 self?.nearEnd?()
             }
         }
+    }
+}
+
+/// The list's table. A drag that starts on a card or on «Отправить подарок» (controls that fill their rows) scrolls the
+/// table too: the control's touch is cancelled, whereas a plain UITableView leaves controls their touches, so that only a
+/// drag starting in the grey gaps between the cards scrolled the list.
+private final class ProfileGiftsScreen2k17TableView: UITableView {
+    override func touchesShouldCancel(in view: UIView) -> Bool {
+        return true
     }
 }
 

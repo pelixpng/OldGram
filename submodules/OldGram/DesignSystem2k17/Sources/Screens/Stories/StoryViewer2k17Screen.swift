@@ -22,6 +22,11 @@ import UndoUI
 // thumbnail it was opened from and going back into the one of the story it closes on (StoryViewer2k17Transition), or
 // fading in and out without one. Stories it cannot show (a live stream, a kind it does not know) say so and offer
 // Telegram's viewer on the same content.
+//
+// No wait is endless or silent: the viewer is pushed once the first story is known and its media in, or after
+// Tokens2k17.Stories.openWait whatever is in; a story not in yet shows the spinner (after Tokens2k17.Stories.spinnerDelay)
+// over its blurred thumbnail; a story (or the viewer's first state) not in after Tokens2k17.Stories.loadTimeout says so
+// on the card, a story's with «Открыть в Telegram» (StoryViewer2k17MediaView keeps loading it, and it runs if it comes).
 
 /// Where the viewer grows out of and goes back into: a view on the screen under it, and that view's corner radius.
 struct StoryViewer2k17Transition {
@@ -53,12 +58,19 @@ final class StoryViewer2k17Screen: ViewController {
     }
 
     private var stateValue: StoryContentContextState?
-    /// The story the progress runs for, and the one asked for and not shown yet.
+    /// The story the progress runs for, and the one asked for and not shown yet (and when it was asked for: asked again
+    /// after a second, if the content did not move).
     private var shownItemId: EngineStoryId?
     private var pendingItemId: EngineStoryId?
+    private var pendingItemTimestamp: Double = 0.0
+    /// The first state is waited for this long once the viewer is on screen (Tokens2k17.Stories.loadTimeout).
+    private var stateTimer: SwiftSignalKit.Timer?
     private var progress: Double = 0.0
     private var seenIds = Set<EngineStoryId>()
     private var currentKind: StoryViewer2k17MediaKind = .unsupported
+    /// The story on screen is a video (shown as such, or as not loaded in time: it keeps trying to play under the card's
+    /// message, which goes as it plays).
+    private var currentIsVideo = false
 
     private var didAppear = false
     private var isDismissing = false
@@ -152,6 +164,7 @@ final class StoryViewer2k17Screen: ViewController {
         self.stateDisposable?.dispose()
         self.presentationDataDisposable?.dispose()
         self.linkDisposable.dispose()
+        self.stateTimer?.invalidate()
         self.displayLink?.invalidate()
         for observer in self.observers {
             NotificationCenter.default.removeObserver(observer)
@@ -196,9 +209,9 @@ final class StoryViewer2k17Screen: ViewController {
             guard let self else {
                 return
             }
-            if self.contentView?.cardView.mediaView.videoFailed == true {
-                self.updateCard()
-            }
+            // The card's message (a story that did not load, a video no player opens) follows the media's state.
+            self.updateCard()
+            self.updatePreload()
             self.updatePlayback()
         }
         cardView.mediaView.playbackEnded = { [weak self] in
@@ -296,8 +309,29 @@ final class StoryViewer2k17Screen: ViewController {
         if !self.didAppear {
             self.didAppear = true
             self.contentView?.animateIn(from: self.transitionIn)
+            if self.stateValue == nil {
+                self.startStateTimer()
+            }
         }
         self.updatePlayback()
+    }
+
+    /// Pushed before the content had its first state: after Tokens2k17.Stories.loadTimeout without one, the card says the
+    /// stories did not load (the ✕ and a swipe close it).
+    private func startStateTimer() {
+        self.stateTimer?.invalidate()
+        let timer = SwiftSignalKit.Timer(timeout: Tokens2k17.Stories.loadTimeout, repeat: false, completion: { [weak self] in
+            guard let self else {
+                return
+            }
+            self.stateTimer = nil
+            if self.stateValue == nil {
+                self.contentView?.cardView.setStoriesFailure(true)
+                self.updatePlayback()
+            }
+        }, queue: Queue.mainQueue())
+        self.stateTimer = timer
+        timer.start()
     }
 
     override func inFocusUpdated(isInFocus: Bool) {
@@ -319,6 +353,9 @@ final class StoryViewer2k17Screen: ViewController {
             return
         }
         self.stateValue = state
+        self.stateTimer?.invalidate()
+        self.stateTimer = nil
+        self.contentView?.cardView.setStoriesFailure(false)
         guard let slice = state.slice else {
             // Nothing left to show (the stories were deleted or expired meanwhile).
             if self.isNodeLoaded {
@@ -409,10 +446,14 @@ final class StoryViewer2k17Screen: ViewController {
         if contentView.cardFrame.width > 0.0 {
             mediaView.update(peer: author, item: item, media: media, size: contentView.cardFrame.size)
         }
-        // A video the player cannot play is offered to Telegram's viewer, as a story kind this one does not know.
+        // A video no player here opens is offered to Telegram's viewer, as a story kind this one does not know; a story
+        // that did not load in time says so and offers it too (it runs if it comes in after all).
         var kind = StoryViewer2k17MediaKind(media)
+        self.currentIsVideo = kind == .video
         if kind == .video && mediaView.isReady && mediaView.videoFailed {
             kind = .unsupported
+        } else if (kind == .photo || kind == .video) && mediaView.loadFailed {
+            kind = .failed
         }
         self.currentKind = kind
         let segments = self.segments(slice)
@@ -435,10 +476,14 @@ final class StoryViewer2k17Screen: ViewController {
         contentView.cardView.updateProgress(count: segments.count, index: segments.index, progress: CGFloat(self.progress))
     }
 
-    /// The next story of the author and the next author's first are fetched while this one plays.
+    /// The next story of the author and the next author's first are fetched once this one is in (not to share the
+    /// network with it before).
     private func updatePreload() {
         guard let state = self.stateValue, let slice = state.slice else {
             self.preloader.update(items: [])
+            return
+        }
+        if let mediaView = self.contentView?.cardView.mediaView, !mediaView.isReady {
             return
         }
         var items: [(peer: EnginePeer, item: EngineStoryItem, media: EngineMedia)] = []
@@ -465,13 +510,23 @@ final class StoryViewer2k17Screen: ViewController {
         }
         let mediaView = contentView.cardView.mediaView
         let shouldPlay = self.shouldPlay
-        mediaView.setPlaying(shouldPlay && self.currentKind == .video)
+        mediaView.setPlaying(shouldPlay && self.currentIsVideo && !mediaView.videoFailed)
         self.displayLink?.isPaused = !shouldPlay
         if !shouldPlay {
             self.lastTickTimestamp = nil
         }
-        let isMediaKind = self.currentKind == .photo || self.currentKind == .video
-        contentView.cardView.setLoading(self.didAppear && !self.isDismissing && isMediaKind && !mediaView.isReady)
+        // The spinner: while the first state is awaited (until it is given up on), and over a story not in yet or a
+        // video waiting for its data.
+        let isLoading: Bool
+        if !self.didAppear || self.isDismissing {
+            isLoading = false
+        } else if self.stateValue == nil {
+            isLoading = self.stateTimer != nil
+        } else {
+            let isMediaKind = self.currentKind == .photo || self.currentKind == .video
+            isLoading = isMediaKind && mediaView.isLoading
+        }
+        contentView.cardView.setLoading(isLoading)
     }
 
     private func tick(_ link: CADisplayLink) {
@@ -482,7 +537,7 @@ final class StoryViewer2k17Screen: ViewController {
             return
         }
         let mediaView = contentView.cardView.mediaView
-        guard mediaView.isReady else {
+        guard mediaView.isRunning else {
             return
         }
         switch self.currentKind {
@@ -492,7 +547,7 @@ final class StoryViewer2k17Screen: ViewController {
             if let videoProgress = mediaView.videoProgress {
                 self.progress = videoProgress
             }
-        case .liveStream, .unsupported:
+        case .liveStream, .unsupported, .failed:
             // Waits for a tap or Telegram's viewer.
             return
         }
@@ -523,10 +578,10 @@ final class StoryViewer2k17Screen: ViewController {
             return
         }
         if let nextItemId = slice.nextItemId {
-            if self.pendingItemId == nextItemId {
+            if self.isPending(nextItemId) {
                 return
             }
-            self.pendingItemId = nextItemId
+            self.setPending(nextItemId)
             self.content.navigate(navigation: .item(.id(nextItemId)))
         } else if slice.item.position == nil || slice.item.position == slice.totalCount - 1 {
             if state.nextSlice != nil {
@@ -544,10 +599,10 @@ final class StoryViewer2k17Screen: ViewController {
             return
         }
         if let previousItemId = slice.previousItemId {
-            if self.pendingItemId == previousItemId {
+            if self.isPending(previousItemId) {
                 return
             }
-            self.pendingItemId = previousItemId
+            self.setPending(previousItemId)
             self.content.navigate(navigation: .item(.id(previousItemId)))
         } else if state.previousSlice != nil {
             self.switchPeer(.previous, isSwipe: false)
@@ -558,6 +613,17 @@ final class StoryViewer2k17Screen: ViewController {
             let segments = self.segments(slice)
             self.contentView?.cardView.updateProgress(count: segments.count, index: segments.index, progress: 0.0)
         }
+    }
+
+    /// The story `id` was asked for less than a second ago and has not come: not asked again yet (the progress asks at
+    /// every frame once it is full). A content that did not move is asked again after that.
+    private func isPending(_ id: EngineStoryId) -> Bool {
+        return self.pendingItemId == id && CACurrentMediaTime() - self.pendingItemTimestamp < 1.0
+    }
+
+    private func setPending(_ id: EngineStoryId) {
+        self.pendingItemId = id
+        self.pendingItemTimestamp = CACurrentMediaTime()
     }
 
     /// To the next or the previous author: the card slides out to the side and the author's card in from the other.
@@ -1146,25 +1212,33 @@ private final class StoryViewer2k17ContentView: UIView, UIGestureRecognizerDeleg
 
 extension StoryViewer2k17Screen {
     /// Opens the viewer on `content` over `parentController`, as Telegram's openPeerStoriesCustom opens its own: pushed
-    /// once the first story is known and its media in (or after 4 seconds), growing out of `transitionIn`'s view and
-    /// going back into `transitionOut`'s (the story's peer and id). `configure` sets the new viewer up before it is
-    /// pushed. The returned signal does it when started; disposing it before then cancels the opening.
+    /// once the first story is known and its media in, or after Tokens2k17.Stories.openWait whatever is in (the viewer
+    /// then shows the spinner over what is not, and says so if it does not come), growing out of `transitionIn`'s view
+    /// and going back into `transitionOut`'s (the story's peer and id). Content known to have no story opens nothing.
+    /// `configure` sets the new viewer up before it is pushed. The returned signal does it when started; disposing it
+    /// before then cancels the opening.
     static func open(context: AccountContext, content: StoryContentContext, parentController: ViewController, transitionIn: @escaping () -> StoryViewer2k17Transition?, transitionOut: @escaping (EnginePeer.Id, Int32) -> StoryViewer2k17Transition?, configure: ((StoryViewer2k17Screen) -> Void)? = nil) -> Signal<Never, NoError> {
-        return content.state
+        let firstStateReady: Signal<StoryContentContextState?, NoError> = content.state
         |> take(1)
-        |> mapToSignal { state -> Signal<StoryContentContextState, NoError> in
+        |> mapToSignal { state -> Signal<StoryContentContextState?, NoError> in
             guard let slice = state.slice else {
                 return .single(state)
             }
             return waitUntilStoryMediaPreloaded(context: context, peerId: (slice.item.itemPeer ?? slice.peer).id, storyItem: slice.item.storyItem)
-            |> timeout(4.0, queue: .mainQueue(), alternate: .complete())
-            |> map { _ -> StoryContentContextState in
+            |> map { _ -> StoryContentContextState? in
             }
             |> then(.single(state))
         }
+        return firstStateReady
+        |> timeout(Tokens2k17.Stories.openWait, queue: .mainQueue(), alternate: .single(nil))
+        |> take(1)
         |> deliverOnMainQueue
         |> map { [weak parentController] state -> Void in
-            guard state.slice != nil, let parentController else {
+            guard let parentController else {
+                return
+            }
+            if let state, state.slice == nil {
+                // Nothing to show (the stories expired or were deleted meanwhile).
                 return
             }
             let screen = StoryViewer2k17Screen(context: context, content: content, transitionIn: transitionIn(), transitionOut: transitionOut)

@@ -6,7 +6,8 @@ import TelegramStringFormatting
 // OldGram: the 2к17 page of a person's own texts (ProfileScreen2k17, ProfileDetailsScreen2k17), in Russian and English,
 // as the other 2к17 screens' strings are: the reference's words for its buttons, counters and wall, and the status and
 // details lines written as the reference wrote them ("заходил 13 дек в 19:08", "31 год, Санкт-Петербург"). Telegram
-// does not know a person's gender, so the status says "заходил(а)".
+// does not know a person's gender, so the status says "заходил(а)". A bot's page says «бот» (or its users) under the
+// name, has «Открыть» for its mini app and «Описание» on the details screen.
 struct ProfileScreen2k17Strings {
     let isRussian: Bool
 
@@ -20,6 +21,8 @@ struct ProfileScreen2k17Strings {
     let message: String
     let inFriends: String
     let addToFriends: String
+    /// A bot's main mini app.
+    let openApp: String
 
     /// The action row, in capitals.
     let actionPost: String
@@ -49,6 +52,8 @@ struct ProfileScreen2k17Strings {
     let block: String
     let unblock: String
     let blockConfirmation: String
+    /// The block's question on a bot's page.
+    let blockBotConfirmation: String
     let qrCode: String
     let telegramProfile: String
     let cancel: String
@@ -69,6 +74,8 @@ struct ProfileScreen2k17Strings {
 
     /// The details screen: its titles, the contacts' header, the gifts' header when the count is not known.
     let detailsStatus: String
+    /// A bot's description, where a person's page has «Статус».
+    let detailsDescription: String
     let detailsBirthday: String
     let detailsPhone: String
     let detailsContacts: String
@@ -86,6 +93,7 @@ struct ProfileScreen2k17Strings {
             self.message = "Сообщение"
             self.inFriends = "У Вас в друзьях"
             self.addToFriends = "Добавить в друзья"
+            self.openApp = "Открыть"
             self.actionPost = "ЗАПИСЬ"
             self.actionPhoto = "ФОТО"
             self.actionGift = "ПОДАРОК"
@@ -106,6 +114,7 @@ struct ProfileScreen2k17Strings {
             self.block = "Заблокировать"
             self.unblock = "Разблокировать"
             self.blockConfirmation = "Пользователь не сможет писать Вам и звонить."
+            self.blockBotConfirmation = "Бот не сможет Вам писать."
             self.qrCode = "QR-код"
             self.telegramProfile = "Профиль Telegram"
             self.cancel = "Отмена"
@@ -118,6 +127,7 @@ struct ProfileScreen2k17Strings {
             self.sendGift = "Отправить подарок"
             self.unknownSender = "Неизвестный отправитель"
             self.detailsStatus = "Статус"
+            self.detailsDescription = "Описание"
             self.detailsBirthday = "День рождения"
             self.detailsPhone = "Телефон"
             self.detailsContacts = "КОНТАКТЫ"
@@ -130,6 +140,7 @@ struct ProfileScreen2k17Strings {
             self.message = "Message"
             self.inFriends = "In your friends"
             self.addToFriends = "Add to friends"
+            self.openApp = "Open"
             self.actionPost = "POST"
             self.actionPhoto = "PHOTO"
             self.actionGift = "GIFT"
@@ -150,6 +161,7 @@ struct ProfileScreen2k17Strings {
             self.block = "Block"
             self.unblock = "Unblock"
             self.blockConfirmation = "They will not be able to message or call you."
+            self.blockBotConfirmation = "The bot will not be able to message you."
             self.qrCode = "QR code"
             self.telegramProfile = "Telegram profile"
             self.cancel = "Cancel"
@@ -162,6 +174,7 @@ struct ProfileScreen2k17Strings {
             self.sendGift = "Send a gift"
             self.unknownSender = "Unknown sender"
             self.detailsStatus = "Status"
+            self.detailsDescription = "Description"
             self.detailsBirthday = "Birthday"
             self.detailsPhone = "Phone"
             self.detailsContacts = "CONTACTS"
@@ -297,6 +310,25 @@ struct ProfileScreen2k17Strings {
         case .offline:
             return self.isRussian ? "\(lastSeen) давно" : "\(lastSeen) a long time ago"
         }
+    }
+
+    /// The status under a bot's name, as Telegram's profile has it: how many use it a month («12 345 пользователей»),
+    /// or «бот» when Telegram does not say.
+    func botStatus(subscriberCount: Int32?) -> String {
+        guard let subscriberCount, subscriberCount > 0 else {
+            return self.isRussian ? "бот" : "bot"
+        }
+        let count = Int(subscriberCount)
+        let digits = String(count)
+        var groups: [Substring] = []
+        var end = digits.endIndex
+        while end > digits.startIndex {
+            let start = digits.index(end, offsetBy: -3, limitedBy: digits.startIndex) ?? digits.startIndex
+            groups.insert(digits[start ..< end], at: 0)
+            end = start
+        }
+        let number = groups.joined(separator: self.isRussian ? "\u{00A0}" : ",")
+        return number + " " + self.plural(count, one: "пользователь", few: "пользователя", many: "пользователей", englishOne: "user", englishMany: "users")
     }
 
     /// The person's age: "31 год", "31 years old".

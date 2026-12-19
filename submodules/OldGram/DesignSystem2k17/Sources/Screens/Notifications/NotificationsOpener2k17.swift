@@ -12,11 +12,14 @@ import AccountContext
 //   takes (ResolvedUrl.story). That route finds only a story in the account's story table, which listing the stories
 //   (StoryReactions2k17) does not fill, so the story is fetched first (TelegramEngineMessages.getStory), which stores it;
 //   if it is gone (deleted, or no answer in time), the chat with the person who reacted opens instead;
-// - a reply: the comment thread at the reply, highlighted, as Telegram's Replies chat opens it ("View Reply",
-//   ChatControllerImpl.openMessageReplies): the thread is fetched (fetchChannelReplyThreadMessage), then opened through
-//   the route a comment link takes (ResolvedUrl.replyThreadMessage), which preloads it and reaches the same
-//   openMessageReplies. If the thread cannot be fetched, or the reply names no thread, the discussion group opens at
-//   the reply, as Telegram's Replies chat does then (ChatControllerImpl.navigateToMessage).
+// - a reply: the comment thread at the reply, as Telegram's Replies chat opens it ("View Reply",
+//   ChatControllerImpl.openMessageReplies), but in 2к17: the thread is fetched (fetchChannelReplyThreadMessage); when it
+//   is a channel post's comments, the post is read (from the store, else from the server) and its 2к17 «Запись» screen
+//   (PostScreen2k17) is pushed, scrolled to the reply and highlighting it. Telegram's own thread chat opens only when
+//   the thread is no channel post's (a group's thread) or the post cannot be read, through the route a comment link
+//   takes (ResolvedUrl.replyThreadMessage), which preloads it and reaches the same openMessageReplies. If the thread
+//   cannot be fetched, or the reply names no thread, the discussion group opens at the reply, as Telegram's Replies
+//   chat does then (ChatControllerImpl.navigateToMessage).
 
 /// What a row opens.
 enum NotificationsTarget2k17: Equatable {
@@ -28,7 +31,8 @@ enum NotificationsTarget2k17: Equatable {
     /// story cannot be opened.
     case story(id: Int32, fallbackPeer: EnginePeer)
     /// The comment thread whose top message is `threadMessageId`, at the reply `messageId` (both in the discussion
-    /// group); `fallbackPeer`'s chat at `fallbackMessageId` if the thread cannot be fetched.
+    /// group): a channel post's 2к17 «Запись» screen, else Telegram's thread chat; `fallbackPeer`'s chat at
+    /// `fallbackMessageId` if the thread cannot be fetched.
     case commentThread(threadMessageId: EngineMessage.Id, messageId: EngineMessage.Id, fallbackPeer: EnginePeer, fallbackMessageId: EngineMessage.Id)
 }
 
@@ -42,12 +46,16 @@ final class NotificationsOpener2k17 {
     private static let storyFetchTimeout: Double = 3.0
     /// How long a comment thread's fetch may take before the discussion group opens at the reply instead.
     private static let threadFetchTimeout: Double = 10.0
+    /// How long reading a channel post (for its «Запись» screen) may take before Telegram's thread chat opens instead.
+    private static let postFetchTimeout: Double = 10.0
     /// How long taps stay ignored after a screen was asked to open: the story viewer and a thread are pushed a moment
     /// later (after their first state, after the preload), and a second tap meanwhile would push a second one.
     private static let openingGuardDuration: Double = 0.6
 
     private let context: AccountContext
     private let fetchDisposable = MetaDisposable()
+    /// Reading the channel post of a comment thread, once the thread is fetched.
+    private let postDisposable = MetaDisposable()
     private let threadProgressDisposable = MetaDisposable()
     /// Counts the openings; what an older one left scheduled does nothing.
     private var openingId = 0
@@ -55,6 +63,8 @@ final class NotificationsOpener2k17 {
     private var openingTarget: NotificationsTarget2k17?
     /// Whether the story or the comment thread being opened is still being fetched.
     private var isFetching = false
+    /// Whether the channel post of the comment thread being opened is still being read.
+    private var isFetchingPost = false
     /// Whether Telegram is preloading the comment thread being opened (its progress, which it reports after 0.1 s).
     private var isPreloadingThread = false
     private let pendingTargetPromise = ValuePromise<NotificationsTarget2k17?>(nil, ignoreRepeated: true)
@@ -71,6 +81,7 @@ final class NotificationsOpener2k17 {
 
     deinit {
         self.fetchDisposable.dispose()
+        self.postDisposable.dispose()
         self.threadProgressDisposable.dispose()
     }
 
@@ -135,27 +146,26 @@ final class NotificationsOpener2k17 {
                     self.finishOpening(openingId: openingId)
                     return
                 }
-                // Telegram's own progress of the preload that follows: it keeps the row's spinner, and the taps
-                // ignored, until the thread is pushed (or its alert shown). It is reported only after 0.1 s, so a
-                // quick preload reports nothing: then the guard below lets the taps in again.
-                let progress = Promise<Bool>()
-                self.threadProgressDisposable.set((progress.get()
-                |> deliverOnMainQueue).start(next: { [weak self] isPreloading in
-                    guard let self, self.openingId == openingId else {
+                guard thread.isChannelPost, let channelMessageId = thread.channelMessageId else {
+                    // A group's own thread: Telegram's thread chat.
+                    self.openThreadInTelegram(thread, messageId: messageId, target: target, openingId: openingId, controller: controller, navigationController: navigationController)
+                    return
+                }
+                // A channel post's comments: the post's «Запись» screen at the reply, once the post is read (the row's
+                // spinner stays meanwhile).
+                self.isFetchingPost = true
+                self.postDisposable.set((notificationsOpener2k17Post(context: self.context, id: channelMessageId)
+                |> timeout(NotificationsOpener2k17.postFetchTimeout, queue: Queue.mainQueue(), alternate: .single(nil))
+                |> take(1)
+                |> deliverOnMainQueue).start(next: { [weak self, weak controller, weak navigationController] post in
+                    self?.postFetched(post, thread: thread, messageId: messageId, target: target, openingId: openingId, controller: controller, navigationController: navigationController)
+                }, completed: { [weak self, weak controller, weak navigationController] in
+                    // No answer (which the read is not known to end with): Telegram's thread chat.
+                    guard let self, self.openingId == openingId, self.isFetchingPost else {
                         return
                     }
-                    self.isPreloadingThread = isPreloading
-                    if isPreloading {
-                        self.pendingTargetPromise.set(target)
-                    } else {
-                        self.finishOpening(openingId: openingId)
-                    }
+                    self.postFetched(nil, thread: thread, messageId: messageId, target: target, openingId: openingId, controller: controller, navigationController: navigationController)
                 }))
-                self.pendingTargetPromise.set(nil)
-                self.context.sharedContext.openResolvedUrl(.replyThreadMessage(replyThreadMessage: thread, messageId: messageId), context: self.context, urlContext: .generic, navigationController: navigationController, forceExternal: false, forceUpdate: false, openPeer: { _, _ in }, sendFile: nil, sendSticker: nil, sendEmoji: nil, requestMessageActionUrlAuth: nil, joinVoiceChat: nil, present: { [weak controller] c, a in
-                    controller?.present(c, in: .window(.root), with: a)
-                }, dismissInput: {}, contentContext: nil, progress: progress, completion: nil)
-                self.guardOpening(openingId: openingId)
             }, error: { [weak self, weak navigationController] _ in
                 guard let self, self.openingId == openingId else {
                     return
@@ -178,12 +188,60 @@ final class NotificationsOpener2k17 {
     /// the screen goes away. A screen that is already being opened still opens.
     func cancel() {
         self.fetchDisposable.set(nil)
+        self.postDisposable.set(nil)
         self.threadProgressDisposable.set(nil)
         self.openingId += 1
         self.openingTarget = nil
         self.isFetching = false
+        self.isFetchingPost = false
         self.isPreloadingThread = false
         self.pendingTargetPromise.set(nil)
+    }
+
+    /// The channel post of comment thread `thread` was read (`post`), or could not be (nil): its 2к17 «Запись» screen at
+    /// the reply `messageId`, or Telegram's thread chat at it.
+    private func postFetched(_ post: NewsFeedPost2k17?, thread: ChatReplyThreadMessage, messageId: EngineMessage.Id, target: NotificationsTarget2k17, openingId: Int, controller: ViewController?, navigationController: NavigationController?) {
+        guard self.openingId == openingId, self.isFetchingPost else {
+            return
+        }
+        self.isFetchingPost = false
+        guard let controller, let navigationController else {
+            self.finishOpening(openingId: openingId)
+            return
+        }
+        guard let post else {
+            self.openThreadInTelegram(thread, messageId: messageId, target: target, openingId: openingId, controller: controller, navigationController: navigationController)
+            return
+        }
+        self.pendingTargetPromise.set(nil)
+        controller.push(PostScreen2k17(context: self.context, post: post, focusComments: false, focusCommentId: messageId))
+        self.guardOpening(openingId: openingId)
+    }
+
+    /// Telegram's own chat of comment thread `thread` at the reply `messageId`, highlighted, through the route a comment
+    /// link takes: it preloads the thread (its progress keeps the row's spinner) and pushes the thread chat.
+    private func openThreadInTelegram(_ thread: ChatReplyThreadMessage, messageId: EngineMessage.Id, target: NotificationsTarget2k17, openingId: Int, controller: ViewController, navigationController: NavigationController) {
+        // Telegram's own progress of the preload that follows: it keeps the row's spinner, and the taps ignored, until
+        // the thread is pushed (or its alert shown). It is reported only after 0.1 s, so a quick preload reports
+        // nothing: then the guard below lets the taps in again.
+        let progress = Promise<Bool>()
+        self.threadProgressDisposable.set((progress.get()
+        |> deliverOnMainQueue).start(next: { [weak self] isPreloading in
+            guard let self, self.openingId == openingId else {
+                return
+            }
+            self.isPreloadingThread = isPreloading
+            if isPreloading {
+                self.pendingTargetPromise.set(target)
+            } else {
+                self.finishOpening(openingId: openingId)
+            }
+        }))
+        self.pendingTargetPromise.set(nil)
+        self.context.sharedContext.openResolvedUrl(.replyThreadMessage(replyThreadMessage: thread, messageId: messageId), context: self.context, urlContext: .generic, navigationController: navigationController, forceExternal: false, forceUpdate: false, openPeer: { _, _ in }, sendFile: nil, sendSticker: nil, sendEmoji: nil, requestMessageActionUrlAuth: nil, joinVoiceChat: nil, present: { [weak controller] c, a in
+            controller?.present(c, in: .window(.root), with: a)
+        }, dismissInput: {}, contentContext: nil, progress: progress, completion: nil)
+        self.guardOpening(openingId: openingId)
     }
 
     /// A fetch of opening `openingId` that ended without an answer (which neither fetch is known to do; the taps must
@@ -223,7 +281,62 @@ final class NotificationsOpener2k17 {
         }
         self.openingTarget = nil
         self.isFetching = false
+        self.isFetchingPost = false
         self.isPreloadingThread = false
         self.pendingTargetPromise.set(nil)
+    }
+}
+
+/// The channel post with the message `id` as the 2к17 «Запись» screen takes it: its every message (an album's) from the
+/// store, oldest first, with its channel, as the channel page reads a post it jumps to; read from the server first when
+/// the device does not have it (its album is then what the store has of it). Nil when it cannot be read (deleted, a
+/// private channel, the channel not stored). One value.
+private func notificationsOpener2k17Post(context: AccountContext, id: EngineMessage.Id) -> Signal<NewsFeedPost2k17?, NoError> {
+    let engine = context.engine
+    let stored: Signal<[EngineMessage], NoError> = engine.data.get(TelegramEngine.EngineData.Item.Messages.MessageGroup(id: id))
+    |> map { group -> [EngineMessage] in
+        guard group.contains(where: { $0.id == id }) else {
+            return []
+        }
+        return group.sorted(by: { $0.index < $1.index })
+    }
+    let messages: Signal<[EngineMessage], NoError> = stored
+    |> mapToSignal { messages -> Signal<[EngineMessage], NoError> in
+        if !messages.isEmpty {
+            return .single(messages)
+        }
+        return engine.messages.getMessagesLoadIfNecessary([id])
+        |> `catch` { _ -> Signal<GetMessagesResult, NoError> in
+            return .single(.result([]))
+        }
+        |> mapToSignal { result -> Signal<[EngineMessage], NoError> in
+            guard case let .result(loaded) = result else {
+                // Still loading: the result follows.
+                return .complete()
+            }
+            let found = loaded.filter({ $0.id == id }).map({ EngineMessage($0) })
+            if found.isEmpty {
+                return .single([])
+            }
+            return stored
+            |> map { group -> [EngineMessage] in
+                return group.isEmpty ? found : group
+            }
+        }
+        |> take(1)
+    }
+    return messages
+    |> mapToSignal { messages -> Signal<NewsFeedPost2k17?, NoError> in
+        guard let newest = messages.last else {
+            return .single(nil)
+        }
+        return engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: id.peerId))
+        |> map { channel -> NewsFeedPost2k17? in
+            guard let channel else {
+                return nil
+            }
+            // The post screen reads the channel's reactions itself (its thread watches the post).
+            return NewsFeedPost2k17(key: newest.index, messages: messages, channel: channel, allowedReactions: nil, maxReactionCount: nil)
+        }
     }
 }

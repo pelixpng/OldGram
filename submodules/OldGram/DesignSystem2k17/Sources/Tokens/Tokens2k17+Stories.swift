@@ -112,6 +112,22 @@ extension Tokens2k17 {
         public static let peerSwipeVelocity: CGFloat = 500.0
         /// The spinner shows only when a story is not in after this long.
         public static let spinnerDelay: Double = 0.35
+        /// How long an opening waits for the stories and the first one's media before the viewer is pushed anyway (it
+        /// shows the spinner over what is not in yet).
+        public static let openWait: Double = 0.8
+        /// The longest a story (or the viewer's first state) is waited for, and a video's stall: after it the card says
+        /// the story did not load and offers Telegram's viewer, while loading goes on.
+        public static let loadTimeout: Double = 12.0
+        /// A photo shown from a smaller representation starts its time after this long, if the largest is not in by
+        /// then (it replaces the smaller one as it comes).
+        public static let partialPhotoDelay: Double = 2.0
+        /// The representations of a photo read from the cache are those at least this many pixels on their longer side
+        /// (below it the blurred thumbnail is as good); the one fetched ahead of the largest is the smallest at least
+        /// `mediumPhotoSide` there.
+        public static let minimumPhotoSide: CGFloat = 320.0
+        public static let mediumPhotoSide: CGFloat = 800.0
+        /// A streamed video plays once this many seconds ahead are in (AVPlayer's own wait asks for more).
+        public static let streamStartBuffer: Double = 1.0
 
         /// The message for a story the viewer cannot show (a live stream, a kind it does not know) and its button: white
         /// Regular 15 and Medium 15.

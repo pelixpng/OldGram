@@ -1536,8 +1536,17 @@ private final class PostCommentInputBarLabel2k17Button: PostCommentsDimming2k17C
 // sets: its own placeholder («Написать сообщение»), a microphone in place of the disabled send button while the field is
 // empty, a panel over the field's row (the message answered), a callback on every change of the text (its typing), slow
 // mode's countdown in the send button's place (the field stays editable) and its own titles for the «Вступить» button
-// («Вступить в беседу», «Подписаться», a channel's notifications).
+// («Вступить в беседу», «Подписаться», a channel's notifications); in a bot's chat, a button left of the paperclip (the
+// commands' «/», or the bot's web app menu as a pill: `leadingButton`), the reply keyboard's toggle in the field left of
+// the smile (`fieldButton`) and a callback when the field begins editing (the bot's keyboard goes).
 final class PostCommentInputBar2k17View: UIView, UITextViewDelegate {
+    /// The button left of the paperclip (the dialog's bots): a glyph (Tokens2k17.PostComments.InputBar.glyphSize square)
+    /// or a title in a pill.
+    enum LeadingButton {
+        case glyph(UIImage, accessibilityLabel: String)
+        case title(String)
+    }
+
     private let context: AccountContext
 
     private let separatorView: UIView
@@ -1560,6 +1569,14 @@ final class PostCommentInputBar2k17View: UIView, UITextViewDelegate {
     private let countdownLabel: UILabel
     private let joinButton: PostCommentInputBarLabel2k17Button
     private let restrictedLabel: UILabel
+    /// The dialog's bot buttons (hidden without them): left of the paperclip (a glyph, or a pill with a title), and in
+    /// the field left of the smile.
+    private let leadingControl: PostCommentsDimming2k17Control
+    private let leadingIconView: UIImageView
+    private let leadingPillView: UIView
+    private let leadingPillLabel: UILabel
+    private let fieldControl: PostCommentsDimming2k17Control
+    private let fieldIconView: UIImageView
 
     private var composer: NewsCommentsComposer2k17 = .hidden
     private var sendAsName: String?
@@ -1623,6 +1640,31 @@ final class PostCommentInputBar2k17View: UIView, UITextViewDelegate {
     }
     /// The field's text changed: typed, pasted, or set through `text`.
     var textUpdated: ((String) -> Void)?
+    /// The dialog's bot: the button left of the paperclip (the commands' «/», the web app menu). Nil: none, the
+    /// paperclip at the bar's left as on the post screen.
+    var leadingButton: LeadingButton? {
+        didSet {
+            self.updateLeadingButton()
+            self.reportHeightIfChanged()
+            self.setNeedsLayout()
+        }
+    }
+    var leadingButtonPressed: (() -> Void)?
+    /// The dialog's bot: a glyph (Tokens2k17.PostComments.InputBar.glyphSize square) in the field left of the smile, the
+    /// reply keyboard's toggle. Nil: none.
+    var fieldButton: (image: UIImage, accessibilityLabel: String)? {
+        didSet {
+            self.fieldIconView.image = self.fieldButton?.image
+            self.fieldControl.accessibilityLabel = self.fieldButton?.accessibilityLabel
+            self.reportHeightIfChanged()
+            self.setNeedsLayout()
+        }
+    }
+    var fieldButtonPressed: (() -> Void)?
+    /// The field began editing (the dialog puts a bot's keyboard away for the system's), and ended it (a bot's
+    /// persistent keyboard comes back).
+    var editingBegan: (() -> Void)?
+    var editingEnded: (() -> Void)?
 
     /// The field's text; setting it (the screen clears it after sending) updates the placeholder, the send button and
     /// the bar's height.
@@ -1698,6 +1740,22 @@ final class PostCommentInputBar2k17View: UIView, UITextViewDelegate {
         self.restrictedLabel.textAlignment = .center
         self.restrictedLabel.numberOfLines = 2
         self.restrictedLabel.lineBreakMode = .byTruncatingTail
+        self.leadingControl = PostCommentsDimming2k17Control()
+        self.leadingControl.isHidden = true
+        self.leadingIconView = UIImageView()
+        self.leadingIconView.isUserInteractionEnabled = false
+        self.leadingPillView = UIView()
+        self.leadingPillView.isUserInteractionEnabled = false
+        self.leadingPillView.layer.cornerRadius = Tokens2k17.DialogBots.InputButtons.menuHeight / 2.0
+        self.leadingPillLabel = UILabel()
+        self.leadingPillLabel.font = Tokens2k17.DialogBots.InputButtons.menuFont
+        self.leadingPillLabel.textAlignment = .center
+        self.leadingPillLabel.lineBreakMode = .byTruncatingTail
+        self.leadingPillLabel.isUserInteractionEnabled = false
+        self.fieldControl = PostCommentsDimming2k17Control()
+        self.fieldControl.isHidden = true
+        self.fieldIconView = UIImageView()
+        self.fieldIconView.isUserInteractionEnabled = false
 
         super.init(frame: CGRect())
 
@@ -1716,6 +1774,12 @@ final class PostCommentInputBar2k17View: UIView, UITextViewDelegate {
         self.fieldView.addSubview(self.textView)
         self.emojiButton.addSubview(self.emojiIconView)
         self.addSubview(self.emojiButton)
+        self.leadingControl.addSubview(self.leadingIconView)
+        self.leadingPillView.addSubview(self.leadingPillLabel)
+        self.leadingControl.addSubview(self.leadingPillView)
+        self.addSubview(self.leadingControl)
+        self.fieldControl.addSubview(self.fieldIconView)
+        self.addSubview(self.fieldControl)
         self.sendButton.addSubview(self.sendIconView)
         self.sendButton.addSubview(self.countdownLabel)
         self.addSubview(self.sendButton)
@@ -1737,6 +1801,12 @@ final class PostCommentInputBar2k17View: UIView, UITextViewDelegate {
         }
         self.emojiButton.pressed = { [weak self] in
             self?.toggleEmojiKeyboard()
+        }
+        self.leadingControl.pressed = { [weak self] in
+            self?.leadingButtonPressed?()
+        }
+        self.fieldControl.pressed = { [weak self] in
+            self?.fieldButtonPressed?()
         }
         self.sendButton.pressed = { [weak self] in
             guard let self else {
@@ -1813,6 +1883,9 @@ final class PostCommentInputBar2k17View: UIView, UITextViewDelegate {
         self.countdownLabel.textColor = colors.barSecondaryText
         self.joinButton.label.textColor = colors.barAccent
         self.restrictedLabel.textColor = colors.barSecondaryText
+        let botColors = dialogBots2k17Colors(theme: presentationData.theme)
+        self.leadingPillView.backgroundColor = botColors.menuBackground
+        self.leadingPillLabel.textColor = botColors.menuTitle
 
         switch composer {
         case .join:
@@ -1973,14 +2046,57 @@ final class PostCommentInputBar2k17View: UIView, UITextViewDelegate {
         self.attachButton.isEnabled = isEditable
         self.attachIconView.alpha = isEditable ? 1.0 : Tokens2k17.PostComments.InputBar.sendDisabledAlpha
         self.emojiButton.isEnabled = isEditable
+        self.leadingControl.isEnabled = isEditable
+        self.fieldControl.isEnabled = isEditable
+    }
+
+    /// The button left of the paperclip: its glyph or its pill's title.
+    private func updateLeadingButton() {
+        switch self.leadingButton {
+        case let .glyph(image, accessibilityLabel)?:
+            self.leadingIconView.image = image
+            self.leadingIconView.isHidden = false
+            self.leadingPillView.isHidden = true
+            self.leadingControl.accessibilityLabel = accessibilityLabel
+        case let .title(title)?:
+            self.leadingIconView.isHidden = true
+            self.leadingPillView.isHidden = false
+            self.leadingPillLabel.text = title
+            self.leadingControl.accessibilityLabel = title
+        case nil:
+            break
+        }
+    }
+
+    /// The room the button left of the paperclip takes: none without one.
+    private var leadingWidth: CGFloat {
+        let buttons = Tokens2k17.DialogBots.InputButtons.self
+        switch self.leadingButton {
+        case .glyph?:
+            return buttons.leadingWidth
+        case let .title(title)?:
+            return buttons.menuSideInset + self.leadingPillWidth(title)
+        case nil:
+            return 0.0
+        }
+    }
+
+    private func leadingPillWidth(_ title: String) -> CGFloat {
+        let buttons = Tokens2k17.DialogBots.InputButtons.self
+        return min(buttons.menuMaxWidth, postComments2k17TextWidth(title, font: buttons.menuFont) + buttons.menuPadding * 2.0)
+    }
+
+    /// The room the glyph in the field takes left of the smile: none without one.
+    private var fieldButtonWidth: CGFloat {
+        return self.fieldButton == nil ? 0.0 : Tokens2k17.DialogBots.InputButtons.fieldButtonWidth
     }
 
     /// The field's height for a bar `width` wide: a line's, and fieldLineHeight more for each more line of the text, at
     /// most six lines'.
     private func fieldHeight(width: CGFloat) -> CGFloat {
         let bar = Tokens2k17.PostComments.InputBar.self
-        let fieldWidth = max(0.0, width - bar.attachWidth - bar.sendSize)
-        let textWidth = max(1.0, fieldWidth - bar.textLeft - bar.textRightInset)
+        let fieldWidth = max(0.0, width - self.leadingWidth - bar.attachWidth - bar.sendSize)
+        let textWidth = max(1.0, fieldWidth - bar.textLeft - bar.textRightInset - self.fieldButtonWidth)
         let text = self.textView.text ?? ""
         var lineCount = 1
         if !text.isEmpty {
@@ -2040,8 +2156,13 @@ final class PostCommentInputBar2k17View: UIView, UITextViewDelegate {
         return current.length - range.length + (text as NSString).length <= 4096 || (text as NSString).length < range.length
     }
 
+    func textViewDidBeginEditing(_ textView: UITextView) {
+        self.editingBegan?()
+    }
+
     func textViewDidEndEditing(_ textView: UITextView) {
         self.textView.isEmojiMode = false
+        self.editingEnded?()
     }
 
     // MARK: Layout
@@ -2072,6 +2193,8 @@ final class PostCommentInputBar2k17View: UIView, UITextViewDelegate {
         for view in [self.attachButton, self.fieldView, self.emojiButton, self.sendButton] as [UIView] {
             view.isHidden = !showsField
         }
+        self.leadingControl.isHidden = !showsField || self.leadingButton == nil
+        self.fieldControl.isHidden = !showsField || self.fieldButton == nil
 
         if isJoin {
             self.joinButton.frame = CGRect(x: 0.0, y: 0.0, width: size.width, height: bar.rowHeight)
@@ -2137,12 +2260,28 @@ final class PostCommentInputBar2k17View: UIView, UITextViewDelegate {
             let rowBottom = rowTop + fieldHeight + bar.fieldVerticalInset * 2.0
             let buttonTop = rowBottom - bar.rowHeight
 
-            self.attachButton.frame = CGRect(x: 0.0, y: buttonTop, width: bar.attachWidth, height: bar.rowHeight)
+            // The dialog's bot button left of the paperclip, which moves right by its room.
+            let leadingWidth = self.leadingWidth
+            if let leadingButton = self.leadingButton {
+                let buttons = Tokens2k17.DialogBots.InputButtons.self
+                self.leadingControl.frame = CGRect(x: 0.0, y: buttonTop, width: leadingWidth, height: bar.rowHeight)
+                switch leadingButton {
+                case .glyph:
+                    self.leadingIconView.frame = CGRect(x: buttons.leadingGlyphLeft, y: bar.glyphTop, width: bar.glyphSize, height: bar.glyphSize)
+                case let .title(title):
+                    let pillWidth = self.leadingPillWidth(title)
+                    self.leadingPillView.frame = CGRect(x: buttons.menuSideInset, y: floorToScreenPixels((bar.rowHeight - buttons.menuHeight) / 2.0), width: pillWidth, height: buttons.menuHeight)
+                    self.leadingPillLabel.frame = CGRect(x: buttons.menuPadding / 2.0, y: 0.0, width: max(0.0, pillWidth - buttons.menuPadding), height: buttons.menuHeight)
+                }
+            }
+
+            self.attachButton.frame = CGRect(x: leadingWidth, y: buttonTop, width: bar.attachWidth, height: bar.rowHeight)
             self.attachIconView.frame = CGRect(x: bar.attachGlyphLeft, y: bar.glyphTop, width: bar.glyphSize, height: bar.glyphSize)
 
-            let fieldFrame = CGRect(x: bar.attachWidth, y: rowTop + bar.fieldVerticalInset, width: max(0.0, size.width - bar.attachWidth - bar.sendSize), height: fieldHeight)
+            let fieldFrame = CGRect(x: leadingWidth + bar.attachWidth, y: rowTop + bar.fieldVerticalInset, width: max(0.0, size.width - leadingWidth - bar.attachWidth - bar.sendSize), height: fieldHeight)
             self.fieldView.frame = fieldFrame
-            let textFrame = CGRect(x: bar.textLeft, y: 0.0, width: max(0.0, fieldFrame.width - bar.textLeft - bar.textRightInset), height: fieldHeight)
+            let fieldButtonWidth = self.fieldButtonWidth
+            let textFrame = CGRect(x: bar.textLeft, y: 0.0, width: max(0.0, fieldFrame.width - bar.textLeft - bar.textRightInset - fieldButtonWidth), height: fieldHeight)
             if self.textView.frame != textFrame {
                 self.textView.frame = textFrame
                 // Grown to fit its text again: nothing to scroll.
@@ -2150,10 +2289,15 @@ final class PostCommentInputBar2k17View: UIView, UITextViewDelegate {
                     self.textView.contentOffset = CGPoint()
                 }
             }
-            self.placeholderLabel.frame = moreScreen2k17TextFrame(font: bar.textFont, x: bar.textLeft, baseline: bar.textFirstBaseline, maxX: max(bar.textLeft, fieldFrame.width - bar.textRightInset))
+            self.placeholderLabel.frame = moreScreen2k17TextFrame(font: bar.textFont, x: bar.textLeft, baseline: bar.textFirstBaseline, maxX: max(bar.textLeft, fieldFrame.width - bar.textRightInset - fieldButtonWidth))
 
             self.emojiButton.frame = CGRect(x: fieldFrame.maxX - bar.emojiRightInset, y: buttonTop, width: bar.emojiWidth, height: bar.rowHeight)
             self.emojiIconView.frame = CGRect(x: 0.0, y: bar.glyphTop, width: bar.glyphSize, height: bar.glyphSize)
+            // The dialog's bot glyph in the field, left of the smile, its glyph at the smile's height.
+            if self.fieldButton != nil {
+                self.fieldControl.frame = CGRect(x: fieldFrame.maxX - bar.emojiRightInset - fieldButtonWidth, y: buttonTop, width: fieldButtonWidth, height: bar.rowHeight)
+                self.fieldIconView.frame = CGRect(x: floorToScreenPixels((fieldButtonWidth - bar.glyphSize) / 2.0), y: bar.glyphTop, width: bar.glyphSize, height: bar.glyphSize)
+            }
 
             self.sendButton.frame = CGRect(x: size.width - bar.sendSize, y: buttonTop, width: bar.sendSize, height: bar.sendSize)
             self.sendIconView.frame = CGRect(x: 0.0, y: 0.0, width: bar.sendSize, height: bar.sendSize)

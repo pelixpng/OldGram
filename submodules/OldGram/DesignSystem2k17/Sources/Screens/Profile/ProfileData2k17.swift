@@ -11,7 +11,7 @@ import PeerAvatarGalleryUI
 //   cache at once and update as the fetch lands;
 // - the peer, presence, contact and blocked states, notification settings, bio, birthday, business address, groups in
 //   common, gifts and call availability: one engine data subscription (`CachedData` gives the calls, as Telegram's
-//   profile header reads them from CachedUserData);
+//   profile header reads them from CachedUserData, and a bot's description);
 // - on the account's own page, its number of contacts, counted as the Friends screen lists them;
 // - the profile photos: Telegram's cached profile photo list (peerInfoProfilePhotosWithCache, the one its profile header
 //   and its avatar gallery use), which first gives the current photo alone and then the whole list;
@@ -137,6 +137,7 @@ final class ProfileData2k17 {
                 self.mutedUntil = nil
             }
             self.values.about = profileData2k17NonEmpty(aboutText.knownValue ?? nil)
+            self.values.botDescription = profileData2k17NonEmpty((cachedData as? CachedUserData)?.botInfo?.description)
             self.values.birthday = birthday
             self.values.businessAddress = profileData2k17NonEmpty(businessLocation?.address)
             self.values.commonGroupCount = commonGroupCount

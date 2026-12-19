@@ -7,7 +7,8 @@ import Display
 // name and the struck-through speaker after a muted chat's. Points, y going down. Their geometry was fitted to the
 // screenshots of the reference's screens through the screenshots' own resize (measurements.md, section 9;
 // Tokens2k17.Messages); the padlock is not the reference's (it had no secret chats) and is drawn in the group glyph's
-// box height and weight.
+// box height and weight. OldGram: the push pin before a pinned chat's time is not the reference's either (it had no
+// pinning): it is drawn in the mute glyph's box, as heavy.
 enum MessagesIcon2k17: Hashable {
     /// The bar's compose glyph (Telegram's new message screen), in a Tokens2k17.Messages.composeSize square.
     case compose
@@ -17,6 +18,8 @@ enum MessagesIcon2k17: Hashable {
     case secret
     /// A speaker struck through after a muted chat's name, in Tokens2k17.Messages.muteGlyphSize.
     case mute
+    /// A push pin leaning right before a pinned chat's time, in Tokens2k17.Messages.pinGlyphSize.
+    case pin
 
     /// The image's size in points.
     var size: CGSize {
@@ -29,6 +32,8 @@ enum MessagesIcon2k17: Hashable {
             return Tokens2k17.Messages.secretGlyphSize
         case .mute:
             return Tokens2k17.Messages.muteGlyphSize
+        case .pin:
+            return Tokens2k17.Messages.pinGlyphSize
         }
     }
 
@@ -55,6 +60,8 @@ enum MessagesIcon2k17: Hashable {
                 MessagesIcon2k17.drawSecret(in: context)
             case .mute:
                 MessagesIcon2k17.drawMute(in: context)
+            case .pin:
+                MessagesIcon2k17.drawPin(in: context)
             }
         }
         messagesIcon2k17Cache[key] = image
@@ -217,6 +224,41 @@ enum MessagesIcon2k17: Hashable {
         context.move(to: start)
         context.addLine(to: end)
         context.strokePath()
+    }
+}
+
+extension MessagesIcon2k17 {
+    /// A push pin in a 12 pt box, drawn upright about its own origin and then turned 45 degrees clockwise about a point
+    /// near the box's centre, so that its head leans to the upper right and its needle points to the lower left: a cap
+    /// (4.5 x 1.25), a body narrowing under it, a flange (7 x 1.5), all filled, then a 1.2 pt needle 5 pt long with a
+    /// round end. The ink spans about 1.4 to 10.6 both ways.
+    fileprivate static func drawPin(in context: CGContext) {
+        context.saveGState()
+        context.translateBy(x: 5.11, y: 6.97)
+        context.rotate(by: CGFloat.pi / 4.0)
+
+        context.addPath(UIBezierPath(roundedRect: CGRect(x: -2.25, y: -5.5, width: 4.5, height: 1.25), cornerRadius: 0.6).cgPath)
+        context.fillPath()
+
+        context.beginPath()
+        context.move(to: CGPoint(x: -1.5, y: -4.5))
+        context.addLine(to: CGPoint(x: 1.5, y: -4.5))
+        context.addLine(to: CGPoint(x: 1.9, y: -1.25))
+        context.addLine(to: CGPoint(x: -1.9, y: -1.25))
+        context.closePath()
+        context.fillPath()
+
+        context.addPath(UIBezierPath(roundedRect: CGRect(x: -3.5, y: -1.5, width: 7.0, height: 1.5), cornerRadius: 0.75).cgPath)
+        context.fillPath()
+
+        context.setLineWidth(1.2)
+        context.setLineCap(.round)
+        context.beginPath()
+        context.move(to: CGPoint(x: 0.0, y: 0.0))
+        context.addLine(to: CGPoint(x: 0.0, y: 5.0))
+        context.strokePath()
+
+        context.restoreGState()
     }
 }
 

@@ -164,11 +164,13 @@ public func navigateToChatControllerImpl(_ params: NavigateToChatControllerParam
             return
         }
         
-        // OldGram: an ordinary open of a one-to-one chat with a person, of a group chat, of a channel or of a forum's
-        // topic, or one at a message of it that the screen agrees to show, is the design system's own screen where it
-        // has one (2к17's dialog; a channel's page, the wall; `oldGramOpenChatScreen`). Telegram's chat is then neither
-        // looked for nor made; the chat's in-app notifications are removed below all the same.
-        let oldGramOpenedChatScreen = oldGramAllowsDesignSystem && oldGramOpenChatScreen(params)
+        // OldGram: an ordinary open of a one-to-one chat with a person or a bot, of a group chat, of a channel, of a
+        // forum's topic or of a channel's direct messages as a subscriber sees them (`viewForumAsMessages`: Telegram's
+        // chat shows them as one chat to whoever is not the channel's admin), or one at a message of it that the screen
+        // agrees to show, is the design system's own screen where it has one (2к17's dialog; a channel's page, the wall;
+        // `oldGramOpenChatScreen`). Telegram's chat is then neither looked for nor made; the chat's in-app notifications
+        // are removed below all the same.
+        let oldGramOpenedChatScreen = oldGramAllowsDesignSystem && oldGramOpenChatScreen(params, monoforumAsChat: viewForumAsMessages)
         var found = false
         var isFirst = true
         if params.useExisting && !oldGramOpenedChatScreen {
@@ -600,20 +602,23 @@ private func oldGramShowTopicScreen(_ params: NavigateToChatControllerParams, pe
 /// An open at a message of the chat (of the topic) and nothing else (`oldGramShownMessageId`) goes to the screen too,
 /// which is asked first to show the message (`OldGramChatScreen.oldGramShowMessage`); if it says no, Telegram's chat
 /// opens at the message as before.
-private func oldGramOpenChatScreen(_ params: NavigateToChatControllerParams) -> Bool {
+///
+/// `monoforumAsChat`: a channel's direct messages (a monoforum) open as one chat, as Telegram's chat opens them for a
+/// subscriber (not the channel's admin, who gets the list of the users' threads, which stays Telegram's).
+private func oldGramOpenChatScreen(_ params: NavigateToChatControllerParams, monoforumAsChat: Bool = false) -> Bool {
     guard oldGramIsOrdinaryOpen(params, showingMessage: true) else {
         return false
     }
     let messageId = oldGramShownMessageId(params)
     switch params.chatLocation {
     case let .peer(peer):
-        guard !oldGramIsForum(peer), oldGramChatScreenEntry(context: params.context, peer: peer) != nil else {
+        guard !oldGramIsForum(peer), oldGramChatScreenEntry(context: params.context, peer: peer, monoforumAsChat: monoforumAsChat) != nil else {
             return false
         }
         if let existing = oldGramExistingChatScreen(params, peerId: peer.id, threadId: nil) {
             return oldGramReturnToChatScreen(existing, messageId: messageId, params: params)
         }
-        guard let controller = oldGramChatScreen(context: params.context, peer: peer) else {
+        guard let controller = oldGramChatScreen(context: params.context, peer: peer, monoforumAsChat: monoforumAsChat) else {
             return false
         }
         return oldGramPushNewChatScreen(controller, messageId: messageId, params: params)
@@ -701,21 +706,26 @@ private func oldGramChatScreenDesignSystem(context: AccountContext) -> OldGramDe
 }
 
 /// OldGram: the design system whose own screen of a chat with `peer` may open in place of Telegram's chat
-/// (`OldGramDesignSystemEntry.makeChat`, or `makeForum` for a forum), or nil for Telegram's chat. For a person: not a
-/// bot, the account itself (Saved Messages), the service notifications, Replies, Verification Codes, anonymous saved
-/// messages or a deleted account, as for the system's page of a person (`SharedAccountContextImpl.oldGramPeerProfile`);
-/// a secret chat is not a user peer. For a group or a channel: `oldGramChatScreenAdmitsGroupOrChannel`.
-private func oldGramChatScreenEntry(context: AccountContext, peer: EnginePeer) -> OldGramDesignSystemEntry? {
+/// (`OldGramDesignSystemEntry.makeChat`, or `makeForum` for a forum), or nil for Telegram's chat. For a person or a bot:
+/// not a bot with topics (its chat has a forum's tabs), the account itself (Saved Messages), the service
+/// notifications, Replies, Verification Codes, anonymous saved messages or a deleted account, as for the system's page
+/// of a person (`SharedAccountContextImpl.oldGramPeerProfile`); a secret chat is not a user peer. For a group or a
+/// channel: `oldGramChatScreenAdmitsGroupOrChannel` (a channel's direct messages with `monoforumAsChat`).
+private func oldGramChatScreenEntry(context: AccountContext, peer: EnginePeer, monoforumAsChat: Bool = false) -> OldGramDesignSystemEntry? {
     guard let entry = oldGramChatScreenDesignSystem(context: context) else {
         return nil
     }
     switch peer {
     case let .user(user):
-        guard user.botInfo == nil, peer.id != context.account.peerId, !peer.id.isTelegramNotifications, !peer.id.isRepliesOrVerificationCodes, !peer.id.isAnonymousSavedMessages, !peer.isDeleted else {
+        // OldGram: bots too (the dialog draws their keyboards and commands), but not a bot with topics.
+        if let botInfo = user.botInfo, botInfo.flags.contains(.hasForum) {
+            return nil
+        }
+        guard peer.id != context.account.peerId, !peer.id.isTelegramNotifications, !peer.id.isRepliesOrVerificationCodes, !peer.id.isAnonymousSavedMessages, !peer.isDeleted else {
             return nil
         }
     case .legacyGroup, .channel:
-        guard oldGramChatScreenAdmitsGroupOrChannel(peer) else {
+        guard oldGramChatScreenAdmitsGroupOrChannel(peer, monoforumAsChat: monoforumAsChat) else {
             return nil
         }
     default:
@@ -727,14 +737,18 @@ private func oldGramChatScreenEntry(context: AccountContext, peer: EnginePeer) -
 /// OldGram: a group or a channel the design system's screens show: a basic group that was not upgraded to a supergroup
 /// (Telegram's chat of the old group leads to the new one), the account in it or not any more (left, removed); a
 /// supergroup, the account in it, removed from it or not in it (a public group seen from a link, which the screen
-/// offers to join), a forum among them (its list of topics, its topics); a broadcast channel, followed or not. Not a
-/// channel's direct messages (a monoforum), which stay Telegram's.
-private func oldGramChatScreenAdmitsGroupOrChannel(_ peer: EnginePeer) -> Bool {
+/// offers to join), a forum among them (its list of topics, its topics); a broadcast channel, followed or not. A
+/// channel's direct messages (a monoforum) only with `monoforumAsChat` (a subscriber's open of them as one chat); an
+/// admin's list of their threads stays Telegram's.
+private func oldGramChatScreenAdmitsGroupOrChannel(_ peer: EnginePeer, monoforumAsChat: Bool = false) -> Bool {
     switch peer {
     case let .legacyGroup(group):
         return group.migrationReference == nil
     case let .channel(channel):
-        return !channel.flags.contains(.isMonoforum)
+        if channel.flags.contains(.isMonoforum) {
+            return monoforumAsChat
+        }
+        return true
     default:
         return false
     }
@@ -745,9 +759,10 @@ private func oldGramChatScreenAdmitsGroupOrChannel(_ peer: EnginePeer) -> Bool {
 /// (`oldGramChannelPageScreen`), the system's chat screen (2к17's dialog, `makeChat`) for a person, a group, or a forum's
 /// topic `threadId`. What the screen does not do itself opens Telegram's own chat (`openTelegramChat`: the topic's chat
 /// for a topic) or list of the topics (`openTelegramForum`), pushed over the screen, a new one, with the text given in
-/// its input field and the keyboard up, without asking the design system again.
-func oldGramChatScreen(context: AccountContext, peer: EnginePeer, threadId: Int64? = nil) -> ViewController? {
-    guard let entry = oldGramChatScreenEntry(context: context, peer: peer) else {
+/// its input field and the keyboard up, without asking the design system again. `monoforumAsChat`: a channel's direct
+/// messages opened by a subscriber (`oldGramOpenChatScreen`).
+func oldGramChatScreen(context: AccountContext, peer: EnginePeer, threadId: Int64? = nil, monoforumAsChat: Bool = false) -> ViewController? {
+    guard let entry = oldGramChatScreenEntry(context: context, peer: peer, monoforumAsChat: monoforumAsChat) else {
         return nil
     }
     // OldGram: a broadcast channel's chat is the system's page of the channel where it has one (2к17's wall).

@@ -285,6 +285,15 @@ func messagesRow2k17AccessibilityValue(_ parts: [String?]) -> String {
     }.joined(separator: ", ")
 }
 
+/// The list a dialog is in, which decides its archive action, as Telegram's list decides it (ChatListItem's
+/// revealOptions): the main list's chats go to the archive, the archive's come back from it, and a folder's go to the
+/// archive only if the folder leaves archived chats out (otherwise they would stay in it).
+enum MessagesDialogList2k17: Equatable {
+    case main
+    case archive
+    case folder(excludesArchived: Bool)
+}
+
 /// A chat of the dialogs list with everything that depends neither on the clock nor on who is typing, worked out off
 /// the main thread (MessagesFeed2k17). messagesRow2k17(dialog:…) makes its row on the main thread.
 struct MessagesDialog2k17 {
@@ -298,6 +307,8 @@ struct MessagesDialog2k17 {
     let avatarIcon: MessagesAvatarIcon2k17
     let titleGlyph: MessagesTitleGlyph2k17
     let isMuted: Bool
+    /// Pinned in the list it is in (the main list, the archive or the folder): it stays on top, with the pin glyph.
+    let isPinned: Bool
     /// The last message's time (seconds since 1970), 0 for none: the row's time column, formatted on the main thread.
     let timestamp: Int32
     /// The main peer's presence: whether it is online, and whether a private chat's typing is shown.
@@ -313,12 +324,19 @@ struct MessagesDialog2k17 {
     let target: MessagesRowTarget2k17
 }
 
-/// The dialog of `item`, a chat of the root list; nil for an item that is not a chat with its peers stored.
-func messagesDialog2k17(item: EngineChatList.Item, accountPeerId: EnginePeer.Id, presentationData: PresentationData, contentSettings: ContentSettings, strings2k17: MessagesScreen2k17Strings) -> MessagesDialog2k17? {
+/// The dialog of `item`, a chat of `list` (the main list, the archive or a folder); nil for an item that is not a chat
+/// with its peers stored.
+func messagesDialog2k17(item: EngineChatList.Item, list: MessagesDialogList2k17, accountPeerId: EnginePeer.Id, presentationData: PresentationData, contentSettings: ContentSettings, strings2k17: MessagesScreen2k17Strings) -> MessagesDialog2k17? {
     guard case let .chatList(peerId) = item.id, let chatPeer = item.renderedPeer.peer, let mainPeer = item.renderedPeer.chatMainPeer else {
         return nil
     }
     let kind = MessagesPeerKind2k17(chatPeer: chatPeer, accountPeerId: accountPeerId)
+
+    // Pinned in this list: the list puts its pinned chats first, in their order (ChatListNode reads the same index).
+    var isPinned = false
+    if case let .chatList(index) = item.index {
+        isPinned = index.pinningIndex != nil
+    }
 
     // The last message, unless it is a cleared history's notice, which shows as no message (ChatListItem).
     var message = item.messages.last
@@ -398,19 +416,34 @@ func messagesDialog2k17(item: EngineChatList.Item, accountPeerId: EnginePeer.Id,
         badge = .none
     }
 
-    // The swipe actions: none for a community; only reading for Saved Messages; a forum is only read, as Telegram's
-    // list offers no "Mark as Unread" for one.
+    // The archive action, as Telegram's list offers it: never for Saved Messages or Telegram's notifications chat out
+    // of the archive; in a folder only if the folder leaves archived chats out.
+    let canArchive = !peerId.isTelegramNotifications && peerId != accountPeerId
+    let isArchived: Bool?
+    switch list {
+    case .main:
+        isArchived = canArchive ? false : nil
+    case .archive:
+        isArchived = true
+    case let .folder(excludesArchived):
+        isArchived = (excludesArchived && canArchive) ? false : nil
+    }
+
+    // The swipe actions: only pinning for a community (as Telegram's list); reading, pinning and the archive for Saved
+    // Messages; a forum is only read, as Telegram's list offers no "Mark as Unread" for one.
     let isUnread = item.readCounters?.isUnread ?? false
     let actions: MessagesRowActions2k17
     if kind.isCommunity {
-        actions = .none
+        actions = MessagesRowActions2k17(delete: nil, isMuted: nil, isUnread: nil, isPinned: isPinned, isArchived: nil)
     } else if kind.isSaved {
-        actions = MessagesRowActions2k17(delete: nil, isMuted: nil, isUnread: isUnread)
+        actions = MessagesRowActions2k17(delete: nil, isMuted: nil, isUnread: isUnread, isPinned: isPinned, isArchived: isArchived)
     } else {
         actions = MessagesRowActions2k17(
             delete: kind.isGroup ? .leaveGroup : .deleteChat,
             isMuted: item.isMuted,
-            isUnread: kind.isForum ? (isUnread ? true : nil) : isUnread
+            isUnread: kind.isForum ? (isUnread ? true : nil) : isUnread,
+            isPinned: isPinned,
+            isArchived: isArchived
         )
     }
 
@@ -430,6 +463,7 @@ func messagesDialog2k17(item: EngineChatList.Item, accountPeerId: EnginePeer.Id,
         avatarIcon: messagesRow2k17AvatarIcon(mainPeer: mainPeer, kind: kind),
         titleGlyph: messagesRow2k17TitleGlyph(kind: kind),
         isMuted: item.isMuted && !kind.isSaved,
+        isPinned: isPinned,
         timestamp: timestamp,
         presence: item.presence,
         canBeOnline: canBeOnline,
@@ -478,6 +512,7 @@ func messagesRow2k17(dialog: MessagesDialog2k17, typingPeers: [EnginePeer], now:
     let time: String? = dialog.timestamp == 0 ? nil : dateFormatter.string(timestamp: dialog.timestamp, now: date)
     let isOnline = onlineUntil != nil
     let accessibilityValue = messagesRow2k17AccessibilityValue([
+        dialog.isPinned ? strings2k17.pinned : nil,
         isOnline ? strings2k17.online : nil,
         dialog.isMuted ? strings2k17.muted : nil,
         messagesRow2k17PreviewAccessibilityText(preview, strings2k17: strings2k17),
@@ -492,6 +527,7 @@ func messagesRow2k17(dialog: MessagesDialog2k17, typingPeers: [EnginePeer], now:
         title: dialog.title,
         titleGlyph: dialog.titleGlyph,
         isMuted: dialog.isMuted,
+        isPinned: dialog.isPinned,
         isOnline: isOnline,
         time: time,
         smallAvatarPeer: smallAvatarPeer,
@@ -536,8 +572,8 @@ func messagesArchive2k17(groupItem: EngineChatList.GroupItem, presentationData: 
     return MessagesArchive2k17(timestamp: groupItem.topMessage?.timestamp, preview: preview, badge: badge, badgeAccessibilityText: badgeAccessibilityText)
 }
 
-/// The archive row of `archive`, seen at `date`: first in the list, with Telegram's archive icon; a tap pushes Telegram's
-/// own list of the archive, and it has no swipe actions.
+/// The archive row of `archive`, seen at `date`: first in the list, with Telegram's archive icon; a tap shows the
+/// archive's chats in the tab's own list (MessagesScreen2k17), and it has no swipe actions.
 func messagesRow2k17(archive: MessagesArchive2k17, date: Date, dateFormatter: MessagesDateFormatter2k17, strings2k17: MessagesScreen2k17Strings) -> MessagesRow2k17 {
     let time = archive.timestamp.map { timestamp in
         return dateFormatter.string(timestamp: timestamp, now: date)
@@ -549,6 +585,7 @@ func messagesRow2k17(archive: MessagesArchive2k17, date: Date, dateFormatter: Me
         title: strings2k17.archive,
         titleGlyph: .none,
         isMuted: false,
+        isPinned: false,
         isOnline: false,
         time: time,
         smallAvatarPeer: nil,

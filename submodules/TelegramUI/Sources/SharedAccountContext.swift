@@ -2271,6 +2271,11 @@ public final class SharedAccountContextImpl: SharedAccountContext {
         if let controller = self.oldGramPeerProfile(context: context, peer: peer, mode: mode) {
             return controller
         }
+        // OldGram: a bot's too, once its cached full user says its profile is not its widget page (which stays
+        // Telegram's).
+        if self.oldGramIsBotWithPage(peer, mode: mode), !(await botProfileIsWidgetPage(context: context, botId: peer.id)), let controller = self.oldGramPeerProfile(context: context, peer: peer, mode: mode, admitsBots: true) {
+            return controller
+        }
         switch profileScreenRoute(context: context, peer: peer) {
         case .today:
             return self.immediatePeerInfoController(context: context, updatedPresentationData: updatedPresentationData, peer: peer, mode: mode, avatarInitiallyExpanded: avatarInitiallyExpanded, isOpenedFromChat: fromChat, requestsContext: requestsContext)
@@ -2316,6 +2321,29 @@ public final class SharedAccountContextImpl: SharedAccountContext {
             push(controller)
             return
         }
+        // OldGram: a bot's page, once its cached full user is read (a local read): unless its profile is its widget page,
+        // which stays Telegram's, as does every bot's profile in the modes the system has no page for. The token
+        // supersedes this open as any other.
+        if oldGramAllowsDesignSystem, self.oldGramIsBotWithPage(peer, mode: mode) {
+            let hasSource = source != nil
+            self.profileOpenTask = Task { @MainActor [weak source] in
+                let isWidgetPage = await botProfileIsWidgetPage(context: context, botId: peer.id)
+                guard self.profileOpenGate.isCurrent(token) else {
+                    return
+                }
+                if hasSource {
+                    guard let source, source.isNodeLoaded, source.displayNode.view.window != nil else {
+                        return
+                    }
+                }
+                if !isWidgetPage, let controller = self.oldGramPeerProfile(context: context, peer: peer, mode: mode, admitsBots: true) {
+                    push(controller)
+                    return
+                }
+                self.oldGramPushPeerInfoController(context: context, updatedPresentationData: updatedPresentationData, peer: peer, mode: mode, avatarInitiallyExpanded: avatarInitiallyExpanded, fromChat: fromChat, requestsContext: requestsContext, source: source, push: push, oldGramAllowsDesignSystem: false)
+            }
+            return
+        }
         let route = profileScreenRoute(context: context, peer: peer)
         if case .today = route {
             // Today's screen is built and pushed in this turn, with today's timing; an open in flight is superseded.
@@ -2357,10 +2385,12 @@ public final class SharedAccountContextImpl: SharedAccountContext {
     }
 
     /// OldGram: the design system's own page of `peer` (2к17's pages, `OldGramDesignSystemEntry.makePeerProfile`) in
-    /// place of Telegram's profile, or nil for Telegram's. A person has one: not a bot (a bot's profile has its
-    /// commands, settings and widget page), a deleted account, the service notifications, Replies, Verification Codes
-    /// or anonymous saved messages. The account's own page opens for `.myProfile` only (its `.generic` profile is Saved
-    /// Messages'), another person's for `.generic`, `.group` (a group message's author) and `.reaction` (a reaction's).
+    /// place of Telegram's profile, or nil for Telegram's. A person has one: not a deleted account, the service
+    /// notifications, Replies, Verification Codes or anonymous saved messages. A bot has one only when `admitsBots`: its
+    /// callers pass it once they know its profile is not its widget page (`botProfileIsWidgetPage`, which needs a read
+    /// of its cached full user; that page stays Telegram's). The account's own page opens for `.myProfile` only (its
+    /// `.generic` profile is Saved Messages'), another person's (or bot's) for `.generic`, `.group` (a group message's
+    /// author) and `.reaction` (a reaction's).
     /// A broadcast channel has one too (the reference's community page), for the same `.generic`, `.group` (a channel
     /// posting in a group) and `.reaction`; not a supergroup or a gigagroup, nor a channel's direct messages (a
     /// monoforum), a basic group, a community or a secret chat. Every other mode opens a tab or a part of Telegram's
@@ -2369,7 +2399,7 @@ public final class SharedAccountContextImpl: SharedAccountContext {
     // OldGram: not private: the chat hook opens a broadcast channel's page for its chat too (NavigateToChatController's
     // `oldGramChannelPageScreen`).
     @MainActor
-    func oldGramPeerProfile(context: AccountContext, peer: EnginePeer, mode: PeerInfoControllerMode) -> ViewController? {
+    func oldGramPeerProfile(context: AccountContext, peer: EnginePeer, mode: PeerInfoControllerMode, admitsBots: Bool = false) -> ViewController? {
         // OldGram: a person's page or, since the channel page, a broadcast channel's: the guard became a switch.
         guard let designSystem = self.oldGramDesignSystem else {
             return nil
@@ -2377,7 +2407,7 @@ public final class SharedAccountContextImpl: SharedAccountContext {
         let isMyProfile: Bool
         switch peer {
         case let .user(user):
-            guard user.botInfo == nil, !peer.isDeleted, !peer.id.isTelegramNotifications, !peer.id.isRepliesOrVerificationCodes, !peer.id.isAnonymousSavedMessages else {
+            guard user.botInfo == nil || admitsBots, !peer.isDeleted, !peer.id.isTelegramNotifications, !peer.id.isRepliesOrVerificationCodes, !peer.id.isAnonymousSavedMessages else {
                 return nil
             }
             isMyProfile = peer.id == context.account.peerId
@@ -2417,6 +2447,22 @@ public final class SharedAccountContextImpl: SharedAccountContext {
         // Presented as Telegram's profile is (`immediatePeerInfoController`, `profileScreenAfterLoading`).
         controller?.navigationPresentation = .modalInLargeLayout
         return controller
+    }
+
+    /// OldGram: whether `peer` is a bot the design system may have a page for in `mode` (`oldGramPeerProfile` with
+    /// `admitsBots`), its widget page aside: a system is chosen, the bot is not a deleted account, and the mode is one the
+    /// system has pages for (`.generic`, `.group`, `.reaction`).
+    @MainActor
+    private func oldGramIsBotWithPage(_ peer: EnginePeer, mode: PeerInfoControllerMode) -> Bool {
+        guard self.oldGramDesignSystem != nil, case let .user(user) = peer, user.botInfo != nil, !peer.isDeleted else {
+            return false
+        }
+        switch mode {
+        case .generic, .group, .reaction:
+            return true
+        default:
+            return false
+        }
     }
 
     /// Today's screen (`PeerInfoScreenImpl`) while Profile v2 is off (`profileScreenRoute`), built at once as before v2.

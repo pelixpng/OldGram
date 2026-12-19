@@ -33,8 +33,10 @@ import PersistentStringHash
 // dialog) every post is an incoming bubble with no avatars' column, its view count right over its time, its signature
 // as a grey line under it and, when it has comments, the reference's row template «12 комментариев» at its bottom,
 // which opens them; service rows are a group's. Metrics and colours are in Tokens2k17.Dialog, the
-// texts in DialogBubbles2k17Strings. Frames are computed once per message and width (Dialog2k17MessageLayout) and shared
-// by the list's heights and the rows. The rows report what was pressed (Dialog2k17MessageAction); the screen does it.
+// texts in DialogBubbles2k17Strings. In a bot's chat a message's inline keyboard is drawn under its bubble
+// (Dialog2k17InlineKeyboardView, DialogBots2k17Views). Frames are computed once per message and width
+// (Dialog2k17MessageLayout) and shared by the list's heights and the rows. The rows report what was pressed
+// (Dialog2k17MessageAction); the screen does it.
 
 /// The dialog's colours for `theme`: night for a dark theme, day otherwise.
 func dialog2k17Colors(theme: PresentationTheme) -> Tokens2k17.Dialog.Colors {
@@ -63,6 +65,8 @@ struct Dialog2k17LayoutParams: Equatable {
     let languageCode: String
     var isGroup: Bool = false
     var isChannel: Bool = false
+    /// A bot's chat: a message's inline keyboard (Telegram's inline markup) is drawn under its bubble.
+    var showsInlineKeyboards: Bool = false
 
     /// Incoming bubbles leave the avatars' column on their left: a group's, not a channel's.
     var hasAvatarColumn: Bool {
@@ -460,6 +464,8 @@ struct Dialog2k17Content {
     /// A channel's post: its signature line under it and its comments row at its bottom (nil elsewhere).
     var signature: String?
     var hasComments: Bool = false
+    /// A bot's message: its inline keyboard, drawn under the bubble (set by the layout for a bot's chat only).
+    var inlineKeyboard: Dialog2k17InlineKeyboard?
 
     init(message: Dialog2k17Message, isChannel: Bool, presentationData: PresentationData, contentSettings: ContentSettings, accountPeerId: EnginePeer.Id, strings: DialogBubbles2k17Strings) {
         let first = message.message
@@ -990,6 +996,9 @@ final class Dialog2k17MessageLayout {
     /// A group's incoming message: its author's avatar in the row, beside the bubble's bottom (only on the row with the
     /// bubble's bottom edge).
     let authorAvatarFrame: CGRect?
+    /// A bot's message: its inline keyboard under the bubble (or the sticker), in the row (on the row with the bubble's
+    /// bottom edge only).
+    let inlineKeyboard: Dialog2k17InlineKeyboardLayout?
 
     private enum Last {
         case top
@@ -1039,8 +1048,17 @@ final class Dialog2k17MessageLayout {
             self.bubblePart = .whole
             self.showsTime = true
             self.stickerFrame = CGRect(origin: CGPoint(), size: size)
-            self.height = ceil(frame.maxY + stickerTokens.bottomPadding + list.rowBottomPadding)
-            self.timeBaseline = frame.maxY + stickerTokens.timeBelow
+            if let keyboard = content.inlineKeyboard {
+                // The keyboard under the sticker; the time beside the sticker's bottom, clear of it.
+                let keyboardLayout = Dialog2k17InlineKeyboardLayout(keyboard: keyboard, anchor: frame, isOutgoing: isOutgoing, maxWidth: maxOuter)
+                self.inlineKeyboard = keyboardLayout
+                self.height = ceil(keyboardLayout.frame.maxY + list.rowBottomPadding)
+                self.timeBaseline = frame.maxY - dialog.Time.baselineAboveBottom
+            } else {
+                self.inlineKeyboard = nil
+                self.height = ceil(frame.maxY + stickerTokens.bottomPadding + list.rowBottomPadding)
+                self.timeBaseline = frame.maxY + stickerTokens.timeBelow
+            }
             self.timeAnchorX = isOutgoing ? frame.minX - stickerTokens.timeGap : frame.maxX + stickerTokens.timeGap
             self.authorAvatarFrame = showsAuthorAvatar ? avatarFrame(bottom: frame.maxY + group.avatarBelowSticker) : nil
             self.text = nil
@@ -1418,7 +1436,13 @@ final class Dialog2k17MessageLayout {
         self.hasBubble = true
         self.bubblePart = part
         self.showsTime = hasBottomEdge
-        self.height = top + height + (hasBottomEdge ? list.rowBottomPadding : 0.0)
+        // A bot's inline keyboard under the bubble (a shared bubble's: under its last row).
+        var keyboardLayout: Dialog2k17InlineKeyboardLayout?
+        if hasBottomEdge, let keyboard = content.inlineKeyboard {
+            keyboardLayout = Dialog2k17InlineKeyboardLayout(keyboard: keyboard, anchor: bubbleFrame, isOutgoing: isOutgoing, maxWidth: maxOuter)
+        }
+        self.inlineKeyboard = keyboardLayout
+        self.height = top + height + (keyboardLayout?.heightBelowAnchor ?? 0.0) + (hasBottomEdge ? list.rowBottomPadding : 0.0)
         self.timeBaseline = bubbleFrame.maxY - dialog.Time.baselineAboveBottom
         self.timeAnchorX = isOutgoing ? bubbleFrame.minX - dialog.Time.outgoingGap : bubbleFrame.maxX + dialog.Time.incomingGap
         // The avatar is bottom-aligned with the bubble: beside a shared bubble's last row only.
@@ -1456,6 +1480,8 @@ private struct Dialog2k17MessageLayoutKey: Equatable {
     let replyFingerprint: String?
     /// A channel post's signature and whether it has comments (EngineMessage's equality does not look at attributes).
     let postFingerprint: String?
+    /// A bot's message: its inline keyboard's titles (likewise).
+    let keyboardFingerprint: String?
 }
 
 /// The layouts made, per row. Main thread only.
@@ -1480,13 +1506,17 @@ private func dialog2k17ReplyFingerprint(_ message: EngineMessage) -> String? {
 func dialog2k17MessageLayout(message: Dialog2k17Message, params: Dialog2k17LayoutParams, context: AccountContext, presentationData: PresentationData) -> Dialog2k17MessageLayout {
     let revealed = dialog2k17RevealedSpoilers.contains(message.stableId)
     let postFingerprint = params.isChannel ? Dialog2k17PostInfo(message: message).layoutFingerprint : nil
-    let key = Dialog2k17MessageLayoutKey(params: params, message: message, revealed: revealed, replyFingerprint: dialog2k17ReplyFingerprint(message.message), postFingerprint: postFingerprint)
+    let keyboardFingerprint = params.showsInlineKeyboards ? Dialog2k17InlineKeyboard.fingerprint(message) : nil
+    let key = Dialog2k17MessageLayoutKey(params: params, message: message, revealed: revealed, replyFingerprint: dialog2k17ReplyFingerprint(message.message), postFingerprint: postFingerprint, keyboardFingerprint: keyboardFingerprint)
     if let cached = dialog2k17MessageLayoutCache[message.stableId], cached.key == key {
         return cached.layout
     }
     let strings = DialogBubbles2k17Strings(languageCode: presentationData.strings.baseLanguageCode)
     let contentSettings = context.currentContentSettings.with { $0 }
-    let content = Dialog2k17Content(message: message, isChannel: params.isChannel, presentationData: presentationData, contentSettings: contentSettings, accountPeerId: context.account.peerId, strings: strings)
+    var content = Dialog2k17Content(message: message, isChannel: params.isChannel, presentationData: presentationData, contentSettings: contentSettings, accountPeerId: context.account.peerId, strings: strings)
+    if params.showsInlineKeyboards {
+        content.inlineKeyboard = Dialog2k17InlineKeyboard(message: message)
+    }
     let layout = Dialog2k17MessageLayout(message: message, content: content, params: params, revealed: revealed, colors: dialog2k17Colors(theme: presentationData.theme), presentationData: presentationData)
     if dialog2k17MessageLayoutCache.count >= 3000 {
         dialog2k17MessageLayoutCache.removeAll()
@@ -1890,6 +1920,9 @@ final class Dialog2k17MessageRowView: UIView {
     private var commentsView: Dialog2k17CommentsRowView?
     /// A group's incoming message: its author's avatar beside the bubble.
     private var authorAvatarView: Dialog2k17AuthorAvatarView?
+    /// A bot's message: its inline keyboard under the bubble, and the keyboard it shows.
+    private var inlineKeyboardView: Dialog2k17InlineKeyboardView?
+    private var inlineKeyboard: Dialog2k17InlineKeyboard?
     /// The tint over the bubble when the dialog goes to this message (setHighlight); made the first time.
     private var highlightView: Dialog2k17HighlightView?
     private var highlightColor: UIColor = .clear
@@ -2185,6 +2218,36 @@ final class Dialog2k17MessageRowView: UIView {
 
         self.updateContent(message: message, layout: layout, content: content, colors: colors, presentationData: presentationData, strings: strings)
         self.updatePost(message: message, layout: layout, post: post, colors: colors, strings: strings)
+        self.updateInlineKeyboard(message: message, layout: layout, presentationData: presentationData)
+    }
+
+    /// A bot's inline keyboard under the bubble; a tap on a button goes to the screen with the message carrying it. The
+    /// buttons are read from the message itself (a cached layout keeps only their titles' frames: a bot may change what
+    /// a button does and keep its title).
+    private func updateInlineKeyboard(message: Dialog2k17Message, layout: Dialog2k17MessageLayout, presentationData: PresentationData) {
+        guard let keyboardLayout = layout.inlineKeyboard, let keyboard = Dialog2k17InlineKeyboard(message: message) else {
+            self.inlineKeyboard = nil
+            self.inlineKeyboardView?.isHidden = true
+            return
+        }
+        self.inlineKeyboard = keyboard
+        let keyboardView: Dialog2k17InlineKeyboardView
+        if let current = self.inlineKeyboardView {
+            keyboardView = current
+        } else {
+            keyboardView = Dialog2k17InlineKeyboardView()
+            keyboardView.buttonPressed = { [weak self] button in
+                guard let self, let message = self.message, let keyboard = self.inlineKeyboard else {
+                    return
+                }
+                self.action?(.inlineButton(message, message: keyboard.message, button: button))
+            }
+            self.addSubview(keyboardView)
+            self.inlineKeyboardView = keyboardView
+        }
+        keyboardView.isHidden = false
+        keyboardView.frame = keyboardLayout.frame
+        keyboardView.update(keyboard: keyboard, layout: keyboardLayout, colors: dialogBots2k17Colors(theme: presentationData.theme))
     }
 
     /// A channel post's signature and comments row.
@@ -2914,8 +2977,14 @@ final class Dialog2k17MediaTileView: UIView {
             let reference = MessageReference(visual.message._asMessage())
             switch visual.media {
             case let .image(image):
-                let side = media.representationSide
-                self.imageNode.setSignal(mediaGridMessagePhoto(account: context.account, userLocation: .peer(visual.message.id.peerId), photoReference: .message(message: reference, media: image), fullRepresentationSize: CGSize(width: side, height: side), blurred: visual.hasSpoiler), attemptSynchronously: false)
+                if visual.hasSpoiler {
+                    let side = media.representationSide
+                    self.imageNode.setSignal(mediaGridMessagePhoto(account: context.account, userLocation: .peer(visual.message.id.peerId), photoReference: .message(message: reference, media: image), fullRepresentationSize: CGSize(width: side, height: side), blurred: true), attemptSynchronously: false)
+                } else {
+                    // Sharp at the tile's size, as the News cards' photos: Telegram's grid picture alone is decoded at
+                    // 400 px at most, soft in a bubble 276 pt wide.
+                    self.imageNode.setSignal(newsPostCard2k17Photo(context: context, userLocation: .peer(visual.message.id.peerId), photoReference: .message(message: reference, media: image), pixelSize: newsPostCard2k17PhotoPixelSize(dimensions: visual.dimensions, size: size)), attemptSynchronously: false)
+                }
             case let .file(file):
                 self.imageNode.setSignal(chatMessageVideoThumbnail(account: context.account, userLocation: .peer(visual.message.id.peerId), fileReference: .message(message: reference, media: file), blurred: visual.hasSpoiler), attemptSynchronously: false)
             default:

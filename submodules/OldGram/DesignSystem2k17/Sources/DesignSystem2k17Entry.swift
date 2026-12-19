@@ -63,7 +63,9 @@ public final class DesignSystem2k17Entry: OldGramDesignSystemEntry {
         case .user:
             // OldGram: a person's page is the reference's (ProfileScreen2k17): the account's own (Telegram's "My
             // Profile") and anyone else's, wherever Telegram opens a person's profile; Telegram's profile is behind
-            // what the page lacks.
+            // what the page lacks. A bot's page is this one too, made for a bot (its users under the name, «Открыть»
+            // for its mini app, its description on the details screen); the app keeps Telegram's profile for a bot
+            // whose profile is its widget page.
             return ProfileScreen2k17(context: context, peer: peer, isMyProfile: isMyProfile, openTelegramProfile: openTelegramProfile)
         case let .channel(channel):
             // OldGram: a broadcast channel's page is the reference's community page (ChannelScreen2k17), its posts the
@@ -82,10 +84,12 @@ public final class DesignSystem2k17Entry: OldGramDesignSystemEntry {
 
     public func makeChat(context: AccountContext, peer: EnginePeer, threadId: Int64?, openTelegramChat: @escaping OldGramOpenTelegramChat) -> ViewController? {
         // OldGram: the reference's dialog (DialogScreen2k17), wherever the app opens the chat plainly: a one-to-one chat
-        // with a person, a group chat (a basic group or a supergroup: the reference's «беседа»), and a forum's topic
-        // (`threadId`: the topic's own messages, its title on the bar). Telegram's chat is behind what the dialog does
-        // not do itself (attachments, voice, content it does not draw). A forum itself is the list of its topics
-        // (makeForum), never a dialog; a channel's direct messages (a monoforum) keep Telegram's. A broadcast channel's
+        // with a person or a bot (its keyboards, commands and «Запустить» drawn by the dialog), a group chat (a basic
+        // group or a supergroup: the reference's «беседа»), a forum's topic (`threadId`: the topic's own messages, its
+        // title on the bar) and a channel's direct messages (a monoforum), which the app asks for only for a
+        // subscriber: a person's dialog under the channel's name (its admins' list of threads stays Telegram's).
+        // Telegram's chat is behind what the dialog does not do itself (attachments, voice, content it does not draw).
+        // A forum itself is the list of its topics (makeForum), never a dialog. A broadcast channel's
         // chat is its page, the wall (ChannelScreen2k17), as the user asked: the page needs Telegram's profile behind it
         // (`openTelegramProfile`), which only makePeerProfile is given, so the app opens the page through the profile
         // route (its hook's `oldGramChatScreen`) and nil is returned here. The dialog's channel mode is what the page
@@ -98,7 +102,10 @@ public final class DesignSystem2k17Entry: OldGramDesignSystemEntry {
             return DialogScreen2k17(context: context, peer: peer, openTelegramChat: openTelegramChat)
         case let .channel(channel):
             if channel.flags.contains(.isMonoforum) {
-                return nil
+                guard threadId == nil else {
+                    return nil
+                }
+                return DialogScreen2k17(context: context, peer: peer, openTelegramChat: openTelegramChat)
             }
             if case .broadcast = channel.info {
                 return nil

@@ -72,6 +72,12 @@ extension Tokens2k17 {
         /// top is above the name's baseline (measured 11.0 on the reference's later version).
         public static let muteGlyphSize = CGSize(width: 12.0, height: 12.0)
         public static let muteGlyphTopAboveBaseline: CGFloat = 11.0
+        /// A pinned chat's glyph (MessagesIcon2k17.pin, a push pin leaning right, as Telegram's list marks its pinned chats;
+        /// the reference had no pinning): its box, its top above the time's baseline (its bottom a point under it, as the
+        /// time's digits stand on it) and the space between it and the time. The name stops nameTimeSpacing before it.
+        public static let pinGlyphSize = CGSize(width: 12.0, height: 12.0)
+        public static let pinGlyphTopAboveBaseline: CGFloat = 11.0
+        public static let pinGlyphTimeSpacing: CGFloat = 4.0
 
         /// The last message's time or date (digit heights give 12.8 to 13.0) and its baseline (measured 20.5), right
         /// aligned at rightInset.
@@ -174,10 +180,16 @@ extension Tokens2k17 {
             public let unreadDot: UIColor
             public let online: UIColor
             public let muteGlyph: UIColor
+            /// The pinned chat's glyph before the time: the mute glyph's grey.
+            public let pinGlyph: UIColor
             /// The swipe actions' backgrounds (UIKit draws their titles white).
             public let swipeDelete: UIColor
             public let swipeMute: UIColor
             public let swipeRead: UIColor
+            /// Pinning (green, as Telegram's pin action and the online dot) and the archive (slate, between the mute grey
+            /// and the read blue). Not the reference's: it had neither.
+            public let swipePin: UIColor
+            public let swipeArchive: UIColor
             /// The empty lists' text and the spinners.
             public let emptyText: UIColor
         }
@@ -193,7 +205,8 @@ extension Tokens2k17 {
         /// (#5a7090 measured, not More's #416380). The counter's blue measures #608ac6, the tab bar's selected blue; the
         /// muted counter (#c4c8cd), the dot (#80a0cc) and the online green (#68b059) come from the later screenshot and the
         /// promo. A draft's label, the failed mark and the delete action take the tab bar's badge red; the mute action is
-        /// grey, the read action the counter's blue.
+        /// grey, the read action the counter's blue, the pin action the online green, the archive action the media
+        /// description's slate blue (both not measured: the reference had neither).
         public static let day = Colors(
             barBackground: More.day.barBackground,
             barForeground: More.day.barForeground,
@@ -214,16 +227,19 @@ extension Tokens2k17 {
             unreadDot: UIColor(rgb: 0x80a0cc),
             online: UIColor(rgb: 0x68b059),
             muteGlyph: More.day.chevron,
+            pinGlyph: More.day.chevron,
             swipeDelete: TabBar.day.badge,
             swipeMute: Notifications.day.date,
             swipeRead: TabBar.day.selectedIcon,
+            swipePin: UIColor(rgb: 0x68b059),
+            swipeArchive: UIColor(rgb: 0x5e7494),
             emptyText: Notifications.day.date
         )
 
         /// The Night theme (PresentationTheme.overallDarkAppearance), on More's night mapping (not measured): the dark bar
         /// with More's night hairline under it, Friends' night band, the rows in More's night item colour, light text, More's
         /// night link blue for media, the night tab bar's blue for the counter, the dot and the read action, and More's night
-        /// badge grey for a muted counter and the mute action.
+        /// badge grey for a muted counter and the mute action; the pin and archive actions the day's, a little darker.
         public static let night = Colors(
             barBackground: More.night.barBackground,
             barForeground: More.night.barForeground,
@@ -244,9 +260,12 @@ extension Tokens2k17 {
             unreadDot: TabBar.night.selectedIcon,
             online: UIColor(rgb: 0x68b059),
             muteGlyph: More.night.chevron,
+            pinGlyph: More.night.chevron,
             swipeDelete: TabBar.night.badge,
             swipeMute: More.night.badge,
             swipeRead: TabBar.night.selectedIcon,
+            swipePin: UIColor(rgb: 0x569a48),
+            swipeArchive: UIColor(rgb: 0x4b6182),
             emptyText: More.night.secondaryText
         )
     }

@@ -11,8 +11,10 @@ import AvatarNode
 // story's picture (StoryViewer2k17MediaView) with rounded corners; over its top the progress segments
 // (StoryViewer2k17ProgressView), the author's round avatar, name and date, the ✕; over its bottom the caption, the pill
 // «Сообщение…» field (a reply to the author) and two round buttons, the megaphone (share) and «•••»
-// (StoryViewer2k17CircleButton). The glyphs are drawn in code after the reference's screenshots
-// (StoryViewer2k17Glyph). Every number and colour is Tokens2k17.Stories'.
+// (StoryViewer2k17CircleButton); in the middle the spinner over a story not in yet, or the message for a story the
+// viewer cannot show or that did not load in time (with «Открыть в Telegram»), or for stories that did not load at all.
+// The glyphs are drawn in code after the reference's screenshots (StoryViewer2k17Glyph). Every number and colour is
+// Tokens2k17.Stories'.
 
 /// What the card shows for the story on screen.
 struct StoryViewer2k17CardModel: Equatable {
@@ -385,6 +387,8 @@ final class StoryViewer2k17CardView: UIView {
     private var strings: StoryViewer2k17Strings
     private var isEditing: Bool = false
     private var spinnerTimer: SwiftSignalKit.Timer?
+    /// The viewer's stories did not load in time.
+    private var showsStoriesFailure: Bool = false
 
     var closePressed: (() -> Void)?
     var sharePressed: (() -> Void)?
@@ -486,6 +490,8 @@ final class StoryViewer2k17CardView: UIView {
         if let model = self.model {
             self.model = nil
             self.update(model: model)
+        } else {
+            self.updateNotice()
         }
     }
 
@@ -525,14 +531,7 @@ final class StoryViewer2k17CardView: UIView {
         self.authorView.isUserInteractionEnabled = model.authorOpensPage
         self.authorView.accessibilityTraits = model.authorOpensPage ? .button : .staticText
         self.captionLabel.text = model.caption
-        switch model.kind {
-        case .liveStream:
-            self.unsupportedLabel.text = self.strings.liveStream
-        case .unsupported:
-            self.unsupportedLabel.text = self.strings.unsupported
-        case .photo, .video:
-            self.unsupportedLabel.text = nil
-        }
+        self.updateNotice()
         self.progressView.accessibilityLabel = self.strings.position(model.segmentIndex, of: model.segmentCount)
         if !model.canReply && self.fieldView.textField.isFirstResponder {
             self.fieldView.textField.resignFirstResponder()
@@ -540,6 +539,36 @@ final class StoryViewer2k17CardView: UIView {
         if previous?.author.id != model.author.id || previous?.canReply != model.canReply {
             self.fieldView.textField.text = nil
         }
+        self.setNeedsLayout()
+    }
+
+    /// The message over the card: why the story is not shown (a live stream, a kind the viewer does not know, a story
+    /// that did not load in time), or that the stories themselves did not load (`showsStoriesFailure`, before any
+    /// story is known).
+    private func updateNotice() {
+        if self.model == nil && self.showsStoriesFailure {
+            self.unsupportedLabel.text = self.strings.storiesLoadFailed
+            return
+        }
+        switch self.model?.kind {
+        case .liveStream:
+            self.unsupportedLabel.text = self.strings.liveStream
+        case .unsupported:
+            self.unsupportedLabel.text = self.strings.unsupported
+        case .failed:
+            self.unsupportedLabel.text = self.strings.loadFailed
+        case .photo, .video, .none:
+            self.unsupportedLabel.text = nil
+        }
+    }
+
+    /// The stories did not load in time (no story known): the card says so, without the button.
+    func setStoriesFailure(_ failed: Bool) {
+        if self.showsStoriesFailure == failed {
+            return
+        }
+        self.showsStoriesFailure = failed
+        self.updateNotice()
         self.setNeedsLayout()
     }
 
@@ -652,16 +681,17 @@ final class StoryViewer2k17CardView: UIView {
 
         self.spinner.center = CGPoint(x: size.width * 0.5, y: size.height * 0.5)
 
-        let isUnsupported = model?.kind == .unsupported || model?.kind == .liveStream
+        let showsStoriesFailure = model == nil && self.showsStoriesFailure
+        let isUnsupported = model?.kind == .unsupported || model?.kind == .liveStream || model?.kind == .failed || showsStoriesFailure
         self.unsupportedLabel.isHidden = !isUnsupported
-        self.unsupportedButton.isHidden = !isUnsupported
+        self.unsupportedButton.isHidden = !isUnsupported || showsStoriesFailure
         if isUnsupported {
             let labelWidth = max(0.0, size.width - 64.0)
             let labelSize = self.unsupportedLabel.sizeThatFits(CGSize(width: labelWidth, height: CGFloat.greatestFiniteMagnitude))
-            let buttonHeight = Tokens2k17.Stories.unsupportedButtonHeight
+            let buttonHeight = showsStoriesFailure ? 0.0 : Tokens2k17.Stories.unsupportedButtonHeight
             let titleWidth = (self.strings.openInTelegram as NSString).size(withAttributes: [.font: Tokens2k17.Stories.unsupportedButtonFont]).width
             let buttonWidth = ceil(titleWidth) + 36.0
-            let totalHeight = ceil(labelSize.height) + 16.0 + buttonHeight
+            let totalHeight = ceil(labelSize.height) + (showsStoriesFailure ? 0.0 : 16.0 + buttonHeight)
             let top = floorToScreenPixels((size.height - totalHeight) * 0.5)
             self.unsupportedLabel.frame = CGRect(x: floorToScreenPixels((size.width - labelWidth) * 0.5), y: top, width: labelWidth, height: ceil(labelSize.height))
             self.unsupportedButton.frame = CGRect(x: floorToScreenPixels((size.width - buttonWidth) * 0.5), y: top + ceil(labelSize.height) + 16.0, width: buttonWidth, height: buttonHeight)

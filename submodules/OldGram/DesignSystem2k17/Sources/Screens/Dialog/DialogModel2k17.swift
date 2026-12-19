@@ -3,7 +3,8 @@ import UIKit
 import TelegramCore
 
 // OldGram: the model of the 2к17 dialog (Screens/Dialog), the reference app's screen of a one-to-one chat or a group chat, shared by its
-// data (DialogHistory2k17), its list (DialogList2k17View, DialogBubbles2k17Views) and its screen (DialogScreen2k17).
+// data (DialogHistory2k17), its list (DialogList2k17View, DialogBubbles2k17Views) and its screen (DialogScreen2k17); a
+// bot's keyboards (DialogBots2k17Views) are drawn from Telegram's markup.
 
 /// One message of the dialog as the list draws it (or one album: messages with the same grouping key in a row).
 struct Dialog2k17Message: Equatable {
@@ -139,6 +140,47 @@ struct Dialog2k17Header: Equatable {
     var slowMode: Dialog2k17SlowMode?
     /// A forum's topic: its title (the bar shows it, the forum's name under it); nil otherwise.
     var threadTitle: String?
+    /// The peer the bar shows when it is not the chat itself: a channel's direct messages (its monoforum) show the
+    /// channel's name and avatar. Nil otherwise (the bar shows `peer`).
+    var displayPeer: EnginePeer?
+}
+
+/// A bot's reply keyboard (Telegram's keyboard markup of the chat's newest message that has one, not an inline one):
+/// the dialog shows its buttons in the system keyboard's place.
+struct Dialog2k17ReplyKeyboard: Equatable {
+    /// The message that carries the keyboard (a callback or a button's request is about it).
+    let message: EngineMessage
+    let rows: [ReplyMarkupRow]
+    let flags: ReplyMarkupMessageFlags
+    /// The input field's placeholder while the keyboard is the chat's, if the bot gave one.
+    let placeholder: String?
+
+    static func ==(lhs: Dialog2k17ReplyKeyboard, rhs: Dialog2k17ReplyKeyboard) -> Bool {
+        return lhs.message.id == rhs.message.id && lhs.message.stableVersion == rhs.message.stableVersion && lhs.rows == rhs.rows && lhs.flags == rhs.flags && lhs.placeholder == rhs.placeholder
+    }
+
+    /// The keyboard of `message` (the history's newest message with a keyboard markup), or nil when its markup is an
+    /// inline one, hides the keyboard (no rows) or there is none.
+    init?(message: EngineMessage) {
+        for attribute in message.attributes {
+            guard let markup = attribute as? ReplyMarkupMessageAttribute else {
+                continue
+            }
+            if markup.flags.contains(.inline) || markup.rows.isEmpty {
+                return nil
+            }
+            self.message = message
+            self.rows = markup.rows
+            self.flags = markup.flags
+            if let placeholder = markup.placeholder, !placeholder.isEmpty {
+                self.placeholder = placeholder
+            } else {
+                self.placeholder = nil
+            }
+            return
+        }
+        return nil
+    }
 }
 
 /// Slow mode holding the account back.
@@ -182,4 +224,6 @@ enum Dialog2k17MessageAction {
     case openInTelegram(Dialog2k17Message)
     /// A channel post's comments row: the 2к17 «Запись» screen (PostScreen2k17) with its comments.
     case openComments(Dialog2k17Message)
+    /// A button of a bot's inline keyboard under a bubble: `message` is the album's message that carries the keyboard.
+    case inlineButton(Dialog2k17Message, message: EngineMessage, button: ReplyMarkupButton)
 }

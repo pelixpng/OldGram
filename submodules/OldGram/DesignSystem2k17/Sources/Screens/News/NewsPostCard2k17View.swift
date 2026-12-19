@@ -3,6 +3,7 @@ import UIKit
 import CoreText
 import AsyncDisplayKit
 import Display
+import SwiftSignalKit
 import TelegramCore
 import TelegramPresentationData
 import AccountContext
@@ -54,6 +55,113 @@ private func newsPostCard2k17LineCount(_ text: String, font: UIFont, width: CGFl
     let height = (text as NSString).boundingRect(with: CGSize(width: width, height: CGFloat.greatestFiniteMagnitude), options: [.usesLineFragmentOrigin], attributes: [.font: font], context: nil).height
     let lines = Int((height / font.lineHeight).rounded())
     return max(1, min(maxLines, lines))
+}
+
+// MARK: - Photos
+
+/// The pixels of a picture `dimensions` big drawn aspect-filled into a box `size` points big on this screen: what its
+/// representation must have for it to be sharp there.
+func newsPostCard2k17PhotoPixelSize(dimensions: CGSize, size: CGSize) -> CGSize {
+    let filled = dimensions.aspectFilled(size)
+    return CGSize(width: ceil(filled.width * UIScreenScale), height: ceil(filled.height * UIScreenScale))
+}
+
+/// Telegram's picture of a photo for a box whose picture takes `pixelSize` pixels, sharp at that size. Telegram's grid
+/// picture (mediaGridMessagePhoto: the blurred stand-in, then the photo as it comes in) shows until the representation
+/// for that size is on the device, then that representation itself, decoded at the size it is drawn. The grid picture
+/// alone is made for a chat's small media tiles and decodes every photo at 400 px at most, which made a photo across
+/// the card soft on a 2x or 3x screen. The representation is the one Telegram's chats load for such a size (the smallest
+/// at least as big, else the largest; of a progressive one, the bytes that size needs), fetched at once.
+func newsPostCard2k17Photo(context: AccountContext, userLocation: MediaResourceUserLocation, photoReference: ImageMediaReference, pixelSize: CGSize) -> Signal<(TransformImageArguments) -> DrawingContext?, NoError> {
+    let gridPicture = mediaGridMessagePhoto(account: context.account, userLocation: userLocation, photoReference: photoReference, fullRepresentationSize: pixelSize)
+    let resources = context.engine.resources
+    let representations = photoReference.media.representations
+
+    // The representation's bytes once they are all on the device, nil until then (at once, and while they load).
+    let fullData: Signal<Data?, NoError>
+    if let representation = progressiveImageRepresentation(representations), let range = representationFetchRangeForDisplayAtSize(representation: representation, dimension: Int(pixelSize.width)), let byteSize = representation.progressiveSizes.last {
+        let data = resources.rangeData(resource: EngineMediaResource(representation.resource), size: Int64(byteSize), range: range)
+        |> map { data, isComplete -> Data? in
+            return isComplete ? data : nil
+        }
+        let fetch = resources.fetch(reference: photoReference.resourceReference(representation.resource), userLocation: userLocation, userContentType: .image, range: (range, .default), statsCategory: .image)
+        fullData = newsPostCard2k17WhileFetching(.single(nil) |> then(data), fetch: fetch)
+    } else if let representation = photoReference.media.representationForDisplayAtSize(PixelDimensions(width: Int32(min(pixelSize.width, 10000.0)), height: Int32(min(pixelSize.height, 10000.0)))) {
+        let data = resources.data(resource: EngineMediaResource(representation.resource))
+        |> map { data -> Data? in
+            return data.isComplete ? data.read() : nil
+        }
+        let fetch = resources.fetch(reference: photoReference.resourceReference(representation.resource), userLocation: userLocation, userContentType: .image, statsCategory: .image)
+        fullData = newsPostCard2k17WhileFetching(data, fetch: fetch)
+    } else {
+        return gridPicture
+    }
+
+    return fullData
+    |> distinctUntilChanged(isEqual: { lhs, rhs in
+        return (lhs == nil) == (rhs == nil)
+    })
+    |> mapToSignal { data -> Signal<(TransformImageArguments) -> DrawingContext?, NoError> in
+        if let data {
+            return .single(newsPostCard2k17PhotoDrawing(data: data))
+        } else {
+            return gridPicture
+        }
+    }
+}
+
+/// `data`'s values while `fetch` runs (it is started with the subscription and stopped with it).
+private func newsPostCard2k17WhileFetching<T, E>(_ data: Signal<Data?, NoError>, fetch: Signal<T, E>) -> Signal<Data?, NoError> {
+    return Signal { subscriber in
+        let fetchDisposable = fetch.start()
+        let dataDisposable = data.start(next: { value in
+            subscriber.putNext(value)
+        }, completed: {
+            subscriber.putCompletion()
+        })
+        return ActionDisposable {
+            fetchDisposable.dispose()
+            dataDisposable.dispose()
+        }
+    }
+}
+
+/// Draws a photo's file aspect-filled into the picture's box (as the grid picture does), decoded at the pixels it takes
+/// there: sharp, and no more pixels decoded than are shown.
+private func newsPostCard2k17PhotoDrawing(data: Data) -> (TransformImageArguments) -> DrawingContext? {
+    return { arguments in
+        guard let context = DrawingContext(size: arguments.drawingSize, scale: arguments.scale ?? 0.0, opaque: arguments.corners.isEmpty && arguments.intrinsicInsets == .zero, clear: true) else {
+            return nil
+        }
+        let drawingRect = arguments.drawingRect
+        let fittedSize = arguments.imageSize.aspectFilled(arguments.boundingSize).fitted(arguments.imageSize)
+        let fittedRect = CGRect(origin: CGPoint(x: drawingRect.origin.x + (drawingRect.size.width - fittedSize.width) / 2.0, y: drawingRect.origin.y + (drawingRect.size.height - fittedSize.height) / 2.0), size: fittedSize)
+
+        var image: CGImage?
+        var orientation: UIImage.Orientation = .up
+        if let source = CGImageSourceCreateWithData(data as CFData, nil) {
+            let maxPixelSize = max(1, Int(ceil(max(fittedSize.width, fittedSize.height) * context.scale)))
+            let options: [CFString: Any] = [
+                kCGImageSourceThumbnailMaxPixelSize: maxPixelSize,
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceShouldCacheImmediately: true
+            ]
+            image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+            orientation = imageOrientationFromSource(source)
+        }
+
+        context.withFlippedContext { c in
+            c.setBlendMode(.copy)
+            c.setFillColor((arguments.emptyColor ?? UIColor.white).cgColor)
+            c.fill(drawingRect)
+            if let image {
+                c.interpolationQuality = .high
+                drawImage(context: c, image: image, orientation: orientation, in: fittedRect)
+            }
+        }
+        addCorners(context, arguments: arguments)
+        return context
+    }
 }
 
 // MARK: - Strings
@@ -1805,6 +1913,11 @@ private final class NewsPostMediaTile2k17View: UIView {
     private var layoutPlaceholder: UIColor?
     /// The colour under the picture until it is in: a photo's placeholder, a video's dark box.
     private var placeholderColor: UIColor?
+    /// A photo (not a spoiler's) whose picture is loaded by `updateLayout`, at the size the tile shows it.
+    private var photo: (context: AccountContext, reference: ImageMediaReference, peerId: EnginePeer.Id)?
+    /// The pixels the photo's picture now loaded is for: a larger tile (the card wider, turned to landscape) loads it
+    /// again for its size, a smaller one keeps it.
+    private var photoPixelSize: CGSize?
 
     var pressed: ((EngineMessage.Id) -> Void)?
 
@@ -1864,6 +1977,8 @@ private final class NewsPostMediaTile2k17View: UIView {
         self.messageId = nil
         self.mediaId = nil
         self.layoutSize = nil
+        self.photo = nil
+        self.photoPixelSize = nil
         self.isMediaHidden = false
     }
 
@@ -1915,11 +2030,20 @@ private final class NewsPostMediaTile2k17View: UIView {
             self.mediaId = mediaId
             self.isBlurred = item.hasSpoiler
             self.layoutSize = nil
+            self.photo = nil
+            self.photoPixelSize = nil
             let reference = MessageReference(item.message._asMessage())
             switch item.media {
             case let .image(image):
-                let side = Tokens2k17.NewsFeed.Media.representationSide
-                self.imageNode.setSignal(mediaGridMessagePhoto(account: context.account, userLocation: .peer(item.message.id.peerId), photoReference: .message(message: reference, media: image), fullRepresentationSize: CGSize(width: side, height: side), blurred: item.hasSpoiler), attemptSynchronously: false)
+                let photoReference: ImageMediaReference = .message(message: reference, media: image)
+                if item.hasSpoiler {
+                    // A spoiler is drawn blurred: Telegram's grid picture of its thumbnail is all it needs.
+                    let side = Tokens2k17.NewsFeed.Media.representationSide
+                    self.imageNode.setSignal(mediaGridMessagePhoto(account: context.account, userLocation: .peer(item.message.id.peerId), photoReference: photoReference, fullRepresentationSize: CGSize(width: side, height: side), blurred: true), attemptSynchronously: false)
+                } else {
+                    // Loaded by updateLayout, which knows the size it is shown at (newsPostCard2k17Photo).
+                    self.photo = (context, photoReference, item.message.id.peerId)
+                }
             case let .file(file):
                 self.imageNode.setSignal(chatMessageVideoThumbnail(account: context.account, userLocation: .peer(item.message.id.peerId), fileReference: .message(message: reference, media: file), blurred: item.hasSpoiler), attemptSynchronously: false)
             default:
@@ -1933,6 +2057,15 @@ private final class NewsPostMediaTile2k17View: UIView {
     func updateLayout(item: NewsPostVisualMedia2k17, size: CGSize) {
         let bounds = CGRect(origin: CGPoint(), size: size)
         self.imageNode.frame = bounds
+        if let photo = self.photo, size.width > 0.0, size.height > 0.0 {
+            let pixelSize = newsPostCard2k17PhotoPixelSize(dimensions: item.dimensions, size: size)
+            if let current = self.photoPixelSize, current.width >= pixelSize.width, current.height >= pixelSize.height {
+                // The picture loaded is big enough: it is drawn at the new size from the same file.
+            } else {
+                self.photoPixelSize = pixelSize
+                self.imageNode.setSignal(newsPostCard2k17Photo(context: photo.context, userLocation: .peer(photo.peerId), photoReference: photo.reference, pixelSize: pixelSize), attemptSynchronously: false)
+            }
+        }
         let placeholderColor = self.placeholderColor ?? UIColor.clear
         if self.layoutSize != size || self.layoutPlaceholder != placeholderColor {
             self.layoutSize = size
@@ -1976,6 +2109,10 @@ private final class NewsPostLinkCard2k17View: NewsPostDimming2k17Control {
     private var imageId: EngineMedia.Id?
     private var imageDimensions = CGSize()
     private var layoutSize: CGSize?
+    /// The picture, loaded by `updateLayout` at the size the card shows it (newsPostCard2k17Photo), and the pixels the
+    /// load now running is for (a larger card loads it again for its size).
+    private var photo: (context: AccountContext, reference: ImageMediaReference, peerId: EnginePeer.Id)?
+    private var photoPixelSize: CGSize?
 
     override init(frame: CGRect) {
         self.imageNode = TransformImageNode()
@@ -2022,6 +2159,8 @@ private final class NewsPostLinkCard2k17View: NewsPostDimming2k17Control {
         self.imageNode.reset()
         self.imageId = nil
         self.layoutSize = nil
+        self.photo = nil
+        self.photoPixelSize = nil
     }
 
     func update(context: AccountContext, message: EngineMessage, content: TelegramMediaWebpageLoadedContent, image: TelegramMediaImage, colors: Tokens2k17.NewsFeed.Colors, strings: NewsPostCard2k17Strings) {
@@ -2046,7 +2185,10 @@ private final class NewsPostLinkCard2k17View: NewsPostDimming2k17Control {
             self.imageId = image.imageId
             self.imageDimensions = largestImageRepresentation(image.representations)?.dimensions.cgSize ?? CGSize(width: 1.0, height: 1.0)
             self.layoutSize = nil
-            self.imageNode.setSignal(chatWebpageSnippetPhoto(account: context.account, userLocation: .peer(message.id.peerId), photoReference: .message(message: MessageReference(message._asMessage()), media: image), placeholderColor: colors.photoPlaceholder), attemptSynchronously: false)
+            // Loaded by updateLayout, which knows the size it is shown at. (Telegram's link snippet picture is a 120 px
+            // thumbnail, made for a chat's small preview: soft across the card.)
+            self.photo = (context, .message(message: MessageReference(message._asMessage()), media: image), message.id.peerId)
+            self.photoPixelSize = nil
         }
         self.setNeedsLayout()
     }
@@ -2057,6 +2199,15 @@ private final class NewsPostLinkCard2k17View: NewsPostDimming2k17Control {
 
         let imageSize = CGSize(width: size.width, height: link.photoHeight)
         self.imageNode.frame = CGRect(origin: CGPoint(), size: imageSize)
+        if let photo = self.photo, imageSize.width > 0.0, imageSize.height > 0.0 {
+            let pixelSize = newsPostCard2k17PhotoPixelSize(dimensions: self.imageDimensions, size: imageSize)
+            if let current = self.photoPixelSize, current.width >= pixelSize.width, current.height >= pixelSize.height {
+                // The picture loaded is big enough: it is drawn at the new size from the same file.
+            } else {
+                self.photoPixelSize = pixelSize
+                self.imageNode.setSignal(newsPostCard2k17Photo(context: photo.context, userLocation: .peer(photo.peerId), photoReference: photo.reference, pixelSize: pixelSize), attemptSynchronously: false)
+            }
+        }
         if self.layoutSize != imageSize {
             self.layoutSize = imageSize
             let apply = self.imageNode.asyncLayout()(TransformImageArguments(corners: ImageCorners(), imageSize: self.imageDimensions.aspectFilled(imageSize), boundingSize: imageSize, intrinsicInsets: UIEdgeInsets(), emptyColor: colors.photoPlaceholder))

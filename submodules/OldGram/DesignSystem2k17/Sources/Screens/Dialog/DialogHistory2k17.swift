@@ -40,6 +40,11 @@ import TextFormat
 // - A forum's topic is the chat's thread (Telegram's `.replyThread` location of a forum topic): its history, its read
 //   state, its typing, its notification setting; messages are sent to it as answers to its root. A closed topic takes
 //   no messages unless the account may manage topics.
+// - A channel's direct messages (its monoforum, `isMonoforum`), seen by a subscriber, read as Telegram's chat reads them
+//   for one: the whole chat (`.peer`: the subscriber sees only its own thread), sent to without a thread (the server
+//   puts the message in the subscriber's thread), read and typed in as a person's chat; the bar shows the channel.
+// - A bot's chat: its reply keyboard (the history view's newest message with a keyboard markup) and its start
+//   (startBot: Telegram's /start, after unblocking a blocked bot) as Telegram's chat has them.
 
 /// How «Вступить в беседу» / «Подписаться» ended (DialogHistory2k17.join), for the screen to say so as Telegram's chat
 /// does. Not Equatable: JoinChatWebView is not.
@@ -134,6 +139,9 @@ private struct DialogHistory2k17Page {
     /// The message the window is around, when it is one (a window around a message to show: that message's place, also
     /// when the message itself is not there).
     let anchorIndex: EngineMessage.Index?
+    /// The chat's newest message with a keyboard markup (the view's top indexed message, as Telegram's chat reads a
+    /// bot's reply keyboard from it), whatever the window shows.
+    let keyboardMessage: EngineMessage?
 }
 
 /// A message the dialog was asked to show (DialogHistory2k17.showMessage), until its row is known.
@@ -193,6 +201,8 @@ private struct DialogHistory2k17HeaderValues {
     var isDiscussionGroup: Bool = false
     /// A forum's topic, once its stored info is read.
     var thread: DialogHistory2k17ThreadValues?
+    /// A channel's direct messages: the channel (the bar shows it).
+    var displayPeer: EnginePeer?
 }
 
 /// A forum topic's stored info, as the bar and the composer need it.
@@ -628,8 +638,10 @@ final class DialogHistory2k17 {
     private let peerId: EnginePeer.Id
     /// A forum's topic, or nil.
     private let threadId: Int64?
-    /// A basic group, a supergroup or a channel (by its id), not a person.
+    /// A basic group, a supergroup or a channel (by its id), not a person nor a channel's direct messages.
     private let isGroup: Bool
+    /// A channel's direct messages (a monoforum), opened by a subscriber: read and written as a person's chat.
+    private let isMonoforum: Bool
     /// A broadcast channel: known once its stored peer is read (before the first rows).
     private var isBroadcast = false
     /// Where the history, the reads and the sends go: the chat, or a forum's topic (Telegram's chat location of a topic).
@@ -723,6 +735,23 @@ final class DialogHistory2k17 {
     private let headerDisposable = MetaDisposable()
     private let keepUpdatedDisposable = MetaDisposable()
 
+    /// A bot's reply keyboard: the chat's newest message with a keyboard markup, while it is a keyboard; main queue.
+    var replyKeyboard: Signal<Dialog2k17ReplyKeyboard?, NoError> {
+        return self.replyKeyboardPromise.get()
+    }
+    private let replyKeyboardPromise = ValuePromise<Dialog2k17ReplyKeyboard?>(nil, ignoreRepeated: true)
+
+    /// How many incoming messages the chat (the topic) has unread, as its badge in the chat list counts them; main
+    /// queue. Read from start().
+    var unreadCount: Signal<Int, NoError> {
+        return self.unreadCountPromise.get()
+    }
+    private let unreadCountPromise = ValuePromise<Int>(0, ignoreRepeated: true)
+    private let unreadCountDisposable = MetaDisposable()
+    /// A bot being started (startBot), until the request ends.
+    private(set) var isStartingBot = false
+    private let startBotDisposable = MetaDisposable()
+
     /// How the last join ended (join()); main queue.
     var joinResult: Signal<Dialog2k17JoinResult, NoError> {
         return self.joinResultPipe.signal()
@@ -732,11 +761,13 @@ final class DialogHistory2k17 {
     private(set) var isJoining = false
 
     /// `threadId`: a forum's topic (its dialog: the topic's messages, sending, reading and typing), else nil.
-    init(context: AccountContext, peerId: EnginePeer.Id, threadId: Int64? = nil) {
+    /// `isMonoforum`: `peerId` is a channel's direct messages, opened by a subscriber.
+    init(context: AccountContext, peerId: EnginePeer.Id, threadId: Int64? = nil, isMonoforum: Bool = false) {
         self.context = context
         self.peerId = peerId
         self.threadId = threadId
-        self.isGroup = dialogHistory2k17IsGroup(peerId)
+        self.isMonoforum = isMonoforum
+        self.isGroup = !isMonoforum && dialogHistory2k17IsGroup(peerId)
         self.membershipAllowsReading = !self.isGroup
         if let threadId {
             // As Telegram's chat opens a forum topic (its location before the thread's info is fetched).
@@ -762,6 +793,8 @@ final class DialogHistory2k17 {
         self.typingDisposable.dispose()
         self.headerDisposable.dispose()
         self.keepUpdatedDisposable.dispose()
+        self.unreadCountDisposable.dispose()
+        self.startBotDisposable.dispose()
         if self.isReportingTyping {
             self.context.account.updateLocalInputActivity(peerId: self.activitySpace, activity: .typingText, isPresent: false)
         }
@@ -780,6 +813,7 @@ final class DialogHistory2k17 {
         self.subscribeHeader()
         self.subscribeReadGate()
         self.subscribeTyping()
+        self.subscribeUnreadCount()
 
         // The first window: around the message to show if there is one by then (showMessage), else around the message
         // of interest when the chat (the topic) has unread messages, else the newest ones. The stored peer says first
@@ -1122,6 +1156,35 @@ final class DialogHistory2k17 {
         })
     }
 
+    /// Starts the bot as Telegram's chat does on its «Start» (ChatControllerImpl.startBot): its /start (the engine's
+    /// requestStartBot without a parameter), after unblocking it first when the account blocked it (Telegram's chat
+    /// unblocks and starts again). The message shows as the account's own; the list goes to the bottom. Once at a time.
+    func startBot(unblock: Bool) {
+        if self.isStartingBot {
+            return
+        }
+        self.isStartingBot = true
+        let engine = self.context.engine
+        let botPeerId = self.peerId
+        let start: Signal<Void, NoError> = engine.messages.requestStartBot(botPeerId: botPeerId, payload: nil)
+        let signal: Signal<Void, NoError>
+        if unblock {
+            signal = engine.privacy.requestUpdatePeerIsBlocked(peerId: botPeerId, isBlocked: false)
+            |> then(start)
+        } else {
+            signal = start
+        }
+        if self.currentState.canLoadNewer {
+            self.jumpToBottom()
+        }
+        self.sentCount += 1
+        self.updateState()
+        self.startBotDisposable.set((signal
+        |> deliverOnMainQueue).start(completed: { [weak self] in
+            self?.isStartingBot = false
+        }))
+    }
+
     /// Mutes the chat (a forum topic: the topic) for good, or unmutes it, by what the bar shows now (as the profile's
     /// «Уведомления»; a channel's «Выключить уведомления» / «Включить уведомления»).
     func toggleMuted() {
@@ -1139,7 +1202,8 @@ final class DialogHistory2k17 {
         self.page = nil
 
         let peerId = self.peerId
-        let isThread = self.threadId != nil
+        let threadId = self.threadId
+        let isThread = threadId != nil
         let calendar = Calendar.current
         let account = self.context.account
         // A forum topic's messages: the chat's history of that thread (its read state is the topic's).
@@ -1210,6 +1274,11 @@ final class DialogHistory2k17 {
                     dayStart: days.dayStart(message.timestamp)
                 ))
             }
+            // A bot's reply keyboard, as Telegram's chat takes it (ChatHistoryListNode): a topic's only from the topic.
+            var keyboardMessage = view.topTaggedMessages.first.map { EngineMessage($0) }
+            if let threadId, keyboardMessage?.threadId != threadId {
+                keyboardMessage = nil
+            }
             let edges = DialogHistory2k17Edges(
                 hasStoredEarlier: view.earlierId != nil,
                 holeEarlier: view.holeEarlier,
@@ -1225,7 +1294,8 @@ final class DialogHistory2k17 {
                 isLoading: isLoading,
                 edges: edges,
                 maxReadIndex: view.maxReadIndex,
-                anchorIndex: anchorIndex
+                anchorIndex: anchorIndex,
+                keyboardMessage: keyboardMessage
             )
         }
         self.historyDisposable.set((pages
@@ -1240,6 +1310,10 @@ final class DialogHistory2k17 {
         }
         let previous = self.page
         self.page = page
+        if !page.isLoading {
+            // (A window coming in may not know the keyboard yet: the last one known stays until it is in.)
+            self.replyKeyboardPromise.set(page.keyboardMessage.flatMap { Dialog2k17ReplyKeyboard(message: $0) })
+        }
 
         // A window coming in: the rows shown stay as they are (none yet on the first one).
         if page.isLoading {
@@ -1483,15 +1557,95 @@ final class DialogHistory2k17 {
         }))
     }
 
+    // MARK: The unread count
+
+    /// The chat's (the topic's) unread incoming messages, as its chat list badge counts them.
+    private func subscribeUnreadCount() {
+        let engine = self.context.engine
+        let count: Signal<Int, NoError>
+        if let threadId = self.threadId {
+            count = engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.ThreadInfo(peerId: self.peerId, threadId: threadId))
+            |> map { info -> Int in
+                return max(0, Int(info?.incomingUnreadCount ?? 0))
+            }
+        } else {
+            count = engine.data.subscribe(TelegramEngine.EngineData.Item.Messages.PeerReadCounters(id: self.peerId))
+            |> map { counters -> Int in
+                return max(0, Int(counters.count))
+            }
+        }
+        self.unreadCountDisposable.set((count
+        |> distinctUntilChanged
+        |> deliverOnMainQueue).start(next: { [weak self] value in
+            self?.unreadCountPromise.set(value)
+        }))
+    }
+
     // MARK: The bar
 
-    /// Watches the bar's data: a person's or a group's.
+    /// Watches the bar's data: a person's, a group's, or a channel's direct messages'.
     private func subscribeHeader() {
-        if self.isGroup {
+        if self.isMonoforum {
+            self.subscribeMonoforumHeader()
+        } else if self.isGroup {
             self.subscribeGroupHeader()
         } else {
             self.subscribePersonHeader()
         }
+    }
+
+    /// A channel's direct messages: the chat (its notification settings, the groups' default, as Telegram files it), the
+    /// channel it belongs to (the bar's name and avatar) and whether someone of the channel types in it (anyone but the
+    /// account: the channel writes there through its admins).
+    private func subscribeMonoforumHeader() {
+        let peerId = self.peerId
+        let accountPeerId = self.context.account.peerId
+        let engine = self.context.engine
+        let typing = self.context.account.peerInputActivities(peerId: self.activitySpace)
+        |> map { activities -> Bool in
+            for (activityPeerId, activity) in activities {
+                if activityPeerId != accountPeerId && dialogHistory2k17IsTyping(activity) {
+                    return true
+                }
+            }
+            return false
+        }
+        |> distinctUntilChanged
+
+        let peerAndChannel = engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
+        |> mapToSignal { peer -> Signal<(EnginePeer?, EnginePeer?), NoError> in
+            guard case let .channel(channel)? = peer, let linkedMonoforumId = channel.linkedMonoforumId else {
+                return .single((peer, nil))
+            }
+            return engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.Peer(id: linkedMonoforumId))
+            |> map { mainChannel -> (EnginePeer?, EnginePeer?) in
+                return (peer, mainChannel)
+            }
+        }
+
+        self.headerDisposable.set((combineLatest(
+            peerAndChannel,
+            engine.data.subscribe(
+                TelegramEngine.EngineData.Item.Peer.NotificationSettings(id: peerId),
+                TelegramEngine.EngineData.Item.NotificationSettings.Global()
+            ),
+            typing
+        )
+        |> deliverOnMainQueue).start(next: { [weak self] peers, settings, isTyping in
+            guard let self else {
+                return
+            }
+            let (notificationSettings, globalSettings) = settings
+            self.headerValues = DialogHistory2k17HeaderValues(
+                peer: peers.0,
+                presence: nil,
+                muteState: notificationSettings.muteState,
+                chatsNotify: globalSettings.groupChats.enabled,
+                isTyping: isTyping,
+                displayPeer: peers.1
+            )
+            self.updateHeader()
+        }))
     }
 
     /// Watches the person, their presence, the chat's notification settings (and the private chats' default) and
@@ -1651,6 +1805,7 @@ final class DialogHistory2k17 {
         header.peer = values.peer
         header.presence = values.presence
         header.isTyping = values.isTyping
+        header.displayPeer = values.displayPeer
         if self.isGroup {
             header.memberCount = dialogHistory2k17MemberCount(values.peer, participantCount: values.participantCount)
             header.typingPeers = values.typingPeers

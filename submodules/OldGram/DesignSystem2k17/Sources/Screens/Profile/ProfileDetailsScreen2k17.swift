@@ -18,7 +18,8 @@ import UndoUI
 // (the business address, the username) and the gifts' header ("5 подарков"), which opens Telegram's gifts. Only what
 // Telegram knows is shown: a row without a value is left out, and a block without rows. A long press on a row copies
 // its value, with Telegram's toast. The screen follows the page's data (ProfileData2k17), so that it changes with the
-// page. Metrics and colours are Tokens2k17.Profile.Details' (the header's Tokens2k17.Profile.Header's, the bar's
+// page. A bot's has «бот» (or its users) under its name and «Описание» (its short description, else its description)
+// where a person's has «Статус». Metrics and colours are Tokens2k17.Profile.Details' (the header's Tokens2k17.Profile.Header's, the bar's
 // Tokens2k17.More's).
 final class ProfileDetailsScreen2k17: ViewController {
     private let context: AccountContext
@@ -158,18 +159,26 @@ final class ProfileDetailsScreen2k17: ViewController {
         if let addressName = peer.addressName, !addressName.isEmpty {
             username = addressName
         }
+        let bot = profileScreen2k17Bot(peer)
         let header = ProfileHeaderTop2k17Model(
             peer: peer,
             name: peer.displayTitle(strings: telegramStrings, displayOrder: self.presentationData.nameDisplayOrder),
-            status: strings.status(presence: state.presence, isMyProfile: self.data.isMyProfile, dateFormatter: self.dateFormatter, now: now),
-            showsDevice: self.showsDevice(presence: state.presence, now: now),
+            status: bot.map { strings.botStatus(subscriberCount: $0.subscriberCount) } ?? strings.status(presence: state.presence, isMyProfile: self.data.isMyProfile, dateFormatter: self.dateFormatter, now: now),
+            showsDevice: bot == nil && self.showsDevice(presence: state.presence, now: now),
             details: strings.details(birthday: state.birthday, businessAddress: state.businessAddress, username: username)
         )
 
         var sections: [ProfileDetails2k17Section] = []
 
-        // «Статус»: the bio, in a block of its own, as the reference's status.
-        if let about = state.about, !about.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        // «Статус»: the bio, in a block of its own, as the reference's status. A bot's «Описание»: its short
+        // description (Telegram's profile shows it), else what its empty chat says about it.
+        if bot != nil {
+            if let description = state.about ?? state.botDescription {
+                sections.append(ProfileDetails2k17Section(title: nil, rows: [
+                    ProfileDetails2k17Row(kind: .info(title: strings.detailsDescription), value: description, copiedText: telegramStrings.Conversation_TextCopied)
+                ]))
+            }
+        } else if let about = state.about, !about.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             sections.append(ProfileDetails2k17Section(title: nil, rows: [
                 ProfileDetails2k17Row(kind: .info(title: strings.detailsStatus), value: about, copiedText: telegramStrings.Conversation_TextCopied)
             ]))

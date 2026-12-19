@@ -17,7 +17,9 @@ import AccountContext
 // account sends, keeps to the bottom while it is there as messages come in, and follows the keyboard. It goes to the
 // message the dialog is asked to show (the state's `focus`, one jump at a time): its row in the middle of the screen,
 // tinted for a moment once the screen is shown. Taps and long presses go to the screen as Dialog2k17MessageAction; the
-// messages on screen as their ids, for reading.
+// messages on screen as their ids, for reading. A round button at its bottom right (ours: the reference had none) goes
+// down to the newest messages when the list is far from them or they are not loaded, with the chat's unread count; in a
+// bot's chat (`showsInlineKeyboards`) the bots' inline keyboards are drawn under their bubbles.
 final class DialogList2k17View: UIView, UITableViewDataSource, UITableViewDelegate {
     private struct Row {
         let key: Dialog2k17ItemKey
@@ -39,6 +41,9 @@ final class DialogList2k17View: UIView, UITableViewDataSource, UITableViewDelega
     /// While the first window loads.
     private let loadingSpinner: UIActivityIndicatorView
     private let emptyLabel: UILabel
+    /// The round button that goes down to the newest messages, and the unread count on it.
+    private let goDownButton: Dialog2k17GoDownButton
+    private var unreadCount = 0
 
     private var state: Dialog2k17State?
     private var rows: [Row] = []
@@ -72,6 +77,8 @@ final class DialogList2k17View: UIView, UITableViewDataSource, UITableViewDelega
     var loadNewer: (() -> Void)?
     /// The message ids now visible (each album's every message), whenever that set changes.
     var visibleMessagesChanged: (([EngineMessage.Id]) -> Void)?
+    /// The go-down button was pressed: the screen takes the history to its newest messages (the list scrolls itself).
+    var goDownPressed: (() -> Void)?
 
     /// The chat is a group: every incoming bubble leaves the avatars' column on its left, the rows whose messages show
     /// their author's avatar (`Dialog2k17Message.showsAuthorAvatar`) have it there, and service rows are the
@@ -94,6 +101,18 @@ final class DialogList2k17View: UIView, UITableViewDataSource, UITableViewDelega
     var isChannel: Bool = false {
         didSet {
             if self.isChannel != oldValue {
+                self.params = nil
+                self.setNeedsLayout()
+                self.layoutIfNeeded()
+            }
+        }
+    }
+
+    /// A bot's chat: its messages' inline keyboards under their bubbles. False until set; set it before the first state,
+    /// or every row is laid out again.
+    var showsInlineKeyboards: Bool = false {
+        didSet {
+            if self.showsInlineKeyboards != oldValue {
                 self.params = nil
                 self.setNeedsLayout()
                 self.layoutIfNeeded()
@@ -141,6 +160,7 @@ final class DialogList2k17View: UIView, UITableViewDataSource, UITableViewDelega
         self.emptyLabel.textAlignment = .center
         self.emptyLabel.numberOfLines = 1
         self.emptyLabel.isHidden = true
+        self.goDownButton = Dialog2k17GoDownButton()
 
         super.init(frame: CGRect())
 
@@ -154,6 +174,16 @@ final class DialogList2k17View: UIView, UITableViewDataSource, UITableViewDelega
         self.addSubview(self.tableView)
         self.addSubview(self.loadingSpinner)
         self.addSubview(self.emptyLabel)
+        self.addSubview(self.goDownButton)
+
+        self.goDownButton.pressed = { [weak self] in
+            guard let self else {
+                return
+            }
+            // To the newest rows loaded now; the history brings the newest ones if they are not (the list follows).
+            self.scrollToBottom(animated: true)
+            self.goDownPressed?()
+        }
 
         self.updateColors()
     }
@@ -208,6 +238,7 @@ final class DialogList2k17View: UIView, UITableViewDataSource, UITableViewDelega
         }
         self.layoutOverlays()
         self.reportVisibleMessages()
+        self.updateGoDown(animated: true)
     }
 
     /// To the newest rows loaded; while newer messages are still to come (the screen asked the history for them), the
@@ -215,6 +246,16 @@ final class DialogList2k17View: UIView, UITableViewDataSource, UITableViewDelega
     func scrollToBottom(animated: Bool) {
         self.followsBottom = true
         self.scrollToBottomOffset(animated: animated)
+        self.updateGoDown(animated: true)
+    }
+
+    /// The chat's unread incoming messages: the go-down button's badge while there are any.
+    func setUnreadCount(_ count: Int) {
+        if self.unreadCount == count {
+            return
+        }
+        self.unreadCount = count
+        self.updateGoDownContent()
     }
 
     /// The screen is shown (between its viewDidAppear and viewDidDisappear): the tint of the message the dialog went to
@@ -273,6 +314,30 @@ final class DialogList2k17View: UIView, UITableViewDataSource, UITableViewDelega
         self.loadingSpinner.color = colors.spinner
         self.emptyLabel.textColor = colors.emptyText
         self.emptyLabel.text = self.strings.empty
+        self.updateGoDownContent()
+    }
+
+    /// The go-down button's colours, badge and words.
+    private func updateGoDownContent() {
+        let botStrings = DialogBots2k17Strings(languageCode: self.presentationData.strings.baseLanguageCode)
+        let count = self.unreadCount
+        self.goDownButton.update(colors: dialogBots2k17Colors(theme: self.presentationData.theme), unreadCount: count, countText: self.strings.counter(count), accessibilityLabel: botStrings.goDown, unreadAccessibility: count > 0 ? botStrings.unread(count) : nil)
+    }
+
+    /// Shows the go-down button while the list is more than about a screen above its end, or the newest messages are not
+    /// loaded; hides it at the end.
+    private func updateGoDown(animated: Bool) {
+        var isShown = false
+        if let state = self.state, state.phase == .loaded, !self.rows.isEmpty, self.didInitialScroll, self.bounds.height > 0.0 {
+            if state.canLoadNewer {
+                isShown = true
+            } else {
+                let visibleHeight = max(0.0, self.bounds.height - self.topInset - self.bottomInset)
+                let distance = self.maxOffsetY(inset: self.tableView.contentInset) - self.tableView.contentOffset.y
+                isShown = distance > visibleHeight * Tokens2k17.DialogBots.GoDown.showDistanceScreens
+            }
+        }
+        self.goDownButton.setShown(isShown, animated: animated && self.window != nil)
     }
 
     // MARK: Layout
@@ -284,7 +349,7 @@ final class DialogList2k17View: UIView, UITableViewDataSource, UITableViewDelega
         if self.tableView.frame.size != size {
             self.tableView.frame = CGRect(origin: CGPoint(), size: size)
         }
-        let params = Dialog2k17LayoutParams(width: size.width, leftInset: self.safeAreaInsets.left, rightInset: self.safeAreaInsets.right, isDark: self.presentationData.theme.overallDarkAppearance, languageCode: self.presentationData.strings.baseLanguageCode, isGroup: self.isGroup, isChannel: self.isChannel)
+        let params = Dialog2k17LayoutParams(width: size.width, leftInset: self.safeAreaInsets.left, rightInset: self.safeAreaInsets.right, isDark: self.presentationData.theme.overallDarkAppearance, languageCode: self.presentationData.strings.baseLanguageCode, isGroup: self.isGroup, isChannel: self.isChannel, showsInlineKeyboards: self.showsInlineKeyboards)
         if self.params != params {
             self.params = params
             // Every row again, in the new width (or colours, or language, or kind of chat).
@@ -311,6 +376,10 @@ final class DialogList2k17View: UIView, UITableViewDataSource, UITableViewDelega
         let visibleBottom = size.height - self.bottomInset
         self.loadingSpinner.center = CGPoint(x: size.width / 2.0, y: floorToScreenPixels((visibleTop + visibleBottom) / 2.0))
         self.emptyLabel.frame = moreScreen2k17TextFrame(font: list.emptyFont, x: 16.0, baseline: visibleBottom - list.emptyBaselineAboveBottom, maxX: max(16.0, size.width - 16.0))
+        // The go-down button over the bottom right, above the input bar (it scales about its centre: placed by it).
+        let goDown = Tokens2k17.DialogBots.GoDown.self
+        self.goDownButton.bounds = CGRect(x: 0.0, y: 0.0, width: goDown.size, height: goDown.size)
+        self.goDownButton.center = CGPoint(x: size.width - self.safeAreaInsets.right - goDown.rightInset - goDown.size / 2.0, y: visibleBottom - goDown.bottomSpacing - goDown.size / 2.0)
     }
 
     // MARK: The rows
@@ -402,6 +471,7 @@ final class DialogList2k17View: UIView, UITableViewDataSource, UITableViewDelega
         self.layoutOverlays()
         self.reportVisibleMessages()
         self.checkPaging(userInitiated: false)
+        self.updateGoDown(animated: true)
     }
 
     /// Puts `newRows` in the table. Returns true if it was reloaded (the rows' cells are new).
@@ -787,6 +857,7 @@ final class DialogList2k17View: UIView, UITableViewDataSource, UITableViewDelega
         }
         self.reportVisibleMessages()
         self.checkPaging(userInitiated: userInitiated)
+        self.updateGoDown(animated: true)
     }
 
     func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) {

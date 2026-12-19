@@ -23,6 +23,9 @@ import ChatListUI
 //   topic, not speaking in a voice chat, not an emoji's animation) reads as typing, as the reference had only typing.
 // - The first 30 chats are given for Telegram's history preload (AccountViewTracker.chatListPreloadItems, which the
 //   screen sets), as Telegram's list gives its top chats: opening one of them shows its messages at once.
+// - OldGram: a feed of the archive (`archived`) is the same for Telegram's archive group, with the same filter, which
+//   the tab shows in its own list in place of the dialogs (MessagesScreen2k17's «Архив»). Its chats come back from the
+//   archive with their swipe; the dialogs' go to it. Each row knows whether its chat is pinned in the list shown.
 
 /// What the dialogs list shows.
 struct MessagesFeedState2k17 {
@@ -61,16 +64,18 @@ private func messagesFeed2k17Lists(_ peer: EnginePeer, showsChannels: Bool) -> B
 /// chats and its archive row. With `showsChannels` the channels stay. In a chat folder (`folder`, while the tab shows
 /// folders) it is the folder's list, as Telegram's list shows a folder, without the Replies chat and, unless
 /// `showsChannels`, without channels (ChatListUI's oldGramMessagesTabFolderPredicate): a folder has no archive row.
-private func messagesFeed2k17List(context: AccountContext, count: Int, showsChannels: Bool, folder: ChatListFilterData?) -> Signal<EngineChatList, NoError> {
+/// OldGram: `archived` reads Telegram's archive group instead, with the same filter (no folder), its pinned chats first.
+private func messagesFeed2k17List(context: AccountContext, count: Int, archived: Bool, showsChannels: Bool, folder: ChatListFilterData?) -> Signal<EngineChatList, NoError> {
     let accountPeerId = context.account.peerId
+    let group: EngineChatList.Group = archived ? .archive : .root
     // The view's and the predicate's types are Postbox's: they are never named here (no Postbox import in OldGram code).
-    if let folder {
-        return context.account.viewTracker.tailChatListView(groupId: EngineChatList.Group.root._asGroup(), filterPredicate: oldGramMessagesTabFolderPredicate(filter: folder, accountPeerId: accountPeerId, showsChannels: showsChannels), count: count)
+    if let folder, !archived {
+        return context.account.viewTracker.tailChatListView(groupId: group._asGroup(), filterPredicate: oldGramMessagesTabFolderPredicate(filter: folder, accountPeerId: accountPeerId, showsChannels: showsChannels), count: count)
         |> map { update -> EngineChatList in
             return EngineChatList(update.0, accountPeerId: accountPeerId)
         }
     }
-    return context.account.viewTracker.tailChatListView(groupId: EngineChatList.Group.root._asGroup(), filterPredicate: .init(includePeerIds: Set(), excludePeerIds: Set(), pinnedPeerIds: [], messageCounterKind: nil, includeAdditionalPeerGroupIds: [], keepsGroupLayout: true, include: { peer, _, _, _, _ in
+    return context.account.viewTracker.tailChatListView(groupId: group._asGroup(), filterPredicate: .init(includePeerIds: Set(), excludePeerIds: Set(), pinnedPeerIds: [], messageCounterKind: nil, includeAdditionalPeerGroupIds: [], keepsGroupLayout: true, include: { peer, _, _, _, _ in
         return messagesFeed2k17Lists(EnginePeer(peer), showsChannels: showsChannels)
     }), count: count)
     |> map { update -> EngineChatList in
@@ -160,6 +165,8 @@ final class MessagesFeed2k17 {
     private static let preloadCount: Int = 30
 
     private let context: AccountContext
+    /// OldGram: Telegram's archive rather than the main list (its own feed, MessagesScreen2k17's «Архив»).
+    private let archived: Bool
     /// OldGram: whether the list has channels too, and the chat folder it shows (nil: all chats), as the tab's menu
     /// sets them (MessagesSettings2k17, the folders strip).
     private var showsChannels: Bool
@@ -185,8 +192,10 @@ final class MessagesFeed2k17 {
     /// Called on the main queue after every change of `state`, with the new state.
     var stateUpdated: ((MessagesFeedState2k17) -> Void)?
 
-    init(context: AccountContext, showsChannels: Bool, folder: ChatListFilterData?) {
+    /// `archived`: the archive's chats (no folder, no archive row) rather than the main list's.
+    init(context: AccountContext, archived: Bool, showsChannels: Bool, folder: ChatListFilterData?) {
         self.context = context
+        self.archived = archived
         self.showsChannels = showsChannels
         self.folder = folder
 
@@ -257,7 +266,16 @@ final class MessagesFeed2k17 {
         let count = self.count
         self.generation += 1
         let generation = self.generation
-        let signal = combineLatest(messagesFeed2k17List(context: context, count: count, showsChannels: self.showsChannels, folder: self.folder), notifications2k17TextPresentationData(context: context))
+        // Which list the rows are in, for their archive action.
+        let dialogList: MessagesDialogList2k17
+        if self.archived {
+            dialogList = .archive
+        } else if let folder = self.folder {
+            dialogList = .folder(excludesArchived: folder.excludeArchived)
+        } else {
+            dialogList = .main
+        }
+        let signal = combineLatest(messagesFeed2k17List(context: context, count: count, archived: self.archived, showsChannels: self.showsChannels, folder: self.folder), notifications2k17TextPresentationData(context: context))
         |> map { list, presentationData -> MessagesFeed2k17Page in
             let contentSettings = context.currentContentSettings.with { $0 }
             let strings2k17 = MessagesScreen2k17Strings(languageCode: presentationData.strings.baseLanguageCode)
@@ -269,7 +287,7 @@ final class MessagesFeed2k17 {
             dialogs.reserveCapacity(list.items.count)
             var preloadItems = Set<ChatHistoryPreloadItem>()
             for item in list.items.reversed() {
-                guard let dialog = messagesDialog2k17(item: item, accountPeerId: accountPeerId, presentationData: presentationData, contentSettings: contentSettings, strings2k17: strings2k17) else {
+                guard let dialog = messagesDialog2k17(item: item, list: dialogList, accountPeerId: accountPeerId, presentationData: presentationData, contentSettings: contentSettings, strings2k17: strings2k17) else {
                     continue
                 }
                 dialogs.append(dialog)

@@ -8,6 +8,14 @@ import TelegramPresentationData
 // already made). Telegram has no wall: the wall's posts are the stories the person posted to their profile
 // (PeerStoryListContext, `stories.getPinnedStories`), its filter pills the story albums.
 
+/// The bot `peer` is, if it is one: a bot's page differs from a person's (ProfileScreen2k17, ProfileDetailsScreen2k17).
+func profileScreen2k17Bot(_ peer: EnginePeer?) -> TelegramUser? {
+    if case let .user(user) = peer, user.botInfo != nil {
+        return user
+    }
+    return nil
+}
+
 /// The page's colours for `theme`: night for a dark theme, day otherwise.
 func profileScreen2k17Colors(theme: PresentationTheme) -> Tokens2k17.Profile.Colors {
     return theme.overallDarkAppearance ? Tokens2k17.Profile.night : Tokens2k17.Profile.day
@@ -75,8 +83,10 @@ struct ProfilePage2k17State {
     var isBlocked: Bool? = nil
     /// The person's chat is muted (their own notification setting, not the default).
     var isMuted: Bool = false
-    /// The bio: the reference's «Статус» on the details screen.
+    /// The bio: the reference's «Статус» on the details screen (a bot's short description, its «Описание»).
     var about: String? = nil
+    /// A bot's description (what its empty chat shows): its «Описание» when it has no short one.
+    var botDescription: String? = nil
     var birthday: TelegramBirthday? = nil
     /// A business account's address, the only city Telegram knows of.
     var businessAddress: String? = nil
@@ -105,6 +115,8 @@ enum ProfileHeaderButton2k17Kind {
     case message
     /// "У Вас в друзьях" (a contact; a tap offers to remove them) or "Добавить в друзья".
     case friend
+    /// "Открыть": a bot's main mini app.
+    case openApp
 }
 
 struct ProfileHeaderButton2k17: Equatable {

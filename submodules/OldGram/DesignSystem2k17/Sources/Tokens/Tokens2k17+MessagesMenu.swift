@@ -7,7 +7,7 @@ extension Tokens2k17.Messages {
     /// The title «Сообщения ⌄» (a button: it opens the menu) and the menu under the bar, as the reference's later
     /// versions had their title open a list under it. Not measured: the reference's 2017 Messages title had no menu
     /// (the user's 2018 picture has the chevron, 11 x 6 pt at 375 pt, 4 pt after the title); the menu's rows are More's
-    /// section rows with a switch.
+    /// section rows: «Сообщения» and «Архив» with a checkmark on the list shown, then the switches.
     public enum Menu {
         /// The chevron after the title: a "⌄" titleChevronSize big, its line titleChevronLineWidth, titleChevronSpacing
         /// after the title, its middle titleChevronBaselineOffset above the title's baseline (the lower-case letters'
@@ -21,6 +21,10 @@ extension Tokens2k17.Messages {
         /// between the rows from the title's left edge.
         public static let rowTitleLeftInset: CGFloat = 16.0
         public static let rowSwitchRightInset: CGFloat = 16.0
+        /// The rows «Сообщения» and «Архив» above the switches, the list shown checked: the title menu's checkmark
+        /// (Tokens2k17.TitleMenu.checkmarkSize, its line), in the switches' blue, its ink ending checkmarkRightInset
+        /// before the right safe edge (about where the switches end), centred on the row.
+        public static let checkmarkRightInset: CGFloat = 18.0
         /// The content under the menu is dimmed with black at dimAlpha by day and nightDimAlpha at night.
         public static let dimAlpha: CGFloat = 0.3
         public static let nightDimAlpha: CGFloat = 0.5

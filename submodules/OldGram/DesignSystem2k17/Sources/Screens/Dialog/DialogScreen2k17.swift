@@ -38,6 +38,19 @@ import OldGramDesignSystemCore
 // messages, its menu only the topic's «Вложения» and notifications, otherwise a group's), a public group or channel the
 // account is not in (its history, a blue «Вступить в беседу» / «Подписаться» in the input bar's place), and slow mode
 // (the countdown in the send button's place, a toast on a tap on it or a send).
+//
+// Also ours, in the reference's style: a round button over the list's bottom right that goes down to the newest
+// messages, with the chat's unread count (DialogList2k17View); a channel's direct messages seen by a subscriber (a
+// monoforum: a person's dialog under the channel's name and avatar, «сообщения канала» under it, the avatar leading to
+// the channel's page; a channel that asks for Stars gets its messages through Telegram's chat, as a person who does);
+// and a bot's chat (`isBot`): «бот» under its name, a blue «Запустить» in the input bar's place while the chat has no
+// messages (or the bot is blocked: it is unblocked first), its inline keyboards under its bubbles, its reply keyboard in
+// the system keyboard's place with its toggle in the field, its commands («/» left of the paperclip, listed in the
+// keyboard's place) or its web app menu (a pill there, Telegram's web app opener). A button's callback goes to the bot
+// and its answer comes as a toast or an alert; a link opens (Telegram's confirmation for a link that hides its address);
+// a web app button opens Telegram's web app; what only Telegram's chat does (a phone, a location, a poll, a payment, a
+// login, a game, a chat to pick, a password check, an inline query for another chat) opens Telegram's chat at the
+// message.
 final class DialogScreen2k17: ViewController, OldGramChatScreen {
     /// How often the status is written again («заходил(а) сегодня в 11:12» moves on with the day).
     private static let statusUpdateInterval: Double = 30.0
@@ -97,6 +110,29 @@ final class DialogScreen2k17: ViewController, OldGramChatScreen {
     /// A supergroup's history may be cleared for every member by the account (Telegram's `canDeleteHistory`, an admin's
     /// right, known once the supergroup's member count is): the title menu's «Очистить историю» of a public supergroup.
     private var canClearGroupForEveryone = false
+    /// A bot's chat (not a bot's with topics: the hook leaves those to Telegram): its «Запустить», its keyboards, its
+    /// commands and its web app menu.
+    private let isBot: Bool
+    /// A channel's direct messages opened by a subscriber: a person's dialog under the channel's name and avatar.
+    private let isMonoforum: Bool
+    private var botStrings: DialogBots2k17Strings
+    /// The account blocked the person or the bot (a bot's «Запустить» unblocks it, as Telegram's does).
+    private var isBlocked = false
+    /// A bot's chat with no messages yet, or a blocked bot: «Запустить» in the input bar's place.
+    private var showsBotStart = false
+    /// The bot's reply keyboard (the history's), its commands and its menu button (its cached info).
+    private var replyKeyboard: Dialog2k17ReplyKeyboard?
+    private var botCommands: [BotCommand] = []
+    private var botMenu: BotMenuButton?
+    /// What is in the system keyboard's place: nothing, the bot's reply keyboard, or its commands.
+    private var bottomPanel: DialogScreen2k17BottomPanel = .none
+    /// The chat's unread incoming messages: the go-down button's badge.
+    private var unreadCount = 0
+    private var botInfoDisposable: Disposable?
+    private var replyKeyboardDisposable: Disposable?
+    private var unreadCountDisposable: Disposable?
+    /// A bot button's callback on its way.
+    private let botCallbackDisposable = MetaDisposable()
 
     private var presentationDataDisposable: Disposable?
     private var stateDisposable: Disposable?
@@ -129,11 +165,14 @@ final class DialogScreen2k17: ViewController, OldGramChatScreen {
         self.oldGramChatPeerId = peer.id
         self.oldGramChatThreadId = threadId
         self.context = context
-        self.isGroup = dialogScreen2k17IsGroup(peer)
+        let isMonoforum = dialogScreen2k17IsMonoforum(peer)
+        self.isMonoforum = isMonoforum
+        self.isGroup = dialogScreen2k17IsGroup(peer) && !isMonoforum
         self.isChannel = dialogScreen2k17IsChannel(peer)
+        self.isBot = dialogScreen2k17IsBot(peer)
         self.peer = peer
         self.openTelegramChatImpl = openTelegramChat
-        let history = DialogHistory2k17(context: context, peerId: peer.id, threadId: threadId)
+        let history = DialogHistory2k17(context: context, peerId: peer.id, threadId: threadId, isMonoforum: isMonoforum)
         self.history = history
         self.state = history.currentState
         // Until the history's header comes, the bar under the list is the one the peer's membership suggests: no input bar
@@ -143,6 +182,7 @@ final class DialogScreen2k17: ViewController, OldGramChatScreen {
         self.presentationData = presentationData
         self.strings = DialogScreen2k17Strings(languageCode: presentationData.strings.baseLanguageCode)
         self.inputStrings = PostScreen2k17Strings(languageCode: presentationData.strings.baseLanguageCode)
+        self.botStrings = DialogBots2k17Strings(languageCode: presentationData.strings.baseLanguageCode)
 
         super.init(navigationBarPresentationData: nil)
 
@@ -184,16 +224,59 @@ final class DialogScreen2k17: ViewController, OldGramChatScreen {
         self.sendRestrictionDisposable = (context.engine.data.subscribe(
             TelegramEngine.EngineData.Item.Peer.SendPaidMessageStars(id: peer.id),
             TelegramEngine.EngineData.Item.Peer.IsPremiumRequiredForMessaging(id: peer.id),
-            TelegramEngine.EngineData.Item.Peer.IsBlocked(id: peer.id)
+            TelegramEngine.EngineData.Item.Peer.IsBlocked(id: peer.id),
+            TelegramEngine.EngineData.Item.Peer.CachedData(id: peer.id)
         )
-        |> deliverOnMainQueue).start(next: { [weak self] paidStars, isPremiumRequired, isBlocked in
+        |> deliverOnMainQueue).start(next: { [weak self] paidStars, isPremiumRequired, isBlocked, cachedData in
             guard let self else {
                 return
             }
-            let isPaid = (paidStars?.value ?? 0) > 0
-            self.sendsThroughTelegram = isPaid || isPremiumRequired || isBlocked.knownValue == true
+            var isPaid = (paidStars?.value ?? 0) > 0
+            if isPaid && self.isMonoforum, let cachedData = cachedData as? CachedChannelData, let personalStars = cachedData.sendPaidMessageStars, personalStars == .zero {
+                // A channel's direct messages whose fee the channel waived for the account, as Telegram's chat reads it.
+                isPaid = false
+            }
+            let blocked = isBlocked.knownValue == true
+            self.sendsThroughTelegram = isPaid || isPremiumRequired || blocked
+            if self.isBlocked != blocked {
+                self.isBlocked = blocked
+                self.updateBotStart()
+            }
         })
-        if case let .channel(channel) = peer, case .group = channel.info {
+        if isBot {
+            // The bot's commands and its menu button (its cached info, which the history keeps updated), and its reply
+            // keyboard (the history's newest message with one).
+            self.botInfoDisposable = (context.engine.data.subscribe(
+                TelegramEngine.EngineData.Item.Peer.BotCommands(id: peer.id),
+                TelegramEngine.EngineData.Item.Peer.BotMenu(id: peer.id)
+            )
+            |> deliverOnMainQueue).start(next: { [weak self] commands, menu in
+                guard let self else {
+                    return
+                }
+                self.botCommands = commands ?? []
+                self.botMenu = menu
+                if self.bottomPanel == .commands && self.botCommands.isEmpty {
+                    self.setBottomPanel(.none)
+                } else if self.bottomPanel == .commands {
+                    self.updateBottomPanel(animated: false)
+                }
+                self.updateBotInputButtons()
+            })
+            self.replyKeyboardDisposable = (history.replyKeyboard
+            |> deliverOnMainQueue).start(next: { [weak self] keyboard in
+                self?.replyKeyboardUpdated(keyboard)
+            })
+        }
+        self.unreadCountDisposable = (history.unreadCount
+        |> deliverOnMainQueue).start(next: { [weak self] count in
+            guard let self else {
+                return
+            }
+            self.unreadCount = count
+            self.contentView?.listView.setUnreadCount(count)
+        })
+        if case let .channel(channel) = peer, case .group = channel.info, !isMonoforum {
             // The supergroup's slow mode interval: the send button's while the last message is being sent.
             self.slowModeTimeoutDisposable = (context.engine.data.subscribe(TelegramEngine.EngineData.Item.Peer.SlowmodeTimeout(id: peer.id))
             |> distinctUntilChanged
@@ -219,7 +302,7 @@ final class DialogScreen2k17: ViewController, OldGramChatScreen {
                 self.isTopicClosed = isClosed
                 self.updateInputBar()
             })
-        } else if case let .channel(channel) = peer, case .group = channel.info {
+        } else if case let .channel(channel) = peer, case .group = channel.info, !isMonoforum {
             // Whether the account may clear the supergroup for everyone, as Telegram's chat reads it: its right, once the
             // member count is known.
             self.clearHistoryRightsDisposable = (context.engine.data.subscribe(
@@ -266,6 +349,10 @@ final class DialogScreen2k17: ViewController, OldGramChatScreen {
         self.topicDisposable?.dispose()
         self.clearHistoryRightsDisposable?.dispose()
         self.joinResultDisposable?.dispose()
+        self.botInfoDisposable?.dispose()
+        self.replyKeyboardDisposable?.dispose()
+        self.unreadCountDisposable?.dispose()
+        self.botCallbackDisposable.dispose()
         self.statusTimer?.invalidate()
         self.slowModeTimer?.invalidate()
         self.messageMenuDisposable.dispose()
@@ -297,7 +384,7 @@ final class DialogScreen2k17: ViewController, OldGramChatScreen {
         // The list paints its own background over all of the screen; under it, the input bar's.
         self.displayNode.backgroundColor = postComments2k17Colors(theme: self.presentationData.theme).barBackground
 
-        let contentView = DialogScreen2k17ContentView(context: self.context, presentationData: self.presentationData, strings: self.strings, isGroup: self.isGroup, isChannel: self.isChannel)
+        let contentView = DialogScreen2k17ContentView(context: self.context, presentationData: self.presentationData, strings: self.strings, isGroup: self.isGroup, isChannel: self.isChannel, avatarOpensChannel: self.isChannel || self.isMonoforum, showsInlineKeyboards: self.isBot)
         contentView.backPressed = { [weak self] in
             self?.dismiss()
         }
@@ -334,6 +421,17 @@ final class DialogScreen2k17: ViewController, OldGramChatScreen {
             // The history reads up to the newest of them only while the screen is active (setActive).
             self?.history.setVisible(ids)
         }
+        listView.goDownPressed = { [weak self] in
+            // The newest messages, a new window when they are not loaded (the list goes down itself).
+            self?.history.jumpToBottom()
+        }
+        listView.setUnreadCount(self.unreadCount)
+        contentView.replyKeyboardButtonPressed = { [weak self] button in
+            self?.replyKeyboardButtonPressed(button)
+        }
+        contentView.commandPressed = { [weak self] command in
+            self?.botCommandPressed(command)
+        }
 
         let inputBar = contentView.inputBar
         inputBar.sendPressed = { [weak self] text in
@@ -354,14 +452,27 @@ final class DialogScreen2k17: ViewController, OldGramChatScreen {
             self?.presentSlowModeToast()
         }
         inputBar.joinPressed = { [weak self] in
-            // The blue button in the input bar's place: joining, or a channel's notifications.
+            // The blue button in the input bar's place: joining, a channel's notifications, a bot's «Запустить».
             self?.composerButtonPressed()
+        }
+        inputBar.leadingButtonPressed = { [weak self] in
+            self?.botLeadingButtonPressed()
+        }
+        inputBar.fieldButtonPressed = { [weak self] in
+            self?.toggleReplyKeyboard()
+        }
+        inputBar.editingBegan = { [weak self] in
+            self?.inputEditingBegan()
+        }
+        inputBar.editingEnded = { [weak self] in
+            self?.inputEditingEnded()
         }
 
         self.displayNode.view.addSubview(contentView)
         self.contentView = contentView
         self.updateInputBar()
         self.updateBar()
+        self.updateBottomPanel(animated: false)
 
         super.displayNodeDidLoad()
     }
@@ -440,6 +551,7 @@ final class DialogScreen2k17: ViewController, OldGramChatScreen {
         let languageCode = self.presentationData.strings.baseLanguageCode
         self.strings = DialogScreen2k17Strings(languageCode: languageCode)
         self.inputStrings = PostScreen2k17Strings(languageCode: languageCode)
+        self.botStrings = DialogBots2k17Strings(languageCode: languageCode)
         if self.isNodeLoaded {
             self.displayNode.backgroundColor = postComments2k17Colors(theme: self.presentationData.theme).barBackground
         }
@@ -447,6 +559,7 @@ final class DialogScreen2k17: ViewController, OldGramChatScreen {
         self.updateInputBar()
         self.updateReplyPanel()
         self.updateBar()
+        self.updateBottomPanel(animated: false)
         if self.isMenuOpen {
             self.contentView?.setMenu(isOpen: true, items: self.menuItems())
         }
@@ -463,6 +576,7 @@ final class DialogScreen2k17: ViewController, OldGramChatScreen {
         }
         // Changes are animated once the first window is shown.
         self.contentView?.listView.update(state: state, animated: previous.phase == .loaded)
+        self.updateBotStart()
     }
 
     private func headerUpdated(_ header: Dialog2k17Header) {
@@ -536,6 +650,22 @@ final class DialogScreen2k17: ViewController, OldGramChatScreen {
             return
         }
         let presentationData = self.presentationData
+        if self.isMonoforum || self.isBot {
+            // A channel's direct messages: the channel's name and avatar (the chat's until the channel is read),
+            // «сообщения канала»; a bot: its name, «бот». The connection's state or the typing first, as a person's.
+            let barPeer = self.barPeer
+            let barName = barPeer.displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder)
+            var status = self.strings.channelStatus(subscriberCount: nil, networkState: self.networkState)
+            if status.isEmpty {
+                if self.header.isTyping {
+                    status = self.strings.typing
+                } else {
+                    status = self.isBot ? self.botStrings.botStatus : self.botStrings.directMessagesStatus
+                }
+            }
+            contentView.updateBar(peer: barPeer, name: barName, status: status, showsDevice: false, showsMuted: false)
+            return
+        }
         let name = self.peer.displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder)
         if self.isChannel {
             let status = self.strings.channelStatus(subscriberCount: self.header.memberCount, networkState: self.networkState)
@@ -623,7 +753,7 @@ final class DialogScreen2k17: ViewController, OldGramChatScreen {
     /// bot's for the account only); a basic group's and a private supergroup's for the account; a public supergroup's only
     /// for every member, where the account has the right; nothing in a forum's topic or a channel.
     private var clearHistoryOptions: (forMe: Bool, forEveryone: Bool) {
-        if self.oldGramChatThreadId != nil || self.isChannel {
+        if self.oldGramChatThreadId != nil || self.isChannel || self.isMonoforum {
             return (false, false)
         }
         switch self.peer {
@@ -663,7 +793,7 @@ final class DialogScreen2k17: ViewController, OldGramChatScreen {
             }))
         }
         if options.forEveryone {
-            let title = self.isGroup ? strings.clearHistoryForEveryone : strings.clearHistoryForBoth(self.peer.compactDisplayTitle)
+            let title = self.isGroup ? strings.clearHistoryForEveryone : strings.clearHistoryForBoth(self.barPeer.compactDisplayTitle)
             items.append(ActionSheetButtonItem(title: title, color: .destructive, action: { [weak self, weak actionSheet] in
                 actionSheet?.dismissAnimated()
                 self?.clearHistory(type: .forEveryone)
@@ -700,27 +830,35 @@ final class DialogScreen2k17: ViewController, OldGramChatScreen {
         // notifications' switch.
         let composer: NewsCommentsComposer2k17
         var joinTitle: String?
-        switch self.header.composer {
-        case .allowed:
-            composer = .available(sendAsPeers: [], currentSendAs: nil, paidStars: nil)
-        case .left:
-            composer = .restricted(self.strings.composerLeft)
-        case .removed:
-            composer = .restricted(self.strings.composerRemoved)
-        case .restricted:
-            if self.isChannel {
-                composer = .restricted(self.strings.composerRestrictedChannel)
-            } else if self.oldGramChatThreadId != nil && self.isTopicClosed {
-                composer = .restricted(self.strings.composerTopicClosed)
-            } else {
-                composer = .restricted(self.strings.composerRestricted)
+        if self.showsBotStart {
+            // A bot never started (or blocked): its «Запустить».
+            composer = .join(isRequest: false)
+            joinTitle = self.botStrings.start
+        } else {
+            switch self.header.composer {
+            case .allowed:
+                composer = .available(sendAsPeers: [], currentSendAs: nil, paidStars: nil)
+            case .left:
+                composer = .restricted(self.strings.composerLeft)
+            case .removed:
+                composer = .restricted(self.strings.composerRemoved)
+            case .restricted:
+                if self.isChannel {
+                    composer = .restricted(self.strings.composerRestrictedChannel)
+                } else if self.isMonoforum {
+                    composer = .restricted(self.botStrings.directMessagesRestricted)
+                } else if self.oldGramChatThreadId != nil && self.isTopicClosed {
+                    composer = .restricted(self.strings.composerTopicClosed)
+                } else {
+                    composer = .restricted(self.strings.composerRestricted)
+                }
+            case .join:
+                composer = .join(isRequest: false)
+                joinTitle = self.isChannel ? self.strings.joinChannel : self.strings.joinGroup
+            case .subscriber:
+                composer = .join(isRequest: false)
+                joinTitle = self.header.isMuted ? self.strings.channelUnmute : self.strings.channelMute
             }
-        case .join:
-            composer = .join(isRequest: false)
-            joinTitle = self.isChannel ? self.strings.joinChannel : self.strings.joinGroup
-        case .subscriber:
-            composer = .join(isRequest: false)
-            joinTitle = self.header.isMuted ? self.strings.channelUnmute : self.strings.channelMute
         }
         inputBar.joinTitleOverride = joinTitle
         inputBar.update(composer: composer, sendAsName: nil, replyToName: nil, presentationData: self.presentationData, strings: self.inputStrings)
@@ -728,6 +866,7 @@ final class DialogScreen2k17: ViewController, OldGramChatScreen {
         let colors = postComments2k17Colors(theme: self.presentationData.theme)
         inputBar.microphone = (dialogScreen2k17Microphone(color: colors.attachGlyph), self.strings.microphone)
         self.updateSlowMode()
+        self.updateBotInputButtons()
         contentView.inputBarUpdated()
     }
 
@@ -736,6 +875,11 @@ final class DialogScreen2k17: ViewController, OldGramChatScreen {
     /// on.
     private func composerButtonPressed() {
         if self.presentAccountFrozenInfoIfNeeded() {
+            return
+        }
+        if self.showsBotStart {
+            // Telegram's /start (after unblocking a blocked bot); the bar comes back with the message.
+            self.history.startBot(unblock: self.isBlocked)
             return
         }
         switch self.header.composer {
@@ -776,6 +920,328 @@ final class DialogScreen2k17: ViewController, OldGramChatScreen {
         case .failed:
             self.presentAlert(presentationData.strings.Channel_ErrorAccessDenied)
         }
+    }
+
+    // MARK: - Bots
+
+    /// What the bar shows: the chat, or for a channel's direct messages the channel (once it is read).
+    private var barPeer: EnginePeer {
+        return self.header.displayPeer ?? self.peer
+    }
+
+    /// «Запустить» in the input bar's place, as Telegram's composer shows its «Start» (chatDisplaysBotStartButton): in a
+    /// bot's chat whose history is loaded and empty, and in a blocked bot's chat.
+    private func updateBotStart() {
+        guard self.isBot else {
+            return
+        }
+        let state = self.state
+        let isEmpty = state.phase == .loaded && state.items.isEmpty && !state.canLoadOlder && !state.canLoadNewer
+        let showsBotStart = self.isBlocked || isEmpty
+        if showsBotStart == self.showsBotStart {
+            return
+        }
+        self.showsBotStart = showsBotStart
+        if showsBotStart {
+            self.contentView?.inputBar.unfocus()
+            self.setReplyTarget(nil)
+            self.setBottomPanel(.none)
+        }
+        self.updateInputBar()
+    }
+
+    /// The bot's buttons in the input bar while the account may write to it: its web app menu as a pill, or «/» for its
+    /// commands, left of the paperclip; the reply keyboard's toggle in the field (the keys while the keyboard is
+    /// hidden, the text keyboard while it is shown); the keyboard's placeholder, if the bot gave one.
+    private func updateBotInputButtons() {
+        guard let inputBar = self.contentView?.inputBar else {
+            return
+        }
+        guard self.isBot, !self.showsBotStart, self.header.composer == .allowed else {
+            inputBar.leadingButton = nil
+            inputBar.fieldButton = nil
+            return
+        }
+        let colors = postComments2k17Colors(theme: self.presentationData.theme)
+        if case let .webView(text, _)? = self.botMenu {
+            inputBar.leadingButton = .title(text.isEmpty ? self.botStrings.menu : text)
+        } else if !self.botCommands.isEmpty {
+            inputBar.leadingButton = .glyph(DialogBots2k17Icon.commands.image(color: colors.attachGlyph), accessibilityLabel: self.botStrings.commands)
+        } else {
+            inputBar.leadingButton = nil
+        }
+        if let replyKeyboard = self.replyKeyboard {
+            let isShown = self.bottomPanel == .replyKeyboard
+            let icon: DialogBots2k17Icon = isShown ? .textKeyboard : .botKeyboard
+            inputBar.fieldButton = (icon.image(color: colors.smileGlyph), isShown ? self.botStrings.hideKeyboard : self.botStrings.showKeyboard)
+            inputBar.placeholderOverride = replyKeyboard.placeholder ?? self.strings.placeholder
+        } else {
+            inputBar.fieldButton = nil
+            inputBar.placeholderOverride = self.strings.placeholder
+        }
+    }
+
+    /// Puts `panel` in the system keyboard's place (the keyboard goes), or nothing.
+    private func setBottomPanel(_ panel: DialogScreen2k17BottomPanel) {
+        if self.bottomPanel == panel {
+            return
+        }
+        self.bottomPanel = panel
+        if panel != .none {
+            self.contentView?.inputBar.unfocus()
+        }
+        self.updateBottomPanel(animated: true)
+        self.updateBotInputButtons()
+    }
+
+    /// The panel in the keyboard's place as `bottomPanel` says, with the bot's keyboard or commands now.
+    private func updateBottomPanel(animated: Bool) {
+        guard let contentView = self.contentView else {
+            return
+        }
+        let theme = self.presentationData.theme
+        let colors = dialogBots2k17Colors(theme: theme)
+        switch self.bottomPanel {
+        case .none:
+            contentView.setBottomPanel(.none, replyKeyboard: nil, commands: [], colors: colors, isDark: theme.overallDarkAppearance, animated: animated)
+        case .replyKeyboard:
+            if let replyKeyboard = self.replyKeyboard {
+                contentView.setBottomPanel(.replyKeyboard, replyKeyboard: replyKeyboard, commands: [], colors: colors, isDark: theme.overallDarkAppearance, animated: animated)
+            } else {
+                self.bottomPanel = .none
+                contentView.setBottomPanel(.none, replyKeyboard: nil, commands: [], colors: colors, isDark: theme.overallDarkAppearance, animated: animated)
+            }
+        case .commands:
+            contentView.setBottomPanel(.commands, replyKeyboard: nil, commands: self.botCommands, colors: colors, isDark: theme.overallDarkAppearance, animated: animated)
+        }
+    }
+
+    /// The bot's reply keyboard changed: a new one opens in the keyboard's place, as Telegram's chat opens it, unless the
+    /// account closed it, writes something, or cannot write; a keyboard the bot took away goes.
+    private func replyKeyboardUpdated(_ keyboard: Dialog2k17ReplyKeyboard?) {
+        let previous = self.replyKeyboard
+        self.replyKeyboard = keyboard
+        if let keyboard {
+            let isNew = previous?.message.id != keyboard.message.id
+            let isClosed = dialogScreen2k17ClosedKeyboards[self.peer.id] == keyboard.message.id
+            let fieldIsEmpty = self.contentView?.inputBar.text.isEmpty ?? true
+            if isNew && !isClosed && fieldIsEmpty && !self.showsBotStart && self.header.composer == .allowed && self.replyTarget == nil {
+                self.setBottomPanel(.replyKeyboard)
+            } else if self.bottomPanel == .replyKeyboard {
+                self.updateBottomPanel(animated: false)
+            }
+        } else if self.bottomPanel == .replyKeyboard {
+            self.setBottomPanel(.none)
+        }
+        self.updateBotInputButtons()
+    }
+
+    /// The toggle in the field: the reply keyboard in the keyboard's place, or back to the text with the system keyboard
+    /// (the keyboard stays closed until the bot sends another).
+    private func toggleReplyKeyboard() {
+        guard let keyboard = self.replyKeyboard else {
+            return
+        }
+        if self.bottomPanel == .replyKeyboard {
+            dialogScreen2k17ClosedKeyboards[self.peer.id] = keyboard.message.id
+            self.setBottomPanel(.none)
+            self.contentView?.inputBar.focus()
+        } else {
+            self.setBottomPanel(.replyKeyboard)
+        }
+    }
+
+    /// The field is being written in: the bot's panel gives way to the system keyboard (a reply keyboard stays closed
+    /// until the bot sends another, as Telegram's does).
+    private func inputEditingBegan() {
+        if self.bottomPanel == .none {
+            return
+        }
+        if self.bottomPanel == .replyKeyboard, let keyboard = self.replyKeyboard, !keyboard.flags.contains(.persistent) {
+            dialogScreen2k17ClosedKeyboards[self.peer.id] = keyboard.message.id
+        }
+        self.setBottomPanel(.none)
+    }
+
+    /// The system keyboard went: a bot's persistent reply keyboard comes back in its place, as Telegram's does.
+    private func inputEditingEnded() {
+        guard let keyboard = self.replyKeyboard, keyboard.flags.contains(.persistent), self.bottomPanel == .none, self.isAppeared, !self.showsBotStart, self.header.composer == .allowed else {
+            return
+        }
+        if dialogScreen2k17ClosedKeyboards[self.peer.id] == keyboard.message.id {
+            return
+        }
+        self.setBottomPanel(.replyKeyboard)
+    }
+
+    /// The button left of the paperclip: the bot's web app (its menu), or its commands in the keyboard's place (again: they
+    /// go).
+    private func botLeadingButtonPressed() {
+        if self.presentAccountFrozenInfoIfNeeded() {
+            return
+        }
+        if case let .webView(text, url)? = self.botMenu {
+            self.setBottomPanel(.none)
+            self.openBotWebApp(title: text, url: url, simple: false, source: .menu)
+            return
+        }
+        if self.bottomPanel == .commands {
+            self.setBottomPanel(.none)
+        } else if !self.botCommands.isEmpty {
+            self.setBottomPanel(.commands)
+        }
+    }
+
+    /// A command from the list: sent as «/command», as Telegram's command list sends it; the list goes.
+    private func botCommandPressed(_ command: BotCommand) {
+        self.setBottomPanel(.none)
+        self.sendBotText("/" + command.text, replyTo: nil)
+    }
+
+    /// A button of the reply keyboard; a one-time keyboard closes once its button sent its text.
+    private func replyKeyboardButtonPressed(_ button: ReplyMarkupButton) {
+        guard let keyboard = self.replyKeyboard else {
+            return
+        }
+        if case .text = button.action, keyboard.flags.contains(.once) {
+            dialogScreen2k17ClosedKeyboards[self.peer.id] = keyboard.message.id
+            self.setBottomPanel(.none)
+        }
+        self.performBotButton(button, message: keyboard.message, fromReplyKeyboard: true)
+    }
+
+    /// A bot's button (of an inline keyboard under `message`, or of the reply keyboard `message` carries), as Telegram's
+    /// chat performs it (ChatMessageItemView.performMessageButtonAction, ChatButtonKeyboardInputNode): its text sent, its
+    /// link opened (a link whose address the button hides, behind Telegram's confirmation), its callback asked of the
+    /// bot (its answer as a toast or an alert, or a link), its web app in Telegram's opener, an inline query in this chat
+    /// typed in Telegram's chat, a profile opened, a text copied; anything else in Telegram's chat (at the message for an
+    /// inline button; a reply keyboard's in Telegram's chat with the keyboard).
+    private func performBotButton(_ button: ReplyMarkupButton, message: EngineMessage, fromReplyKeyboard: Bool) {
+        if self.presentAccountFrozenInfoIfNeeded() {
+            return
+        }
+        let openInTelegram: () -> Void = { [weak self] in
+            guard let self else {
+                return
+            }
+            if fromReplyKeyboard {
+                self.openTelegramChat()
+            } else {
+                self.openTelegramChat(at: message.id)
+            }
+        }
+        switch button.action {
+        case .text:
+            // An inline button's text answers its message; a reply keyboard's, the message being answered if any (as
+            // Telegram's chat sends them).
+            self.sendBotText(button.title, replyTo: fromReplyKeyboard ? nil : message.id)
+        case let .url(url):
+            self.openUrl(url, concealed: !url.hasPrefix("tg://"))
+        case let .callback(requiresPassword, _):
+            if requiresPassword {
+                // Telegram's chat asks for the password.
+                openInTelegram()
+            } else {
+                self.requestBotCallback(message: message, button: button)
+            }
+        case let .switchInline(samePeer, query, _):
+            // The inline query in this chat: Telegram's chat with «@bot query» in its field; for another chat Telegram's
+            // chat picks it.
+            if samePeer, let addressName = self.inlineBotAddressName(message: message), let navigationController = self.navigationController as? NavigationController {
+                self.contentView?.inputBar.unfocus()
+                self.openTelegramChatImpl(navigationController, "@\(addressName) \(query)")
+            } else {
+                openInTelegram()
+            }
+        case let .openWebView(url, simple):
+            self.openBotWebApp(title: button.title, url: url, simple: simple, source: .generic)
+        case let .openUserProfile(peerId):
+            self.openPeer(id: peerId)
+        case let .copyText(payload):
+            UIPasteboard.general.string = payload
+            self.presentToast(.copy(text: self.strings.textCopied))
+        case .disabled:
+            break
+        case .requestPhone, .requestMap, .openWebApp, .payment, .urlAuth, .setupPoll, .requestPeer:
+            openInTelegram()
+        }
+    }
+
+    /// The bot whose inline query a button switches to: the message's via-bot, else its author (Telegram's rule); its
+    /// username.
+    private func inlineBotAddressName(message: EngineMessage) -> String? {
+        for attribute in message.attributes {
+            if let attribute = attribute as? InlineBotMessageAttribute, let peerId = attribute.peerId, let peer = message.peers[peerId] {
+                return EnginePeer(peer).addressName
+            }
+        }
+        return message.author?.addressName ?? self.peer.addressName
+    }
+
+    /// A button's or a command's text sent to the bot as the account's message, as an answer to `replyTo` (else to the
+    /// message being answered, whose panel goes) (through Telegram's chat for a bot that asks for Stars, with the text in
+    /// its field).
+    private func sendBotText(_ text: String, replyTo: EngineMessage.Id?) {
+        if self.presentAccountFrozenInfoIfNeeded() {
+            return
+        }
+        guard self.header.composer == .allowed, !self.showsBotStart else {
+            return
+        }
+        if self.sendsThroughTelegram {
+            guard let navigationController = self.navigationController as? NavigationController else {
+                return
+            }
+            self.contentView?.inputBar.unfocus()
+            self.openTelegramChatImpl(navigationController, text)
+            return
+        }
+        var replyTo = replyTo
+        if replyTo == nil, let replyTarget = self.replyTarget, replyTarget.message.id.namespace == Namespaces.Message.Cloud {
+            replyTo = replyTarget.message.id
+        }
+        self.history.send(text: text, entities: [], replyTo: replyTo)
+        self.setReplyTarget(nil)
+    }
+
+    /// A callback button: the bot is asked (Telegram's requestMessageActionCallback for the message, or the message that
+    /// replaced it), and its answer shown as Telegram's chat shows it: an alert, a toast, or a link opened. One at a time.
+    private func requestBotCallback(message: EngineMessage, button: ReplyMarkupButton) {
+        guard case let .callback(_, data) = button.action else {
+            return
+        }
+        let messageId = message._asMessage().callbackTargetMessageId
+        self.botCallbackDisposable.set((self.context.engine.messages.requestMessageActionCallback(messageId: messageId, isGame: false, password: nil, data: data)
+        |> deliverOnMainQueue).start(next: { [weak self] result in
+            guard let self, self.isAppeared else {
+                return
+            }
+            switch result {
+            case .none:
+                break
+            case let .alert(text):
+                self.presentAlert(text)
+            case let .toast(text):
+                self.presentToast(.info(title: nil, text: text, timeout: nil, customUndoText: nil))
+            case let .url(url):
+                self.openUrl(url, concealed: false)
+            }
+        }))
+    }
+
+    /// The bot's web app (a button's, or its menu's) in Telegram's opener, over this screen.
+    private func openBotWebApp(title: String, url: String, simple: Bool, source: ChatOpenWebViewSource) {
+        self.contentView?.inputBar.unfocus()
+        self.context.sharedContext.openWebApp(context: self.context, parentController: self, updatedPresentationData: nil, botPeer: self.peer, chatPeer: self.peer, threadId: nil, buttonText: title, url: url, simple: simple, source: source, skipTermsOfService: false, payload: nil, verifyAgeCompletion: nil)
+    }
+
+    /// Telegram's own chat with the peer at `messageId`, pushed over this screen (what only it does with a bot's button).
+    private func openTelegramChat(at messageId: EngineMessage.Id) {
+        guard let navigationController = self.navigationController as? NavigationController else {
+            return
+        }
+        self.contentView?.inputBar.unfocus()
+        self.context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: navigationController, context: self.context, chatLocation: .peer(self.peer), subject: .message(id: .id(messageId), highlight: nil, timecode: nil, setupReply: false), keepStack: .always, useExisting: false, forceOpenChat: true, showsUnreadChatsBackBadge: false))
     }
 
     // MARK: - Slow mode
@@ -854,7 +1320,7 @@ final class DialogScreen2k17: ViewController, OldGramChatScreen {
             return
         }
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty || self.header.composer != .allowed {
+        if trimmed.isEmpty || self.header.composer != .allowed || self.showsBotStart {
             return
         }
         if self.activeSlowMode != nil {
@@ -959,6 +1425,8 @@ final class DialogScreen2k17: ViewController, OldGramChatScreen {
             self.openTelegramChat()
         case let .openComments(message):
             self.openComments(message)
+        case let .inlineButton(_, message, button):
+            self.performBotButton(button, message: message, fromReplyKeyboard: false)
         }
     }
 
@@ -1067,7 +1535,7 @@ final class DialogScreen2k17: ViewController, OldGramChatScreen {
             }))
         }
         if canDeleteForEveryone {
-            let title = (self.isGroup || self.isChannel) ? strings.deleteForEveryone : strings.deleteForBoth(self.peer.compactDisplayTitle)
+            let title = (self.isGroup || self.isChannel) ? strings.deleteForEveryone : strings.deleteForBoth(self.barPeer.compactDisplayTitle)
             items.append(ActionSheetButtonItem(title: title, color: .destructive, action: { [weak self, weak actionSheet] in
                 actionSheet?.dismissAnimated()
                 self?.delete(message, forEveryone: true)
@@ -1110,16 +1578,26 @@ final class DialogScreen2k17: ViewController, OldGramChatScreen {
             self.openGroupSettings()
             return
         }
+        // A channel's direct messages: the channel's page, once the channel is known.
+        let pagePeer: EnginePeer
+        if self.isMonoforum {
+            guard let channel = self.header.displayPeer else {
+                return
+            }
+            pagePeer = channel
+        } else {
+            pagePeer = self.peer
+        }
         self.contentView?.inputBar.unfocus()
-        if self.isChannel, let navigationController = self.navigationController as? NavigationController {
+        if self.isChannel || self.isMonoforum, let navigationController = self.navigationController as? NavigationController {
             let viewControllers = navigationController.viewControllers
-            if let index = viewControllers.firstIndex(where: { $0 === self }), index > 0, let wall = viewControllers[index - 1] as? OldGramChatScreen, wall.oldGramChatPeerId == self.peer.id, wall.oldGramChatThreadId == nil, !(wall is DialogScreen2k17) {
+            if let index = viewControllers.firstIndex(where: { $0 === self }), index > 0, let wall = viewControllers[index - 1] as? OldGramChatScreen, wall.oldGramChatPeerId == pagePeer.id, wall.oldGramChatThreadId == nil, !(wall is DialogScreen2k17) {
                 let _ = navigationController.popToViewController(viewControllers[index - 1], animated: true)
                 return
             }
         }
         let context = self.context
-        let peer = self.peer
+        let peer = pagePeer
         Task { @MainActor [weak self] in
             guard let self else {
                 return
@@ -1146,7 +1624,7 @@ final class DialogScreen2k17: ViewController, OldGramChatScreen {
     /// A mention, a forward's or a reply's author, a group message's author (their avatar): the person's own page for
     /// this dialog's person (the group's settings for the group), else the peer as the «Запись» screen opens one.
     private func openPeer(id peerId: EnginePeer.Id) {
-        if peerId == self.peer.id {
+        if peerId == self.peer.id || (self.isMonoforum && peerId == self.header.displayPeer?.id) {
             self.openProfile()
             return
         }
@@ -1472,12 +1950,41 @@ private func dialogScreen2k17IsChannel(_ peer: EnginePeer) -> Bool {
     return false
 }
 
+/// A channel's direct messages (its monoforum): the hook opens them in the dialog for a subscriber only.
+private func dialogScreen2k17IsMonoforum(_ peer: EnginePeer) -> Bool {
+    if case let .channel(channel) = peer, channel.flags.contains(.isMonoforum) {
+        return true
+    }
+    return false
+}
+
+/// A bot's chat.
+private func dialogScreen2k17IsBot(_ peer: EnginePeer) -> Bool {
+    if case let .user(user) = peer, user.botInfo != nil {
+        return true
+    }
+    return false
+}
+
+/// What is in the system keyboard's place: nothing (the keyboard, or the input bar at the bottom), a bot's reply
+/// keyboard, or its commands.
+private enum DialogScreen2k17BottomPanel: Equatable {
+    case none
+    case replyKeyboard
+    case commands
+}
+
+/// Per bot, the reply keyboard (its message) the account closed or used up (a one-time keyboard), while the app runs:
+/// it does not open again by itself, as Telegram's chat keeps it closed, until the bot sends another. Main thread only.
+private var dialogScreen2k17ClosedKeyboards: [EnginePeer.Id: EngineMessage.Id] = [:]
+
 /// The bar under the list until the history's header comes, from the peer's membership as it was when the screen was
 /// made: a channel's for its members (the input bar for those who may post, the notifications' switch for the others)
 /// and for the others («Подписаться»); a supergroup's the account is not in («Вступить в беседу» for a public one, the
 /// line saying it left or was removed); else the input bar. The history's header has the last word.
 private func dialogScreen2k17InitialComposer(_ peer: EnginePeer) -> Dialog2k17Composer {
-    guard case let .channel(channel) = peer else {
+    // A channel's direct messages take a subscriber's messages as a person's chat does.
+    guard case let .channel(channel) = peer, !channel.flags.contains(.isMonoforum) else {
         return .allowed
     }
     switch channel.info {
@@ -1601,6 +2108,8 @@ private final class DialogScreen2k17ContentView: UIView {
     private let isGroup: Bool
     /// A channel's screen: its title stops short of the avatar, which is the channel's page.
     private let isChannel: Bool
+    /// The avatar is a channel's page (a channel's dialog, a channel's direct messages).
+    private let avatarOpensChannel: Bool
     private var presentationData: PresentationData
     private var strings: DialogScreen2k17Strings
     private var currentLayout: ContainerViewLayout?
@@ -1621,6 +2130,13 @@ private final class DialogScreen2k17ContentView: UIView {
     /// The menu's rows while it is open (they stay on the panel while it closes).
     private var menuItems: [TitleMenu2k17Item] = []
     private var peer: EnginePeer?
+    /// A bot's reply keyboard and its commands in the system keyboard's place (below the screen while not shown), and
+    /// which one is shown with how many rows.
+    private let replyKeyboardView: Dialog2k17ReplyKeyboardView
+    private let commandsView: Dialog2k17BotCommandsView
+    private var bottomPanel: DialogScreen2k17BottomPanel = .none
+    private var replyKeyboardRowCount = 0
+    private var commandCount = 0
 
     var backPressed: (() -> Void)?
     var titlePressed: (() -> Void)?
@@ -1629,11 +2145,14 @@ private final class DialogScreen2k17ContentView: UIView {
     var menuSelected: ((String) -> Void)?
     var menuDismissRequested: (() -> Void)?
     var cancelReplyPressed: (() -> Void)?
+    var replyKeyboardButtonPressed: ((ReplyMarkupButton) -> Void)?
+    var commandPressed: ((BotCommand) -> Void)?
 
-    init(context: AccountContext, presentationData: PresentationData, strings: DialogScreen2k17Strings, isGroup: Bool, isChannel: Bool) {
+    init(context: AccountContext, presentationData: PresentationData, strings: DialogScreen2k17Strings, isGroup: Bool, isChannel: Bool, avatarOpensChannel: Bool, showsInlineKeyboards: Bool) {
         self.context = context
         self.isGroup = isGroup
         self.isChannel = isChannel
+        self.avatarOpensChannel = avatarOpensChannel
         self.presentationData = presentationData
         self.strings = strings
 
@@ -1642,6 +2161,11 @@ private final class DialogScreen2k17ContentView: UIView {
         // view counts and comments instead: set before the list gets its first state.
         self.listView.isGroup = isGroup
         self.listView.isChannel = isChannel
+        self.listView.showsInlineKeyboards = showsInlineKeyboards
+        self.replyKeyboardView = Dialog2k17ReplyKeyboardView()
+        self.replyKeyboardView.isHidden = true
+        self.commandsView = Dialog2k17BotCommandsView()
+        self.commandsView.isHidden = true
         self.inputBackgroundView = UIView()
         self.inputBar = PostCommentInputBar2k17View(context: context)
         self.replyPanel = DialogScreen2k17ReplyPanelView()
@@ -1676,9 +2200,18 @@ private final class DialogScreen2k17ContentView: UIView {
         self.menuView.dimTapped = { [weak self] in
             self?.menuDismissRequested?()
         }
+        self.replyKeyboardView.buttonPressed = { [weak self] button in
+            self?.replyKeyboardButtonPressed?(button)
+        }
+        self.commandsView.commandPressed = { [weak self] command in
+            self?.commandPressed?(command)
+        }
 
         self.addSubview(self.listView)
         self.addSubview(self.inputBackgroundView)
+        // A bot's panels in the keyboard's place, under the input bar's shadowless edge.
+        self.addSubview(self.replyKeyboardView)
+        self.addSubview(self.commandsView)
         self.addSubview(self.inputBar)
         // The title's menu over the list and the input bar, under the bar it slides out from under and the bar's
         // hairline, which stays over the panel's first pixel as in the reference.
@@ -1741,6 +2274,23 @@ private final class DialogScreen2k17ContentView: UIView {
         } else if self.showsReplyPanel {
             self.showsReplyPanel = false
             self.inputBar.setAccessory(nil, height: 0.0)
+        }
+    }
+
+    /// A bot's reply keyboard or its commands in the system keyboard's place, or neither; it slides in and out with the
+    /// input bar over it.
+    func setBottomPanel(_ panel: DialogScreen2k17BottomPanel, replyKeyboard: Dialog2k17ReplyKeyboard?, commands: [BotCommand], colors: Tokens2k17.DialogBots.Colors, isDark: Bool, animated: Bool) {
+        if let replyKeyboard, panel == .replyKeyboard {
+            self.replyKeyboardView.update(keyboard: replyKeyboard, colors: colors, isDark: isDark)
+            self.replyKeyboardRowCount = replyKeyboard.rows.filter({ !$0.buttons.isEmpty }).count
+        }
+        if panel == .commands {
+            self.commandsView.update(commands: commands, colors: colors, isDark: isDark)
+            self.commandCount = commands.count
+        }
+        self.bottomPanel = panel
+        if let currentLayout = self.currentLayout {
+            self.layoutInput(layout: currentLayout, transition: animated ? .animated(duration: Tokens2k17.DialogBots.ReplyKeyboard.animationDuration, curve: .easeInOut) : .immediate)
         }
     }
 
@@ -1839,7 +2389,44 @@ private final class DialogScreen2k17ContentView: UIView {
         let size = layout.size
         let bottomInset = max(layout.intrinsicInsets.bottom, layout.safeInsets.bottom)
         let keyboardHeight = layout.inputHeight ?? 0.0
-        let panelBottom = size.height - max(bottomInset, keyboardHeight)
+        // A bot's panel in the keyboard's place while the system keyboard is down: the input bar over it.
+        var botPanelHeight: CGFloat = 0.0
+        if keyboardHeight <= 0.0 {
+            let maxHeight = floorToScreenPixels(size.height * Tokens2k17.DialogBots.ReplyKeyboard.maxHeightFraction)
+            switch self.bottomPanel {
+            case .none:
+                break
+            case .replyKeyboard:
+                botPanelHeight = Dialog2k17ReplyKeyboardView.height(rowCount: self.replyKeyboardRowCount, maxHeight: maxHeight)
+            case .commands:
+                botPanelHeight = Dialog2k17BotCommandsView.height(count: self.commandCount, maxHeight: maxHeight)
+            }
+        }
+        let panelBottom = size.height - max(bottomInset + botPanelHeight, keyboardHeight)
+        let shownPanel: UIView? = botPanelHeight > 0.0 ? (self.bottomPanel == .commands ? self.commandsView : self.replyKeyboardView) : nil
+        for view in [self.replyKeyboardView, self.commandsView] as [UIView] {
+            if view === shownPanel {
+                let frame = CGRect(x: 0.0, y: panelBottom, width: size.width, height: size.height - panelBottom)
+                if view.isHidden {
+                    // Comes up from under the screen's bottom edge, at its full size.
+                    view.isHidden = false
+                    view.frame = CGRect(origin: CGPoint(x: 0.0, y: size.height), size: frame.size)
+                }
+                transition.updateFrame(view: view, frame: frame)
+            } else if !view.isHidden {
+                // Goes down under the screen's bottom edge, then hides.
+                transition.updateFrame(view: view, frame: CGRect(origin: CGPoint(x: 0.0, y: size.height), size: view.frame.size), completion: { [weak self, weak view] _ in
+                    guard let self, let view, view.frame.minY >= self.bounds.height else {
+                        return
+                    }
+                    view.isHidden = true
+                })
+            }
+        }
+        self.replyKeyboardView.bottomInset = bottomInset
+        self.replyKeyboardView.sideInsets = (layout.safeInsets.left, layout.safeInsets.right)
+        self.commandsView.bottomInset = bottomInset
+        self.commandsView.sideInsets = (layout.safeInsets.left, layout.safeInsets.right)
 
         let sideInsets = layout.bottomEdgeSideInsets()
         let barWidth = max(0.0, size.width - sideInsets.left - sideInsets.right)
@@ -1868,7 +2455,7 @@ private final class DialogScreen2k17ContentView: UIView {
 
     /// What VoiceOver says for the avatar: the person's profile, the group's settings, the channel's info.
     private var avatarAccessibilityLabel: String {
-        if self.isChannel {
+        if self.avatarOpensChannel {
             return self.strings.channelInfo
         }
         return self.isGroup ? self.strings.groupSettings : self.strings.profileAccessibility

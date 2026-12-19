@@ -9,7 +9,7 @@ struct MessagesScreen2k17Strings {
     let title: String
     /// What VoiceOver says for the compose glyph.
     let compose: String
-    /// The archive row's title.
+    /// The archive row's title, and the bar's title while the archive is shown («Архив ⌄»).
     let archive: String
     /// Before a draft's text, in red, with the space after it.
     let draft: String
@@ -20,12 +20,23 @@ struct MessagesScreen2k17Strings {
     let dialogsSection: String
     let otherChatsSection: String
     let messagesSection: String
-    /// The swipe actions: delete (or leave), mute or unmute, read or unread; the titles say what a swipe does now.
+    /// The swipe actions: delete (or leave), mute or unmute, read or unread; the titles say what a swipe does now. The
+    /// long press sheet takes «Удалить» too.
     let delete: String
     let mute: String
     let unmute: String
     let markRead: String
     let markUnread: String
+    /// The swipe actions of pinning and of the archive: pin or unpin, to the archive or back from it.
+    let pin: String
+    let unpin: String
+    let toArchive: String
+    let fromArchive: String
+    /// A row's long press sheet: its mute and read actions, worded in full (the others are the swipes' words).
+    let muteNotifications: String
+    let unmuteNotifications: String
+    let markAsRead: String
+    let markAsUnread: String
     /// The delete sheet's destructive button, by the kind of chat, and its cancel button.
     let deleteChat: String
     let leaveGroup: String
@@ -33,10 +44,14 @@ struct MessagesScreen2k17Strings {
     /// The text of an empty list: no chats at all, or no chat or message matching the search.
     let noChats: String
     let nothingFound: String
+    /// The text of the archive's list when it has no chats.
+    let archiveEmpty: String
     /// What VoiceOver says among a row's parts: a person online, a chat muted, the account's own last message not read
     /// yet by the other side, the last message not sent.
     let online: String
     let muted: String
+    /// A chat pinned in the list.
+    let pinned: String
     let outgoingUnread: String
     let failed: String
     /// Whether the texts are Russian (the typing line takes Russian plural forms).
@@ -59,13 +74,23 @@ struct MessagesScreen2k17Strings {
             self.unmute = "Вкл. звук"
             self.markRead = "Прочитано"
             self.markUnread = "Не прочитано"
+            self.pin = "Закрепить"
+            self.unpin = "Открепить"
+            self.toArchive = "Архив"
+            self.fromArchive = "Из архива"
+            self.muteNotifications = "Отключить уведомления"
+            self.unmuteNotifications = "Включить уведомления"
+            self.markAsRead = "Отметить прочитанным"
+            self.markAsUnread = "Отметить непрочитанным"
             self.deleteChat = "Удалить диалог"
             self.leaveGroup = "Покинуть группу"
             self.cancel = "Отмена"
             self.noChats = "У Вас пока нет диалогов"
             self.nothingFound = "Ничего не найдено"
+            self.archiveEmpty = "В архиве нет диалогов"
             self.online = "в сети"
             self.muted = "звук выключен"
+            self.pinned = "закреплён"
             self.outgoingUnread = "не прочитано"
             self.failed = "не отправлено"
         } else {
@@ -82,13 +107,23 @@ struct MessagesScreen2k17Strings {
             self.unmute = "Unmute"
             self.markRead = "Read"
             self.markUnread = "Unread"
+            self.pin = "Pin"
+            self.unpin = "Unpin"
+            self.toArchive = "Archive"
+            self.fromArchive = "Unarchive"
+            self.muteNotifications = "Mute Notifications"
+            self.unmuteNotifications = "Unmute Notifications"
+            self.markAsRead = "Mark as Read"
+            self.markAsUnread = "Mark as Unread"
             self.deleteChat = "Delete Chat"
             self.leaveGroup = "Leave Group"
             self.cancel = "Cancel"
             self.noChats = "You have no chats yet"
             self.nothingFound = "Nothing found"
+            self.archiveEmpty = "No chats in the archive"
             self.online = "online"
             self.muted = "muted"
+            self.pinned = "pinned"
             self.outgoingUnread = "not read yet"
             self.failed = "not sent"
         }

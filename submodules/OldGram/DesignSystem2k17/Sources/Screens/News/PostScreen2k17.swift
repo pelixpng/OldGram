@@ -21,11 +21,12 @@ import PresentationDataUtils
 // (PostCommentInputBar2k17View), over the home indicator's area and moving up with the keyboard, the list's end
 // following it; it answers the post, or a comment in reply mode («ответ Александру ×»). The comments are the post's
 // discussion thread (CommentsThread2k17); the rows and the bar are PostComments2k17Views'. Opened from the comments
-// button, the screen is scrolled to the newest comments and the field is focused, as the reference opened it. The
-// card's avatar and name open the channel's 2к17 page (ChannelScreen2k17; back to it when the screen was opened from
-// it). What the screen does not have opens Telegram's screens: the author's page or chat, the gallery at a photo
-// (paging through the thread's media), a link's target, the thread's chat for attachments (the paperclip), the report
-// sheet.
+// button, the screen is scrolled to the newest comments and the field is focused, as the reference opened it; opened
+// at a comment (a reply the Notifications tab lists), it reads older comments until that one is in, scrolls to it and
+// tints it light blue for a moment. The card's avatar and name open the channel's 2к17 page (ChannelScreen2k17; back
+// to it when the screen was opened from it). What the screen does not have opens Telegram's screens: the author's page
+// or chat, the gallery at a photo (paging through the thread's media), a link's target, the thread's chat for
+// attachments (the paperclip), the report sheet.
 final class PostScreen2k17: ViewController {
     /// How long a wait goes on before Telegram's spinner covers the screen.
     private static let progressDelay: Double = 0.25
@@ -33,6 +34,9 @@ final class PostScreen2k17: ViewController {
     private static let dateUpdateInterval: Double = 30.0
     /// How long after a send the screen waits for the new comment to scroll to it.
     private static let sentCommentScrollTimeout: Double = 10.0
+    /// How long the screen opened at a comment waits for that comment to be read (each page of older comments asked
+    /// for it starts the wait again) before it gives up and stays at the post.
+    private static let focusCommentTimeout: Double = 10.0
 
     private let context: AccountContext
     private let thread: CommentsThread2k17
@@ -68,19 +72,28 @@ final class PostScreen2k17: ViewController {
     private var pendingSentComment: (knownIds: Set<UInt32>, deadline: Double)?
     /// Opened from the comments button: the field is focused once the account may write.
     private var wantsInitialFocus: Bool
+    /// Opened at a comment (a reply the Notifications tab lists): its message, and when the wait for it to be read ends.
+    private var pendingFocusComment: (messageId: EngineMessage.Id, deadline: Double)?
+    /// The comment scrolled to before the screen was on show: it is highlighted when the screen appears.
+    private var pendingHighlightId: UInt32?
     /// Between viewDidAppear and viewDidDisappear.
     private var isAppeared = false
 
     private var contentView: PostScreen2k17ContentView?
 
     /// `focusComments`: opened from the comments button (scrolled to the end, input focused, as the reference did).
-    init(context: AccountContext, post: NewsFeedPost2k17, focusComments: Bool) {
+    /// `focusCommentId`: opened at that comment (a message of the post's discussion thread, as a reply the
+    /// Notifications tab lists): older comments are read until it is among them, then the list is scrolled to it and it
+    /// is highlighted; if it is never read (deleted, older than the comments the screen reads), the screen stays at the
+    /// post.
+    init(context: AccountContext, post: NewsFeedPost2k17, focusComments: Bool, focusCommentId: EngineMessage.Id? = nil) {
         self.context = context
         self.post = post
         let thread = CommentsThread2k17(context: context, post: post)
         self.thread = thread
         self.state = thread.currentState
-        self.wantsInitialFocus = focusComments
+        self.wantsInitialFocus = focusComments && focusCommentId == nil
+        self.pendingFocusComment = focusCommentId.flatMap { ($0, CFAbsoluteTimeGetCurrent() + PostScreen2k17.focusCommentTimeout) }
         let presentationData = context.sharedContext.currentPresentationData.with { $0 }
         self.presentationData = presentationData
         self.strings = PostScreen2k17Strings(languageCode: presentationData.strings.baseLanguageCode)
@@ -199,6 +212,10 @@ final class PostScreen2k17: ViewController {
             }
             self.thread.setVisibleComments(ids)
         }
+        contentView.draggingBegan = { [weak self] in
+            // The list is the reader's: a comment the screen was opened at, not read yet, is not jumped to any more.
+            self?.pendingFocusComment = nil
+        }
 
         let inputBar = contentView.inputBar
         inputBar.sendPressed = { [weak self] text in
@@ -234,6 +251,7 @@ final class PostScreen2k17: ViewController {
             contentView.frame = CGRect(origin: CGPoint(), size: layout.size)
             contentView.update(layout: layout, transition: transition)
         }
+        self.focusCommentIfNeeded()
     }
 
     override func viewDidAppear(_ animated: Bool) {
@@ -250,6 +268,11 @@ final class PostScreen2k17: ViewController {
             dateTimer.start()
         }
         self.focusInitiallyIfNeeded()
+        self.focusCommentIfNeeded()
+        if let pendingHighlightId = self.pendingHighlightId {
+            self.pendingHighlightId = nil
+            self.contentView?.highlightComment(stableId: pendingHighlightId)
+        }
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -304,6 +327,7 @@ final class PostScreen2k17: ViewController {
         self.updateInputBar()
         self.scrollToSentCommentIfNeeded()
         self.focusInitiallyIfNeeded()
+        self.focusCommentIfNeeded()
     }
 
     private func makeContent() -> PostScreen2k17Content {
@@ -390,6 +414,65 @@ final class PostScreen2k17: ViewController {
         if case .available = self.state.composer {
             self.wantsInitialFocus = false
             contentView.inputBar.focus()
+        }
+    }
+
+    /// Opened at a comment: once it is among the comments read (pages of older ones are asked for until it is, as
+    /// «Показать ещё» reads them), its thread is opened if it is behind «Показать N ответов», the list is scrolled to it,
+    /// and it is highlighted once the screen is on show. Given up when the thread cannot be read or the wait runs out:
+    /// the screen then stays at the post.
+    private func focusCommentIfNeeded() {
+        guard let pending = self.pendingFocusComment, let contentView = self.contentView else {
+            return
+        }
+        let now = CFAbsoluteTimeGetCurrent()
+        switch self.state.phase {
+        case .failed, .notAvailable:
+            self.pendingFocusComment = nil
+            return
+        case .resolving:
+            // The thread's own wait for the server is under way (it fails by itself): the wait for the comment starts
+            // once the comments are in.
+            self.pendingFocusComment = (pending.messageId, now + PostScreen2k17.focusCommentTimeout)
+            return
+        case .loaded:
+            break
+        }
+        if now > pending.deadline {
+            self.pendingFocusComment = nil
+            return
+        }
+        var found: (rootId: UInt32, comment: NewsComment2k17, replyIndex: Int?)?
+        for commentThread in self.state.threads {
+            if commentThread.root.messages.contains(where: { $0.id == pending.messageId }) {
+                found = (commentThread.root.stableId, commentThread.root, nil)
+                break
+            }
+            if let index = commentThread.replies.firstIndex(where: { $0.messages.contains(where: { $0.id == pending.messageId }) }) {
+                found = (commentThread.root.stableId, commentThread.replies[index], index)
+                break
+            }
+        }
+        guard let found else {
+            if self.state.canLoadOlder {
+                self.pendingFocusComment = (pending.messageId, now + PostScreen2k17.focusCommentTimeout)
+                self.thread.loadOlder()
+            }
+            return
+        }
+        // An answer after the thread's first is behind «Показать N ответов»: the thread opens.
+        if let replyIndex = found.replyIndex, replyIndex > 0, self.expandedThreadIds.insert(found.rootId).inserted {
+            self.updateContent()
+        }
+        // Not laid out yet: done after the next layout.
+        guard contentView.focus(commentStableId: found.comment.stableId, animated: self.isAppeared) else {
+            return
+        }
+        self.pendingFocusComment = nil
+        if self.isAppeared {
+            contentView.highlightComment(stableId: found.comment.stableId)
+        } else {
+            self.pendingHighlightId = found.comment.stableId
         }
     }
 
@@ -1148,6 +1231,12 @@ private enum PostScreen2k17Metrics {
     static let statusFont: UIFont = Tokens2k17.Profile.Wall.endFont
     /// The comment a send or a tap scrolls to stays this far above the input bar.
     static let scrollTargetMargin: CGFloat = 8.0
+    /// The comment the screen was opened at is tinted with the links' blue at this alpha (a light blue by day), fading
+    /// in, held, then fading out.
+    static let focusHighlightAlpha: CGFloat = 0.15
+    static let focusHighlightFadeIn: Double = 0.2
+    static let focusHighlightHold: Double = 1.2
+    static let focusHighlightFadeOut: Double = 0.6
 }
 
 /// What the status row says.
@@ -1215,6 +1304,8 @@ private final class PostScreen2k17ContentView: UIView, UITableViewDataSource, UI
     private var reportedVisibleIds: [EngineMessage.Id] = []
     /// Opened from the comments button: until the list is touched it keeps to its end as the comments come in.
     private var keepsToEnd: Bool
+    /// The comment highlighted (the one the screen was opened at), until its highlight fades.
+    private var highlightedCommentId: UInt32?
     /// The reactions popup the post's heart opened, over the list; nil when none is shown.
     private var reactionPicker: NewsReactionPicker2k17View?
 
@@ -1239,6 +1330,8 @@ private final class PostScreen2k17ContentView: UIView, UITableViewDataSource, UI
     var retryPressed: (() -> Void)?
     /// The messages of the comments on screen changed.
     var visibleCommentsChanged: (([EngineMessage.Id]) -> Void)?
+    /// A finger started dragging the list.
+    var draggingBegan: (() -> Void)?
 
     init(context: AccountContext, presentationData: PresentationData, strings: PostScreen2k17Strings, content: PostScreen2k17Content, keepsToEnd: Bool) {
         self.context = context
@@ -1435,6 +1528,67 @@ private final class PostScreen2k17ContentView: UIView, UITableViewDataSource, UI
         }
         offsetY = min(self.maxContentOffsetY(), max(-insets.top, offsetY))
         self.tableView.setContentOffset(CGPoint(x: self.tableView.contentOffset.x, y: offsetY), animated: animated)
+    }
+
+    /// Scrolls the comment `stableId`'s row to the middle of the list above the input bar (as far as the list goes; a
+    /// row taller than the list shows its top). False when the list has no such row yet (not laid out).
+    func focus(commentStableId stableId: UInt32, animated: Bool) -> Bool {
+        guard self.layoutParams != nil, self.tableView.bounds.height > 0.0 else {
+            return false
+        }
+        var rowMinY: CGFloat = 0.0
+        var rowHeight: CGFloat?
+        for item in self.items {
+            if item.id == .comment(stableId) {
+                rowHeight = item.height
+                break
+            }
+            rowMinY += item.height
+        }
+        guard let rowHeight else {
+            return false
+        }
+        self.keepsToEnd = false
+        let insets = self.tableView.adjustedContentInset
+        let visibleHeight = self.tableView.bounds.height - insets.top - insets.bottom
+        var offsetY: CGFloat
+        if rowHeight >= visibleHeight {
+            offsetY = rowMinY - insets.top
+        } else {
+            offsetY = rowMinY + rowHeight / 2.0 - visibleHeight / 2.0 - insets.top
+        }
+        offsetY = min(self.maxContentOffsetY(), max(-insets.top, offsetY))
+        if self.tableView.contentOffset.y != offsetY {
+            self.tableView.setContentOffset(CGPoint(x: self.tableView.contentOffset.x, y: offsetY), animated: animated)
+        }
+        return true
+    }
+
+    /// Tints the comment `stableId`'s row (the comment the screen was opened at) for a moment, then fades it out.
+    func highlightComment(stableId: UInt32) {
+        self.highlightedCommentId = stableId
+        let color = self.focusHighlightColor
+        for cell in self.tableView.visibleCells {
+            if let cell = cell as? PostScreen2k17CommentCell, cell.comment?.stableId == stableId {
+                cell.setFocusHighlight(color: color, isVisible: true, animated: true)
+            }
+        }
+        Queue.mainQueue().after(PostScreen2k17Metrics.focusHighlightFadeIn + PostScreen2k17Metrics.focusHighlightHold, { [weak self] in
+            guard let self, self.highlightedCommentId == stableId else {
+                return
+            }
+            self.highlightedCommentId = nil
+            for cell in self.tableView.visibleCells {
+                if let cell = cell as? PostScreen2k17CommentCell {
+                    cell.setFocusHighlight(color: self.focusHighlightColor, isVisible: false, animated: true)
+                }
+            }
+        })
+    }
+
+    /// The highlight's tint: the links' blue, light.
+    private var focusHighlightColor: UIColor {
+        return self.listColors.link.withAlphaComponent(PostScreen2k17Metrics.focusHighlightAlpha)
     }
 
     /// The node showing a message's photo or video in a row on screen (the post's or a comment's), for Telegram's media
@@ -1957,6 +2111,7 @@ private final class PostScreen2k17ContentView: UIView, UITableViewDataSource, UI
                     self?.commentActionPressed(action, stableId: stableId)
                 }
                 cell.update(context: self.context, comment: comment, isReply: isReply, areReactionsDisabled: postScreen2k17ReactionsDisabled(self.content.state.allowedReactions), presentationData: self.presentationData, strings: self.strings, background: background, frame: frame, leftInset: params.leftInset, rightInset: params.rightInset, hiddenMediaIds: self.hiddenMediaIds, force: force)
+                cell.setFocusHighlight(color: self.focusHighlightColor, isVisible: stableId == self.highlightedCommentId, animated: false)
             }
         case let .showReplies(rootId, count):
             if let cell = cell as? PostScreen2k17ShowRepliesCell {
@@ -2070,6 +2225,7 @@ private final class PostScreen2k17ContentView: UIView, UITableViewDataSource, UI
         // The list is the reader's from now on.
         self.keepsToEnd = false
         self.dismissReactionPicker(animated: true)
+        self.draggingBegan?()
     }
 }
 
@@ -2182,6 +2338,8 @@ private final class PostScreen2k17CommentCell: UITableViewCell {
     private var shownPresentationData: PresentationData?
     private var shownFrame = CGRect()
     private var shownInsets: (left: CGFloat, right: CGFloat) = (0.0, 0.0)
+    /// The tint over the row while it is highlighted (the comment the screen was opened at); made the first time.
+    private var focusHighlightView: UIView?
 
     var actionPressed: ((NewsCommentAction2k17) -> Void)?
 
@@ -2201,6 +2359,40 @@ private final class PostScreen2k17CommentCell: UITableViewCell {
         self.rowView?.prepareForReuse()
         self.comment = nil
         self.shownPresentationData = nil
+        if let focusHighlightView = self.focusHighlightView {
+            focusHighlightView.layer.removeAllAnimations()
+            focusHighlightView.alpha = 0.0
+        }
+    }
+
+    /// Shows or hides the highlight's tint over the row (fading when `animated`).
+    func setFocusHighlight(color: UIColor, isVisible: Bool, animated: Bool) {
+        if !isVisible && self.focusHighlightView == nil {
+            return
+        }
+        let view: UIView
+        if let current = self.focusHighlightView {
+            view = current
+        } else {
+            view = UIView()
+            view.isUserInteractionEnabled = false
+            view.alpha = 0.0
+            self.contentView.addSubview(view)
+            self.focusHighlightView = view
+        }
+        // Over the row, which is opaque.
+        self.contentView.bringSubviewToFront(view)
+        view.frame = self.rowView?.frame ?? self.contentView.bounds
+        view.backgroundColor = color
+        let alpha: CGFloat = isVisible ? 1.0 : 0.0
+        if animated {
+            UIView.animate(withDuration: isVisible ? PostScreen2k17Metrics.focusHighlightFadeIn : PostScreen2k17Metrics.focusHighlightFadeOut, delay: 0.0, options: [.beginFromCurrentState, .allowUserInteraction], animations: {
+                view.alpha = alpha
+            })
+        } else if view.alpha != alpha {
+            view.layer.removeAllAnimations()
+            view.alpha = alpha
+        }
     }
 
     /// Shows `comment` at `frame` (without its heart when the discussion allows no reaction); the row is left as it is

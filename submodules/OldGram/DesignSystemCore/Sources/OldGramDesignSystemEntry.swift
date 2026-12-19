@@ -83,16 +83,17 @@ public protocol OldGramDesignSystemEntry: AnyObject {
     /// The system's own page of a person or a broadcast channel, opened wherever Telegram opens its profile
     /// (`pushPeerInfoController` and `makePeerInfoController` of the shared context), or nil for Telegram's profile.
     ///
-    /// The app asks for users that are not bots, deleted accounts, the service notifications, Replies, Verification
-    /// Codes or anonymous saved messages, and only for the account's own page (`isMyProfile`, Telegram's `.myProfile`)
-    /// and for another person's where Telegram opens the generic profile, a group message author's (`.group`) or a
-    /// reaction's (`.reaction`). It also asks for broadcast channels (not supergroups or gigagroups, not a channel's
-    /// direct messages; a community is not a channel) in the same three modes, `.generic`, `.group` (a channel posting
-    /// in a group) and `.reaction`, with `isMyProfile` false. Telegram's profile stays for every other mode (its gifts,
-    /// media, similar channels, story albums and groups in common tabs, the calls) and for the account's Saved
-    /// Messages. The controller returned is pushed (or returned) where Telegram's profile would have been, presented as
-    /// Telegram's is (`.modalInLargeLayout`, which the app sets). `openTelegramProfile` opens Telegram's own profile, for
-    /// what the page does not have itself.
+    /// The app asks for users that are not deleted accounts, the service notifications, Replies, Verification Codes or
+    /// anonymous saved messages, and only for the account's own page (`isMyProfile`, Telegram's `.myProfile`) and for
+    /// another person's where Telegram opens the generic profile, a group message author's (`.group`) or a reaction's
+    /// (`.reaction`). Bots are users too (`botInfo` set): the app asks for them in these three modes, unless the bot's
+    /// profile is its widget page, which stays Telegram's. It also asks for broadcast channels (not supergroups or
+    /// gigagroups, not a channel's direct messages; a community is not a channel) in the same three modes, `.generic`,
+    /// `.group` (a channel posting in a group) and `.reaction`, with `isMyProfile` false. Telegram's profile stays for
+    /// every other mode (its gifts, media, similar channels, story albums and groups in common tabs, the calls) and for
+    /// the account's Saved Messages. The controller returned is pushed (or returned) where Telegram's profile would
+    /// have been, presented as Telegram's is (`.modalInLargeLayout`, which the app sets). `openTelegramProfile` opens
+    /// Telegram's own profile, for what the page does not have itself.
     func makePeerProfile(context: AccountContext, peer: EnginePeer, isMyProfile: Bool, openTelegramProfile: @escaping OldGramOpenTelegramProfile) -> ViewController?
 
     // OldGram: a one-to-one chat, a group chat or a forum's topic may be the system's own screen (2к17's dialog,

@@ -23,7 +23,7 @@ enum MessagesRowTarget2k17: Equatable {
     /// `activateInput` puts the keyboard up, as Telegram's list does after a join, a creation, a migration or a cleared
     /// history.
     case chat(peer: EnginePeer, activateInput: Bool)
-    /// Telegram's archive, pushed as its own chat list.
+    /// Telegram's archive: the tab shows its chats in place (MessagesScreen2k17's «Архив»).
     case archive
     /// The chat at a found message. `threadId` is the message's forum topic, if any.
     case message(peer: EnginePeer, messageId: EngineMessage.Id, threadId: Int64?)
@@ -80,7 +80,7 @@ enum MessagesDeleteKind2k17: Equatable {
     case leaveGroup
 }
 
-/// The row's swipe actions. Each nil field means that action is not offered.
+/// The row's swipe actions, also offered by its long press sheet. Each nil field means that action is not offered.
 struct MessagesRowActions2k17: Equatable {
     /// Trailing, red.
     let delete: MessagesDeleteKind2k17?
@@ -88,9 +88,31 @@ struct MessagesRowActions2k17: Equatable {
     let isMuted: Bool?
     /// Leading, blue: «Прочитано» when true (the chat is unread now), «Не прочитано» when false.
     let isUnread: Bool?
+    /// Leading, green: «Открепить» when true (the chat is pinned in the list shown now), «Закрепить» when false.
+    let isPinned: Bool?
+    /// Trailing, slate: «Из архива» when true (the chat is in Telegram's archive), «Архив» when false.
+    let isArchived: Bool?
 
-    /// No actions: the archive, communities, every search result.
-    static let none = MessagesRowActions2k17(delete: nil, isMuted: nil, isUnread: nil)
+    /// No actions: the archive row, every search result.
+    static let none = MessagesRowActions2k17(delete: nil, isMuted: nil, isUnread: nil, isPinned: nil, isArchived: nil)
+
+    /// Whether any action is offered (the row's long press opens its sheet).
+    var isEmpty: Bool {
+        return self.delete == nil && self.isMuted == nil && self.isUnread == nil && self.isPinned == nil && self.isArchived == nil
+    }
+}
+
+/// What a swipe action, a row's long press sheet or a tap asks of the screen (MessagesScreen2k17).
+enum MessagesRowAction2k17 {
+    /// A tap: what the row opens.
+    case open
+    /// A long press: the row's sheet with its actions.
+    case menu
+    case delete
+    case toggleMuted
+    case toggleRead
+    case togglePinned
+    case toggleArchived
 }
 
 /// One row of the Messages tab, every display value resolved: the cell only lays it out.
@@ -103,6 +125,8 @@ struct MessagesRow2k17: Equatable {
     let titleGlyph: MessagesTitleGlyph2k17
     /// Shows the mute glyph after the title.
     let isMuted: Bool
+    /// Shows the pin glyph before the time: the chat is pinned in the list shown.
+    let isPinned: Bool
     /// Shows the green online dot on the avatar.
     let isOnline: Bool
     /// The last message's time or date, already formatted (MessagesDateFormatter2k17). Nil for none.

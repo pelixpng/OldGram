@@ -24,6 +24,9 @@ struct StoryViewer2k17Strings {
     let unsupported: String
     let liveStream: String
     let openInTelegram: String
+    /// A story that did not load in time, and the stories themselves (nothing to show after the wait).
+    let loadFailed: String
+    let storiesLoadFailed: String
     /// What VoiceOver says for the buttons.
     let close: String
     let share: String
@@ -45,6 +48,8 @@ struct StoryViewer2k17Strings {
             self.unsupported = "Эту историю можно посмотреть только в Telegram."
             self.liveStream = "Это прямой эфир: его можно посмотреть в Telegram."
             self.openInTelegram = "Открыть в Telegram"
+            self.loadFailed = "Историю не удалось загрузить. Проверьте соединение или откройте её в Telegram."
+            self.storiesLoadFailed = "Истории не удалось загрузить. Проверьте соединение и попробуйте ещё раз."
             self.close = "Закрыть"
             self.share = "Поделиться"
             self.more = "Ещё"
@@ -60,6 +65,8 @@ struct StoryViewer2k17Strings {
             self.unsupported = "This story can only be viewed in Telegram."
             self.liveStream = "This is a live stream: you can watch it in Telegram."
             self.openInTelegram = "Open in Telegram"
+            self.loadFailed = "The story could not be loaded. Check your connection or open it in Telegram."
+            self.storiesLoadFailed = "The stories could not be loaded. Check your connection and try again."
             self.close = "Close"
             self.share = "Share"
             self.more = "More"

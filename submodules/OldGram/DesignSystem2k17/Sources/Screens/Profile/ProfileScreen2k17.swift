@@ -11,6 +11,8 @@ import StoryContainerScreen
 import PeerAvatarGalleryUI
 import PeerInfoStoryGridScreen
 import UndoUI
+import WebUI
+import AttachmentUI
 import OldGramDesignSystemCore
 
 // OldGram: the 2к17 page of a person (the reference app's user page of March 2018), opened in place of Telegram's
@@ -20,10 +22,13 @@ import OldGramDesignSystemCore
 // filter block (ProfileWallFilter2k17View), a card per post (ProfilePostCard2k17View) and the number of posts under the
 // last one (ProfileWallEnd2k17View). Telegram has no wall: the posts are the stories the person posted to their profile,
 // the pills their story albums (ProfileData2k17 reads all of it). What the page does not have opens Telegram's own
-// screens: its profile (edit mode, groups in common, the photo setup) through `openTelegramProfile`, the chat, the
+// screens: its profile (edit mode, the photo setup) through `openTelegramProfile`, the chat, the
 // story viewer and camera, the photo gallery, the story archive, the gift and share sheets. The gifts are the
-// reference's list (ProfileGiftsScreen2k17), the photos its «Фотографии» (PhotoAlbums2k17Screen). Metrics and colours are
-// Tokens2k17.Profile's, the texts ProfileScreen2k17Strings'.
+// reference's list (ProfileGiftsScreen2k17), the photos its «Фотографии» (PhotoAlbums2k17Screen), the groups in common
+// the 2к17 «Общие группы» (CommonGroups2k17Screen). A bot's page is this page too: «бот» (or how many use it) under the
+// name, «Сообщение» and, for a bot with a main mini app, «Открыть» (Telegram's mini app), no friendship, no gift; its
+// description is on the details screen. Metrics and colours are Tokens2k17.Profile's, the texts
+// ProfileScreen2k17Strings'.
 final class ProfileScreen2k17: ViewController {
     private let context: AccountContext
     private let isMyProfile: Bool
@@ -215,11 +220,13 @@ final class ProfileScreen2k17: ViewController {
         let nowDate = Date(timeIntervalSince1970: TimeInterval(now))
         let dateFormatter = NotificationsDateFormatter2k17(languageCode: presentationData.strings.baseLanguageCode, timeFormat: presentationData.dateTimeFormat.timeFormat)
         let name = peer.displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder)
+        let bot = profileScreen2k17Bot(peer)
 
         // The reference drew its phone after the status of someone who was on the phone app. Everyone is, in Telegram:
-        // the phone follows a status with a time ("online", "заходил(а) в 19:08"), not a vague one ("недавно").
+        // the phone follows a status with a time ("online", "заходил(а) в 19:08"), not a vague one ("недавно"). A bot
+        // has no presence: «бот», or how many use it, and no phone.
         var showsDevice = isMyProfile
-        if !isMyProfile, let presence = state.presence {
+        if !isMyProfile, bot == nil, let presence = state.presence {
             switch relativeUserPresenceStatus(presence, relativeTo: now) {
             case .online, .lastSeen:
                 showsDevice = true
@@ -230,7 +237,7 @@ final class ProfileScreen2k17: ViewController {
         let top = ProfileHeaderTop2k17Model(
             peer: peer,
             name: name,
-            status: strings.status(presence: state.presence, isMyProfile: isMyProfile, dateFormatter: dateFormatter, now: now),
+            status: bot.map { strings.botStatus(subscriberCount: $0.subscriberCount) } ?? strings.status(presence: state.presence, isMyProfile: isMyProfile, dateFormatter: dateFormatter, now: now),
             showsDevice: showsDevice,
             details: strings.details(birthday: state.birthday, businessAddress: state.businessAddress, username: peer.addressName)
         )
@@ -238,6 +245,13 @@ final class ProfileScreen2k17: ViewController {
         let buttons: [ProfileHeaderButton2k17]
         if isMyProfile {
             buttons = [ProfileHeaderButton2k17(kind: .edit, title: strings.edit, isPrimary: false)]
+        } else if let bot {
+            // A bot: its chat, and its main mini app if it has one; a bot is nobody's friend.
+            var botButtons = [ProfileHeaderButton2k17(kind: .message, title: strings.message, isPrimary: true)]
+            if let botInfo = bot.botInfo, botInfo.flags.contains(.hasWebApp) {
+                botButtons.append(ProfileHeaderButton2k17(kind: .openApp, title: strings.openApp, isPrimary: false))
+            }
+            buttons = botButtons
         } else {
             buttons = [
                 ProfileHeaderButton2k17(kind: .message, title: strings.message, isPrimary: true),
@@ -278,6 +292,9 @@ final class ProfileScreen2k17: ViewController {
         if isMyProfile {
             // «ФОТО» is left out on the account's own page, as the user asked: «ЗАПИСЬ» alone.
             actions = [ProfileAction2k17(kind: .post, title: strings.actionPost)]
+        } else if bot != nil {
+            // No «ПОДАРОК» for a bot: Telegram's gift screen is for people.
+            actions = []
         } else {
             actions = [ProfileAction2k17(kind: .gift, title: strings.actionGift)]
         }
@@ -368,6 +385,8 @@ final class ProfileScreen2k17: ViewController {
             self.openChat()
         case .friend:
             self.friendPressed()
+        case .openApp:
+            self.openBotMainApp()
         }
     }
 
@@ -377,7 +396,8 @@ final class ProfileScreen2k17: ViewController {
             // The account's contacts, as More's Friends row opens them.
             self.push(FriendsScreen2k17(context: self.context))
         case .commonGroups:
-            self.openTelegramProfile(mode: .groupsInCommon, source: self)
+            // The 2к17 list of the groups in common, not Telegram's profile tab.
+            self.push(CommonGroups2k17Screen(context: self.context, peer: self.peer))
         case .photos:
             self.openPhotoAlbums()
         case .posts:
@@ -426,9 +446,10 @@ final class ProfileScreen2k17: ViewController {
         self.push(PhotoAlbums2k17Screen.person(context: self.context, peer: self.peer, isMyProfile: self.isMyProfile, data: self.data))
     }
 
-    /// The gifts: the reference's list of them (ProfileGiftsScreen2k17), with «Отправить подарок» on another person's.
+    /// The gifts: the reference's list of them (ProfileGiftsScreen2k17), with «Отправить подарок» on another person's
+    /// (not a bot's).
     private func openGifts() {
-        let sendGift: (() -> Void)? = self.isMyProfile ? nil : { [weak self] in
+        let sendGift: (() -> Void)? = (self.isMyProfile || profileScreen2k17Bot(self.peer) != nil) ? nil : { [weak self] in
             self?.openGiftOptions()
         }
         self.push(ProfileGiftsScreen2k17(context: self.context, peer: self.peer, isMyProfile: self.isMyProfile, sendGift: sendGift))
@@ -440,6 +461,40 @@ final class ProfileScreen2k17: ViewController {
             return
         }
         self.context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: navigationController, context: self.context, chatLocation: .peer(self.peer), keepStack: .always))
+    }
+
+    /// «Открыть»: the bot's main mini app, as Telegram's profile opens it (its «Open App»): one of this bot's apps
+    /// minimized at the bottom of the screen is brought back, otherwise the app opens over the page.
+    private func openBotMainApp() {
+        guard let bot = profileScreen2k17Bot(self.peer), let botInfo = bot.botInfo, botInfo.flags.contains(.hasWebApp) else {
+            return
+        }
+        if self.presentAccountFrozenInfoIfNeeded() {
+            return
+        }
+        if let navigationController = self.navigationController as? NavigationController, let minimizedContainer = navigationController.minimizedContainer {
+            for controller in minimizedContainer.controllers {
+                if let controller = controller as? AttachmentController, let mainController = controller.mainController as? WebAppController, mainController.botId == bot.id && mainController.source == .generic {
+                    navigationController.maximizeViewController(controller, animated: true)
+                    return
+                }
+            }
+        }
+        self.context.sharedContext.openWebApp(
+            context: self.context,
+            parentController: self,
+            updatedPresentationData: nil,
+            botPeer: .user(bot),
+            chatPeer: nil,
+            threadId: nil,
+            buttonText: "",
+            url: "",
+            simple: true,
+            source: .generic,
+            skipTermsOfService: true,
+            payload: nil,
+            verifyAgeCompletion: nil
+        )
     }
 
     /// "У Вас в друзьях": a contact is offered to be removed; "Добавить в друзья" adds the person to the contacts.
@@ -748,12 +803,13 @@ final class ProfileScreen2k17: ViewController {
                     self?.setBlocked(false)
                 }))
             } else {
+                let blockConfirmation = profileScreen2k17Bot(self.peer) != nil ? strings.blockBotConfirmation : strings.blockConfirmation
                 items.append(ActionSheetButtonItem(title: strings.block, color: .destructive, action: { [weak self, weak actionSheet] in
                     actionSheet?.dismissAnimated()
                     guard let self else {
                         return
                     }
-                    self.presentConfirmation(text: self.strings.blockConfirmation, actionTitle: self.strings.block, action: { [weak self] in
+                    self.presentConfirmation(text: blockConfirmation, actionTitle: self.strings.block, action: { [weak self] in
                         self?.setBlocked(true)
                     })
                 }))

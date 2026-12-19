@@ -19,14 +19,21 @@ import OldGramDesignSystemCore
 // (OldGramRootTabs.chatListHostIndex): this tab shows its tab bar item's badge, the unread count without channels and
 // Replies, and searches where the root would have searched in it (OldGramChatsSearchHost). Since that list is never on
 // screen, this tab gives Telegram's history preload its top chats itself. A row opens its chat as Telegram's list opens
-// one (a forum's topics, Saved Messages, a community's screen and the archive's own chat list included); a found message
-// opens its chat at it. The swipes read or mark unread, mute or unmute, and delete or leave (after an action sheet). A tap
+// one (a forum's topics, Saved Messages and a community's screen included; the archive row shows the archive in this
+// tab); a found message opens its chat at it. The swipes read or mark unread, pin or unpin, mute or unmute, move to the
+// archive or back, and delete or leave (after an action sheet); a long press offers the same in a sheet. A tap
 // on the selected tab's item, or on the status bar, ends a search and scrolls the dialogs to their top. Metrics and
 // colours are in Tokens2k17.Messages, the glyphs in MessagesIcon2k17, the texts in MessagesScreen2k17Strings.
 // OldGram: the title «Сообщения ⌄» opens a menu with two switches, both off at first (MessagesSettings2k17): "Папки",
 // Telegram's chat folders as tabs under the band (MessagesFolders2k17; a tab shows that folder's chats, "Настроить папки"
 // and "Создать папку" open Telegram's folder settings), and "Каналы", channels among the dialogs, in the folders and in
 // the archive. The tab's badge stays without channels.
+// OldGram: the menu also switches between «Сообщения» and «Архив», as the News tab's does: the archive's chats (Telegram's
+// archive group, MessagesFeed2k17 `archived`) in the tab's own list, the title then «Архив ⌄»; the archive row of the
+// dialogs shows it too (it no longer pushes Telegram's archive list). The folder tabs are the dialogs': they hide while
+// the archive is shown. A chat is pinned or unpinned in the list shown (the dialogs, the folder shown, or the archive;
+// TelegramEngine's toggleItemPinned), past the limit Telegram's premium limit screen comes up; it goes to the archive or
+// back (updatePeersGroupIdInteractively). A long press on a row brings up a sheet of its actions.
 public final class MessagesScreen2k17: ViewController, OldGramChatsSearchHost {
     private let context: AccountContext
     /// Telegram's root chat list's tab bar item, whose badge this tab shows.
@@ -38,6 +45,10 @@ public final class MessagesScreen2k17: ViewController, OldGramChatsSearchHost {
     /// The dialogs, and the search behind the band's field.
     private let feed: MessagesFeed2k17
     private let searchFeed: MessagesSearchFeed2k17
+    /// OldGram: the archive's chats, made the first time the archive is shown, and whether it is shown (the menu's
+    /// «Архив», or the archive row) rather than the dialogs. The tab starts with the dialogs.
+    private var archiveFeed: MessagesFeed2k17?
+    private var showsArchive: Bool = false
     /// The top chats given for Telegram's history preload, as Telegram's list gives them while it is on screen.
     private let preloadItems = ValuePromise<Set<ChatHistoryPreloadItem>>(Set(), ignoreRepeated: true)
     /// A search the root asked for (oldGramActivateSearch) before the tab could show it: the field needs a window for
@@ -57,7 +68,7 @@ public final class MessagesScreen2k17: ViewController, OldGramChatsSearchHost {
         self.context = context
         self.chatListTabBarItem = chatListController.tabBarItem
         self.presentationData = context.sharedContext.currentPresentationData.with { $0 }
-        self.feed = MessagesFeed2k17(context: context, showsChannels: MessagesSettings2k17.showsChannels, folder: nil)
+        self.feed = MessagesFeed2k17(context: context, archived: false, showsChannels: MessagesSettings2k17.showsChannels, folder: nil)
         self.searchFeed = MessagesSearchFeed2k17(context: context)
 
         super.init(navigationBarPresentationData: nil)
@@ -117,7 +128,7 @@ public final class MessagesScreen2k17: ViewController, OldGramChatsSearchHost {
         })
 
         self.feed.stateUpdated = { [weak self] state in
-            self?.feedStateUpdated(state)
+            self?.feedStateUpdated(state, archived: false)
         }
         self.searchFeed.stateUpdated = { [weak self] state in
             self?.contentView?.update(searchState: state)
@@ -163,6 +174,8 @@ public final class MessagesScreen2k17: ViewController, OldGramChatsSearchHost {
                 return
             }
             self.setMenuOpen(!self.isMenuOpen)
+        }, menuListSelected: { [weak self] showsArchive in
+            self?.setShowsArchive(showsArchive)
         }, menuFoldersChanged: { [weak self] value in
             self?.setShowsFolders(value)
         }, menuChannelsChanged: { [weak self] value in
@@ -175,21 +188,18 @@ public final class MessagesScreen2k17: ViewController, OldGramChatsSearchHost {
             self?.selectFolder(index: index)
         }, queryChanged: { [weak self] query in
             self?.searchQueryChanged(query)
-        }, rowSelected: { [weak self] row in
-            self?.open(row: row)
-        }, deleteSelected: { [weak self] row in
-            self?.delete(row: row)
-        }, muteSelected: { [weak self] row in
-            self?.toggleMuted(row: row)
-        }, readSelected: { [weak self] row in
-            self?.toggleRead(row: row)
+        }, rowAction: { [weak self] action, row in
+            self?.perform(action, row: row)
         }, dialogsNearEnd: { [weak self] in
-            self?.feed.loadMore()
+            self?.shownFeed.loadMore()
         }, searchNearEnd: { [weak self] in
             self?.searchFeed.loadMore()
         })
         self.displayNode.view.addSubview(contentView)
         self.contentView = contentView
+        if self.showsArchive {
+            contentView.update(showsArchive: true, feedState: self.shownFeed.state)
+        }
         self.updateFolderTabs()
 
         super.displayNodeDidLoad()
@@ -210,6 +220,7 @@ public final class MessagesScreen2k17: ViewController, OldGramChatsSearchHost {
         // As the tab is selected, or the screens over it are popped: who is online and the times («вчера», a date) are
         // counted from now.
         self.feed.refresh()
+        self.archiveFeed?.refresh()
     }
 
     override public func viewDidAppear(_ animated: Bool) {
@@ -251,9 +262,13 @@ public final class MessagesScreen2k17: ViewController, OldGramChatsSearchHost {
         contentView.beginSearch(query: query)
     }
 
-    private func feedStateUpdated(_ state: MessagesFeedState2k17) {
-        self.preloadItems.set(state.preloadItems)
-        guard let contentView = self.contentView else {
+    /// A feed's new state (`archived`: the archive's): the dialogs' gives the history preload its chats; the one shown
+    /// goes to the list.
+    private func feedStateUpdated(_ state: MessagesFeedState2k17, archived: Bool) {
+        if !archived {
+            self.preloadItems.set(state.preloadItems)
+        }
+        guard archived == self.showsArchive, let contentView = self.contentView else {
             return
         }
         contentView.update(feedState: state)
@@ -264,9 +279,48 @@ public final class MessagesScreen2k17: ViewController, OldGramChatsSearchHost {
         }
     }
 
-    /// The band's text changed (trimmed): the search follows it, "" ending it.
+    /// The band's text changed (trimmed): the search follows it, "" ending it. «Диалоги» are found among the list shown.
     private func searchQueryChanged(_ query: String) {
-        self.searchFeed.update(query: query, dialogs: self.feed.state.rows)
+        self.searchFeed.update(query: query, dialogs: self.shownFeed.state.rows)
+    }
+
+    /// OldGram: the feed of the list shown, the archive's or the dialogs'.
+    private var shownFeed: MessagesFeed2k17 {
+        if self.showsArchive, let archiveFeed = self.archiveFeed {
+            return archiveFeed
+        }
+        return self.feed
+    }
+
+    /// OldGram: the menu's «Сообщения» or «Архив», or the archive row: the menu closes and that list is shown in the
+    /// tab from its top, the title naming it; the folder tabs show only with the dialogs. A search shown finds its
+    /// «Диалоги» in it.
+    private func setShowsArchive(_ showsArchive: Bool) {
+        if self.isMenuOpen {
+            self.setMenuOpen(false)
+        }
+        if showsArchive == self.showsArchive {
+            return
+        }
+        self.showsArchive = showsArchive
+        if showsArchive && self.archiveFeed == nil {
+            let archiveFeed = MessagesFeed2k17(context: self.context, archived: true, showsChannels: MessagesSettings2k17.showsChannels, folder: nil)
+            archiveFeed.stateUpdated = { [weak self] state in
+                self?.feedStateUpdated(state, archived: true)
+            }
+            self.archiveFeed = archiveFeed
+        }
+        let feed = self.shownFeed
+        if let contentView = self.contentView {
+            self.updateFolderTabs()
+            contentView.update(showsArchive: showsArchive, feedState: feed.state)
+            let query = contentView.searchQuery
+            if !query.isEmpty {
+                self.searchFeed.update(query: query, dialogs: feed.state.rows)
+            }
+        }
+        // Who is online and the times, from now (the list shown already, so that this comes as an update of it).
+        feed.refresh()
     }
 
     private func presentationDataUpdated() {
@@ -285,7 +339,7 @@ public final class MessagesScreen2k17: ViewController, OldGramChatsSearchHost {
     /// OldGram: the title's menu opens or closes.
     private func setMenuOpen(_ isOpen: Bool) {
         self.isMenuOpen = isOpen
-        self.contentView?.setMenu(isOpen: isOpen, showsFolders: MessagesSettings2k17.showsFolders, showsChannels: MessagesSettings2k17.showsChannels)
+        self.contentView?.setMenu(isOpen: isOpen, showsArchive: self.showsArchive, showsFolders: MessagesSettings2k17.showsFolders, showsChannels: MessagesSettings2k17.showsChannels)
     }
 
     /// OldGram: the menu's "Папки": the folder tabs come (All Chats shown first) or go (back to all chats).
@@ -301,14 +355,15 @@ public final class MessagesScreen2k17: ViewController, OldGramChatsSearchHost {
         self.updateFolderTabs()
         if self.isMenuOpen {
             // "Настроить папки" comes or goes.
-            self.contentView?.setMenu(isOpen: true, showsFolders: showsFolders, showsChannels: MessagesSettings2k17.showsChannels)
+            self.contentView?.setMenu(isOpen: true, showsArchive: self.showsArchive, showsFolders: showsFolders, showsChannels: MessagesSettings2k17.showsChannels)
         }
     }
 
-    /// OldGram: the menu's "Каналы": the dialogs (and the folder shown) with or without channels.
+    /// OldGram: the menu's "Каналы": the dialogs (and the folder shown) and the archive with or without channels.
     private func setShowsChannels(_ showsChannels: Bool) {
         MessagesSettings2k17.showsChannels = showsChannels
         self.feed.update(showsChannels: showsChannels, folder: self.selectedFolder?.data)
+        self.archiveFeed?.update(showsChannels: showsChannels, folder: nil)
     }
 
     private func startFolders() {
@@ -356,7 +411,8 @@ public final class MessagesScreen2k17: ViewController, OldGramChatsSearchHost {
         guard let contentView = self.contentView else {
             return
         }
-        guard let folders = self.folders?.folders else {
+        // The archive has no folders: the tabs wait for the dialogs.
+        guard !self.showsArchive, let folders = self.folders?.folders else {
             contentView.update(folders: nil, selectedIndex: 0)
             return
         }
@@ -401,10 +457,30 @@ public final class MessagesScreen2k17: ViewController, OldGramChatsSearchHost {
         navigationController.pushViewController(self.context.sharedContext.makeComposeController(context: self.context))
     }
 
+    /// A row's tap, long press or swipe action.
+    private func perform(_ action: MessagesRowAction2k17, row: MessagesRow2k17) {
+        switch action {
+        case .open:
+            self.open(row: row)
+        case .menu:
+            self.openMenu(row: row)
+        case .delete:
+            self.delete(row: row)
+        case .toggleMuted:
+            self.toggleMuted(row: row)
+        case .toggleRead:
+            self.toggleRead(row: row)
+        case .togglePinned:
+            self.togglePinned(row: row)
+        case .toggleArchived:
+            self.toggleArchived(row: row)
+        }
+    }
+
     /// A row: what it opens, on the root's stack, as Telegram's list opens it. A chat replaces whatever is pushed over the
     /// tabs (`keepStack` .default), and on a wide layout shows in the detail pane without animation; a forum's topics,
-    /// Saved Messages' chats and a monoforum are NavigateToChatController's to open. The archive is Telegram's own chat
-    /// list for it, without channels as this tab is. A found message opens its chat (or its forum topic) at it.
+    /// Saved Messages' chats and a monoforum are NavigateToChatController's to open. OldGram: the archive row shows the
+    /// archive's chats in this tab (setShowsArchive). A found message opens its chat (or its forum topic) at it.
     private func open(row: MessagesRow2k17) {
         self.contentView?.endSearchEditing()
         guard let navigationController = self.navigationController as? NavigationController else {
@@ -418,12 +494,7 @@ public final class MessagesScreen2k17: ViewController, OldGramChatsSearchHost {
         case let .chat(peer, activateInput):
             self.context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: navigationController, context: self.context, chatLocation: .peer(peer), activateInput: activateInput ? .text : nil, scrollToEndIfExists: isRegular, animated: !isRegular, options: .removeOnMasterDetails, parentGroupId: EngineChatList.Group.root._asGroup()))
         case .archive:
-            let controller = self.context.sharedContext.makeChatListController(context: self.context, location: .chatList(groupId: .archive), controlsHistoryPreload: false, hideNetworkActivityStatus: false, previewing: false, enableDebugActions: false, isSideList: false)
-            // The archive's chats as this tab's: no Replies chat, and no channels unless the menu shows them (the screens
-            // it opens follow it).
-            controller.oldGramHidesChannels = !MessagesSettings2k17.showsChannels
-            controller.navigationPresentation = .master
-            navigationController.pushViewController(controller)
+            self.setShowsArchive(true)
         case let .message(peer, messageId, threadId):
             if case let .channel(channel) = peer, channel.flags.contains(.isForum), let threadId {
                 let _ = self.context.sharedContext.navigateToForumThread(context: self.context, peerId: peer.id, threadId: threadId, messageId: messageId, navigationController: navigationController, activateInput: nil, scrollToEndIfExists: false, keepStack: .default, animated: true).startStandalone()
@@ -491,6 +562,117 @@ public final class MessagesScreen2k17: ViewController, OldGramChatsSearchHost {
             return
         }
         let _ = self.context.engine.messages.togglePeersUnreadMarkInteractively(peerIds: [peerId], setToValue: !isUnread).startStandalone()
+    }
+
+    /// OldGram: the leading «Закрепить» / «Открепить»: the chat is pinned at the top of the list shown or unpinned from
+    /// it, as Telegram's list does it (TelegramEngine's toggleItemPinned): in the archive the archive's pins, in a folder
+    /// the folder's, else the main list's. Past the limit (more for Premium) Telegram's limit screen comes up.
+    private func togglePinned(row: MessagesRow2k17) {
+        guard case let .peer(peerId) = row.id, row.actions.isPinned != nil else {
+            return
+        }
+        let location: TogglePeerChatPinnedLocation
+        var isFolder = false
+        if self.showsArchive {
+            location = .group(EngineChatList.Group.archive._asGroup())
+        } else if let folderId = self.selectedFolder?.id {
+            location = .filter(folderId)
+            isFolder = true
+        } else {
+            location = .group(EngineChatList.Group.root._asGroup())
+        }
+        let _ = (self.context.engine.peers.toggleItemPinned(location: location, itemId: .peer(peerId))
+        |> deliverOnMainQueue).startStandalone(next: { [weak self] result in
+            guard let self else {
+                return
+            }
+            switch result {
+            case .done:
+                break
+            case let .limitExceeded(count, _):
+                self.presentPinLimit(count: count, isFolder: isFolder)
+            }
+        })
+    }
+
+    /// OldGram: Telegram's limit screen for pinned chats (a folder's: its chats), as its list shows it: for an account
+    /// without Premium its button opens Premium's screen in its place.
+    private func presentPinLimit(count: Int, isFolder: Bool) {
+        let context = self.context
+        let _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: context.account.peerId))
+        |> deliverOnMainQueue).startStandalone(next: { [weak self] peer in
+            guard let self else {
+                return
+            }
+            let isPremium = peer?.isPremium ?? false
+            var replaceImpl: ((ViewController) -> Void)?
+            let controller = context.sharedContext.makePremiumLimitController(context: context, subject: isFolder ? .chatsPerFolder : .pins, count: Int32(clamping: count), forceDark: false, cancel: {}, action: {
+                if !isPremium {
+                    replaceImpl?(context.sharedContext.makePremiumIntroController(context: context, source: .pinnedChats, forceDark: false, dismissed: nil))
+                }
+                return true
+            })
+            replaceImpl = { [weak controller] replacement in
+                controller?.replace(with: replacement)
+            }
+            self.contentView?.endSearchEditing()
+            self.push(controller)
+        })
+    }
+
+    /// OldGram: the trailing «Архив» / «Из архива»: the chat goes to Telegram's archive, or back to the main list.
+    private func toggleArchived(row: MessagesRow2k17) {
+        guard case let .peer(peerId) = row.id, let isArchived = row.actions.isArchived else {
+            return
+        }
+        let _ = self.context.engine.peers.updatePeersGroupIdInteractively(peerIds: [peerId], groupId: isArchived ? .root : .archive).startStandalone()
+    }
+
+    /// OldGram: a long press on a row: the 2к17 sheet (Telegram's action sheet, as the post screen's) with the chat's
+    /// title and what its row allows: «Закрепить» / «Открепить», «Отключить уведомления» / «Включить уведомления»,
+    /// «Архив» / «Из архива», «Отметить прочитанным» / «Отметить непрочитанным», «Удалить» (which asks again, as its
+    /// swipe does), then «Отмена».
+    private func openMenu(row: MessagesRow2k17) {
+        let actions = row.actions
+        if actions.isEmpty {
+            return
+        }
+        self.contentView?.endSearchEditing()
+        let strings = MessagesScreen2k17Strings(languageCode: self.presentationData.strings.baseLanguageCode)
+        let actionSheet = ActionSheetController(presentationData: self.presentationData)
+        var items: [ActionSheetItem] = [
+            ActionSheetTextItem(title: row.title, parseMarkdown: false)
+        ]
+        func button(_ title: String, color: ActionSheetButtonColor, _ action: MessagesRowAction2k17) -> ActionSheetItem {
+            return ActionSheetButtonItem(title: title, color: color, action: { [weak self, weak actionSheet] in
+                actionSheet?.dismissAnimated()
+                self?.perform(action, row: row)
+            })
+        }
+        if let isPinned = actions.isPinned {
+            items.append(button(isPinned ? strings.unpin : strings.pin, color: .accent, .togglePinned))
+        }
+        if let isMuted = actions.isMuted {
+            items.append(button(isMuted ? strings.unmuteNotifications : strings.muteNotifications, color: .accent, .toggleMuted))
+        }
+        if let isArchived = actions.isArchived {
+            items.append(button(isArchived ? strings.fromArchive : strings.toArchive, color: .accent, .toggleArchived))
+        }
+        if let isUnread = actions.isUnread {
+            items.append(button(isUnread ? strings.markAsRead : strings.markAsUnread, color: .accent, .toggleRead))
+        }
+        if actions.delete != nil {
+            items.append(button(strings.delete, color: .destructive, .delete))
+        }
+        actionSheet.setItemGroups([
+            ActionSheetItemGroup(items: items),
+            ActionSheetItemGroup(items: [
+                ActionSheetButtonItem(title: strings.cancel, color: .accent, font: .bold, action: { [weak actionSheet] in
+                    actionSheet?.dismissAnimated()
+                })
+            ])
+        ])
+        self.present(actionSheet, in: .window(.root))
     }
 }
 

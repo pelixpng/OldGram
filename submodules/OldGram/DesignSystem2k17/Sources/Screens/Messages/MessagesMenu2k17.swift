@@ -13,6 +13,10 @@ import ChatListUI
 // folder settings). The folder tabs are Telegram's folders in its order, with their unread counts (ChatListUI's
 // chatListFilterItems, as Telegram's own tabs have them); a tab shows that folder's chats (MessagesFeed2k17). Metrics are
 // in Tokens2k17.Messages.Menu and .Folders.
+// OldGram: above the switches the menu has «Сообщения» and «Архив», as the News tab's title menu has «Новости» and
+// «Архив»: the list shown is checked, and a tap on the other shows it in the tab (the title then names it, «Архив ⌄»).
+// A tap anywhere outside the panel closes the menu: on the dimmed screen, on the bar (but for the title, which closes it
+// itself), on the tab bar's tab.
 
 /// The switches of the title's menu: the app's (UserDefaults), the same for every account, off until they are switched on.
 enum MessagesSettings2k17 {
@@ -42,6 +46,9 @@ enum MessagesSettings2k17 {
 
 /// The menu's and the folder tabs' texts, in Russian and English, as MessagesScreen2k17Strings has the tab's.
 struct MessagesMenu2k17Strings {
+    /// The lists the menu switches between: the dialogs (the tab's name) and the archive.
+    let messages: String
+    let archive: String
     let folders: String
     let channels: String
     let editFolders: String
@@ -54,7 +61,9 @@ struct MessagesMenu2k17Strings {
 
     /// `languageCode` is PresentationStrings.baseLanguageCode.
     init(languageCode: String) {
+        self.messages = TabBar2k17Strings(languageCode: languageCode).messages
         if languageCode.lowercased().hasPrefix("ru") {
+            self.archive = "Архив"
             self.folders = "Папки"
             self.channels = "Каналы"
             self.editFolders = "Настроить папки"
@@ -63,6 +72,7 @@ struct MessagesMenu2k17Strings {
             self.titleHint = "Показывает настройки списка"
             self.unread = "непрочитанных"
         } else {
+            self.archive = "Archive"
             self.folders = "Folders"
             self.channels = "Channels"
             self.editFolders = "Edit Folders"
@@ -254,21 +264,65 @@ final class MessagesTitleButton2k17: UIControl {
     }
 }
 
-/// The menu under the bar: the switches "Папки" and "Каналы", and "Настроить папки" while the folders are on, over the
-/// dimmed content; a tap on the dimmed part closes it.
+/// The margin around the checkmark's ink in its image, so that the image's size is whole points.
+private let messagesMenu2k17CheckmarkMargin = CGSize(width: 0.5, height: 0.75)
+
+private var messagesMenu2k17CheckmarkImages: [UInt32: UIImage] = [:]
+
+/// The title menu's checkmark (Tokens2k17.TitleMenu.checkmarkSize, the same strokes as TitleMenu2k17View's) in `color`,
+/// with messagesMenu2k17CheckmarkMargin around its ink. Cached per colour; main thread only.
+private func messagesMenu2k17Checkmark(color: UIColor) -> UIImage {
+    let key = color.argb
+    if let image = messagesMenu2k17CheckmarkImages[key] {
+        return image
+    }
+    let inkSize = Tokens2k17.TitleMenu.checkmarkSize
+    let margin = messagesMenu2k17CheckmarkMargin
+    let size = CGSize(width: inkSize.width + margin.width * 2.0, height: inkSize.height + margin.height * 2.0)
+    let format = UIGraphicsImageRendererFormat()
+    format.scale = UIScreenScale
+    format.opaque = false
+    format.preferredRange = .standard
+    let image = UIGraphicsImageRenderer(size: size, format: format).image { rendererContext in
+        let context = rendererContext.cgContext
+        context.translateBy(x: margin.width, y: margin.height)
+        context.setStrokeColor(color.cgColor)
+        context.setLineWidth(Tokens2k17.TitleMenu.checkmarkLineWidth)
+        context.setLineCap(.round)
+        context.setLineJoin(.round)
+        context.move(to: CGPoint(x: 0.9, y: 7.25))
+        context.addLine(to: CGPoint(x: 5.25, y: 11.6))
+        context.addLine(to: CGPoint(x: 16.1, y: 0.9))
+        context.strokePath()
+    }
+    messagesMenu2k17CheckmarkImages[key] = image
+    return image
+}
+
+/// The menu under the bar: «Сообщения» and «Архив» (the list shown checked), the switches "Папки" and "Каналы", and
+/// "Настроить папки" while the folders are on, over the dimmed content; a tap anywhere outside the panel but on the
+/// title (the dimmed part, the rest of the bar) closes it.
 final class MessagesMenu2k17View: UIView {
     private let dimView: UIControl
-    /// The panel's clip, from the bar's bottom edge down: the panel slides out from under that edge.
+    /// Over the bar but for the title: a tap there closes the menu too (the compose glyph under it is not pressed).
+    private let barDismissView: UIControl
+    /// The panel's clip, from the bar's bottom edge down to the panel's bottom: the panel slides out from under that
+    /// edge, and under the clip only the dimming takes touches.
     private let panelClipView: UIView
     private let panelView: UIView
+    private let messagesRow: MessagesMenu2k17CheckRow
+    private let archiveRow: MessagesMenu2k17CheckRow
     private let foldersRow: MessagesMenu2k17SwitchRow
     private let channelsRow: MessagesMenu2k17SwitchRow
     private let editRow: MessagesMenu2k17ActionRow
+    /// The hairline under each row but the last shown.
     private let separatorViews: [UIView]
     private let bottomSeparatorView: UIView
     private var isDark: Bool = false
-    private var currentLayout: (size: CGSize, top: CGFloat, leftInset: CGFloat, rightInset: CGFloat)?
+    private var currentLayout: (size: CGSize, top: CGFloat, titleFrame: CGRect, leftInset: CGFloat, rightInset: CGFloat)?
 
+    /// «Сообщения» (false) or «Архив» (true) was pressed.
+    var listSelected: ((Bool) -> Void)?
     var foldersChanged: ((Bool) -> Void)?
     var channelsChanged: ((Bool) -> Void)?
     var editFoldersPressed: (() -> Void)?
@@ -277,24 +331,31 @@ final class MessagesMenu2k17View: UIView {
     override init(frame: CGRect) {
         self.dimView = UIControl()
         self.dimView.backgroundColor = UIColor.black
+        self.barDismissView = UIControl()
+        // It draws nothing over the bar, but must get touches (root CLAUDE.md, "iOS 26/27 windows and touch delivery").
+        self.barDismissView.layer.contents = messagesMenu2k17ClearImage
+        self.barDismissView.isAccessibilityElement = false
         self.panelClipView = UIView()
         self.panelClipView.clipsToBounds = true
         self.panelView = UIView()
         self.panelView.clipsToBounds = true
+        self.messagesRow = MessagesMenu2k17CheckRow()
+        self.archiveRow = MessagesMenu2k17CheckRow()
         self.foldersRow = MessagesMenu2k17SwitchRow()
         self.channelsRow = MessagesMenu2k17SwitchRow()
         self.editRow = MessagesMenu2k17ActionRow()
-        self.separatorViews = [UIView(), UIView()]
+        self.separatorViews = [UIView(), UIView(), UIView(), UIView()]
         self.bottomSeparatorView = UIView()
 
         super.init(frame: frame)
 
         self.addSubview(self.dimView)
+        self.addSubview(self.barDismissView)
         self.addSubview(self.panelClipView)
         self.panelClipView.addSubview(self.panelView)
-        self.panelView.addSubview(self.foldersRow)
-        self.panelView.addSubview(self.channelsRow)
-        self.panelView.addSubview(self.editRow)
+        for row in self.rows {
+            self.panelView.addSubview(row)
+        }
         for separatorView in self.separatorViews {
             separatorView.isUserInteractionEnabled = false
             self.panelView.addSubview(separatorView)
@@ -304,6 +365,13 @@ final class MessagesMenu2k17View: UIView {
 
         self.dimView.addTarget(self, action: #selector(self.dimTapped), for: .touchUpInside)
         self.dimView.isAccessibilityElement = false
+        self.barDismissView.addTarget(self, action: #selector(self.dimTapped), for: .touchUpInside)
+        self.messagesRow.pressed = { [weak self] in
+            self?.listSelected?(false)
+        }
+        self.archiveRow.pressed = { [weak self] in
+            self?.listSelected?(true)
+        }
         self.foldersRow.valueChanged = { [weak self] value in
             self?.foldersChanged?(value)
         }
@@ -320,65 +388,95 @@ final class MessagesMenu2k17View: UIView {
         fatalError("init(coder:) has not been implemented")
     }
 
+    /// The rows from the top; "Настроить папки" is hidden while the folders are off.
+    private var rows: [UIView] {
+        return [self.messagesRow, self.archiveRow, self.foldersRow, self.channelsRow, self.editRow]
+    }
+
     @objc private func dimTapped() {
         self.dismissRequested?()
     }
 
-    func update(strings: MessagesMenu2k17Strings, colors: Tokens2k17.More.Colors, accent: UIColor, isDark: Bool, showsFolders: Bool, showsChannels: Bool) {
+    /// VoiceOver's escape gesture closes the menu, as a tap on the dimmed screen does.
+    override func accessibilityPerformEscape() -> Bool {
+        self.dismissRequested?()
+        return true
+    }
+
+    func update(strings: MessagesMenu2k17Strings, colors: Tokens2k17.More.Colors, accent: UIColor, isDark: Bool, showsArchive: Bool, showsFolders: Bool, showsChannels: Bool) {
         self.isDark = isDark
         self.panelView.backgroundColor = colors.itemBackground
         for separatorView in self.separatorViews {
             separatorView.backgroundColor = colors.separator
         }
         self.bottomSeparatorView.backgroundColor = colors.separator
+        let checkmark = messagesMenu2k17Checkmark(color: accent)
+        self.messagesRow.update(title: strings.messages, isChecked: !showsArchive, checkmark: checkmark, colors: colors)
+        self.archiveRow.update(title: strings.archive, isChecked: showsArchive, checkmark: checkmark, colors: colors)
         self.foldersRow.update(title: strings.folders, isOn: showsFolders, colors: colors, accent: accent)
         self.channelsRow.update(title: strings.channels, isOn: showsChannels, colors: colors, accent: accent)
         self.editRow.update(title: strings.editFolders, colors: colors, accent: accent)
         self.editRow.isHidden = !showsFolders
-        self.separatorViews[1].isHidden = !showsFolders
         if let currentLayout = self.currentLayout {
-            self.updateLayout(size: currentLayout.size, top: currentLayout.top, leftInset: currentLayout.leftInset, rightInset: currentLayout.rightInset)
+            self.updateLayout(size: currentLayout.size, top: currentLayout.top, titleFrame: currentLayout.titleFrame, leftInset: currentLayout.leftInset, rightInset: currentLayout.rightInset)
         }
     }
 
-    /// The panel's height: a row per switch, and the folder settings' row while the folders are on.
-    private var panelHeight: CGFloat {
-        return Tokens2k17.More.rowHeight * (self.editRow.isHidden ? 2.0 : 3.0)
+    /// The rows shown, from the top.
+    private var visibleRows: [UIView] {
+        return self.rows.filter { !$0.isHidden }
     }
 
-    /// The menu over a screen `size` big, its panel from `top` (the bar's bottom).
-    func updateLayout(size: CGSize, top: CGFloat, leftInset: CGFloat, rightInset: CGFloat) {
-        self.currentLayout = (size, top, leftInset, rightInset)
+    /// The panel's height: a row per list, per switch, and the folder settings' row while the folders are on.
+    private var panelHeight: CGFloat {
+        return Tokens2k17.More.rowHeight * CGFloat(self.visibleRows.count)
+    }
+
+    /// The menu over a screen `size` big, its panel from `top` (the bar's bottom); `titleFrame` is the bar's title in
+    /// the menu's space, which keeps its own touches.
+    func updateLayout(size: CGSize, top: CGFloat, titleFrame: CGRect, leftInset: CGFloat, rightInset: CGFloat) {
+        self.currentLayout = (size, top, titleFrame, leftInset, rightInset)
         self.dimView.frame = CGRect(x: 0.0, y: top, width: size.width, height: max(0.0, size.height - top))
         if self.dimView.layer.animationKeys() == nil {
             self.dimView.alpha = self.dimAlpha
         }
+        self.barDismissView.frame = CGRect(x: 0.0, y: 0.0, width: size.width, height: top)
         let rowHeight = Tokens2k17.More.rowHeight
-        self.panelClipView.frame = CGRect(x: 0.0, y: top, width: size.width, height: max(0.0, size.height - top))
-        self.panelView.frame = CGRect(x: 0.0, y: 0.0, width: size.width, height: self.panelHeight)
-        let rows: [UIView] = [self.foldersRow, self.channelsRow, self.editRow]
-        for (index, row) in rows.enumerated() {
+        let panelHeight = self.panelHeight
+        // The clip only as tall as the panel: below it the dimming must get the taps that close the menu.
+        self.panelClipView.frame = CGRect(x: 0.0, y: top, width: size.width, height: min(panelHeight, max(0.0, size.height - top)))
+        if self.panelView.layer.animationKeys() == nil {
+            self.panelView.frame = CGRect(x: 0.0, y: 0.0, width: size.width, height: panelHeight)
+        } else {
+            self.panelView.bounds = CGRect(x: 0.0, y: 0.0, width: size.width, height: panelHeight)
+        }
+        let visibleRows = self.visibleRows
+        for (index, row) in visibleRows.enumerated() {
             row.frame = CGRect(x: 0.0, y: rowHeight * CGFloat(index), width: size.width, height: rowHeight)
             if let row = row as? MessagesMenu2k17SwitchRow {
                 row.updateLayout(leftInset: leftInset, rightInset: rightInset)
             } else if let row = row as? MessagesMenu2k17ActionRow {
                 row.updateLayout(leftInset: leftInset)
+            } else if let row = row as? MessagesMenu2k17CheckRow {
+                row.updateLayout(leftInset: leftInset, rightInset: rightInset)
             }
         }
         let separatorX = leftInset + Tokens2k17.Messages.Menu.rowTitleLeftInset
         for (index, separatorView) in self.separatorViews.enumerated() {
+            separatorView.isHidden = index >= visibleRows.count - 1
             separatorView.frame = CGRect(x: separatorX, y: rowHeight * CGFloat(index + 1) - UIScreenPixel, width: max(0.0, size.width - separatorX), height: UIScreenPixel)
         }
-        self.bottomSeparatorView.frame = CGRect(x: 0.0, y: self.panelHeight - UIScreenPixel, width: size.width, height: UIScreenPixel)
+        self.bottomSeparatorView.frame = CGRect(x: 0.0, y: panelHeight - UIScreenPixel, width: size.width, height: UIScreenPixel)
     }
 
     private var dimAlpha: CGFloat {
         return self.isDark ? Tokens2k17.Messages.Menu.nightDimAlpha : Tokens2k17.Messages.Menu.dimAlpha
     }
 
-    /// Nothing above the bar's bottom edge: the bar under the menu keeps its touches there (its title closes the menu).
+    /// Nothing on the bar's title: the title under the menu keeps its touches there (it closes the menu). The rest of the
+    /// bar is the menu's, and closes it.
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-        if let currentLayout = self.currentLayout, point.y < currentLayout.top {
+        if let currentLayout = self.currentLayout, point.y < currentLayout.top, currentLayout.titleFrame.contains(point) {
             return false
         }
         return super.point(inside: point, with: event)
@@ -405,6 +503,73 @@ final class MessagesMenu2k17View: UIView {
         }, completion: { _ in
             completion()
         })
+    }
+}
+
+/// A row of the menu that shows a list: More's row title on the left, the checkmark in the switches' blue on the right
+/// while it is the list shown; grey while pressed, as More's rows.
+private final class MessagesMenu2k17CheckRow: UIControl {
+    private let titleLabel: UILabel
+    private let checkmarkView: UIImageView
+    private var colors: Tokens2k17.More.Colors?
+
+    var pressed: (() -> Void)?
+
+    override init(frame: CGRect) {
+        self.titleLabel = UILabel()
+        self.titleLabel.font = Tokens2k17.More.rowTitleFont
+        self.titleLabel.numberOfLines = 1
+        self.titleLabel.lineBreakMode = .byTruncatingTail
+        self.titleLabel.isUserInteractionEnabled = false
+        self.checkmarkView = UIImageView()
+        self.checkmarkView.isUserInteractionEnabled = false
+
+        super.init(frame: frame)
+
+        self.addSubview(self.titleLabel)
+        self.addSubview(self.checkmarkView)
+        self.isAccessibilityElement = true
+        self.isExclusiveTouch = true
+        self.addTarget(self, action: #selector(self.touchUpInside), for: .touchUpInside)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override var isHighlighted: Bool {
+        didSet {
+            if let colors = self.colors {
+                self.backgroundColor = self.isHighlighted ? colors.itemHighlightedBackground : colors.itemBackground
+            }
+        }
+    }
+
+    @objc private func touchUpInside() {
+        self.pressed?()
+    }
+
+    func update(title: String, isChecked: Bool, checkmark: UIImage, colors: Tokens2k17.More.Colors) {
+        self.colors = colors
+        self.backgroundColor = self.isHighlighted ? colors.itemHighlightedBackground : colors.itemBackground
+        self.titleLabel.text = title
+        self.titleLabel.textColor = colors.primaryText
+        self.checkmarkView.image = checkmark
+        self.checkmarkView.isHidden = !isChecked
+        self.accessibilityLabel = title
+        self.accessibilityTraits = isChecked ? [.button, .selected] : .button
+    }
+
+    func updateLayout(leftInset: CGFloat, rightInset: CGFloat) {
+        let size = self.bounds.size
+        // The checkmark's ink ends checkmarkRightInset before the right safe edge, centred on the row.
+        let margin = messagesMenu2k17CheckmarkMargin
+        let inkSize = Tokens2k17.TitleMenu.checkmarkSize
+        let checkmarkSize = CGSize(width: inkSize.width + margin.width * 2.0, height: inkSize.height + margin.height * 2.0)
+        let checkmarkFrame = CGRect(x: size.width - rightInset - Tokens2k17.Messages.Menu.checkmarkRightInset - inkSize.width - margin.width, y: moreScreen2k17Round((size.height - checkmarkSize.height) / 2.0), width: checkmarkSize.width, height: checkmarkSize.height)
+        self.checkmarkView.frame = checkmarkFrame
+        let titleX = leftInset + Tokens2k17.Messages.Menu.rowTitleLeftInset
+        self.titleLabel.frame = moreScreen2k17TextFrame(font: Tokens2k17.More.rowTitleFont, x: titleX, baseline: Tokens2k17.More.rowTitleBaseline, maxX: checkmarkFrame.minX - Tokens2k17.More.titleTrailingSpacing)
     }
 }
 

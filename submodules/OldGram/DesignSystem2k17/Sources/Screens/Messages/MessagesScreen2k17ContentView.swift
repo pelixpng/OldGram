@@ -13,7 +13,7 @@ import TelegramPresentationData
 // lists' ends scroll clear of the tab bar or of the keyboard, whichever covers more.
 // OldGram: the title is «Сообщения ⌄» (MessagesTitleButton2k17): it opens the menu under the bar (MessagesMenu2k17View)
 // with the switches for chat folders and channels; while the folders are on, their tabs (MessagesFoldersStrip2k17) are
-// between the band and the lists.
+// between the band and the lists. While the archive is shown in the dialogs' place the title is «Архив ⌄».
 final class MessagesScreen2k17ContentView: UIView {
     private var presentationData: PresentationData
     private var strings: MessagesScreen2k17Strings
@@ -22,6 +22,8 @@ final class MessagesScreen2k17ContentView: UIView {
     /// The last states shown, shown again with the new texts when the language changes (their empty texts).
     private var feedState: MessagesFeedState2k17
     private var searchState: MessagesSearchState2k17
+    /// The archive's chats are shown in the dialogs' list: the title says «Архив», an empty list «В архиве нет диалогов».
+    private var showsArchive: Bool = false
     /// The band's text, trimmed of spaces and line breaks: what is searched; "" while nothing is.
     private(set) var searchQuery: String = ""
     /// The band's text changed (trimmed): the screen updates the search with it.
@@ -39,6 +41,7 @@ final class MessagesScreen2k17ContentView: UIView {
     /// The title's menu while it is open (or closing).
     private var menuView: MessagesMenu2k17View?
     private var menuStrings: MessagesMenu2k17Strings
+    private let menuListSelected: (Bool) -> Void
     private let menuFoldersChanged: (Bool) -> Void
     private let menuChannelsChanged: (Bool) -> Void
     private let editFoldersPressed: () -> Void
@@ -46,7 +49,7 @@ final class MessagesScreen2k17ContentView: UIView {
     private let searchBand: FriendsSearchBand2k17View
     private let bandSeparatorView: UIView
 
-    init(context: AccountContext, presentationData: PresentationData, feedState: MessagesFeedState2k17, searchState: MessagesSearchState2k17, composePressed: @escaping () -> Void, titlePressed: @escaping () -> Void, menuFoldersChanged: @escaping (Bool) -> Void, menuChannelsChanged: @escaping (Bool) -> Void, editFoldersPressed: @escaping () -> Void, menuDismissRequested: @escaping () -> Void, folderSelected: @escaping (Int) -> Void, queryChanged: @escaping (String) -> Void, rowSelected: @escaping (MessagesRow2k17) -> Void, deleteSelected: @escaping (MessagesRow2k17) -> Void, muteSelected: @escaping (MessagesRow2k17) -> Void, readSelected: @escaping (MessagesRow2k17) -> Void, dialogsNearEnd: @escaping () -> Void, searchNearEnd: @escaping () -> Void) {
+    init(context: AccountContext, presentationData: PresentationData, feedState: MessagesFeedState2k17, searchState: MessagesSearchState2k17, composePressed: @escaping () -> Void, titlePressed: @escaping () -> Void, menuListSelected: @escaping (Bool) -> Void, menuFoldersChanged: @escaping (Bool) -> Void, menuChannelsChanged: @escaping (Bool) -> Void, editFoldersPressed: @escaping () -> Void, menuDismissRequested: @escaping () -> Void, folderSelected: @escaping (Int) -> Void, queryChanged: @escaping (String) -> Void, rowAction: @escaping (MessagesRowAction2k17, MessagesRow2k17) -> Void, dialogsNearEnd: @escaping () -> Void, searchNearEnd: @escaping () -> Void) {
         self.presentationData = presentationData
         let strings = MessagesScreen2k17Strings(languageCode: presentationData.strings.baseLanguageCode)
         self.strings = strings
@@ -56,6 +59,7 @@ final class MessagesScreen2k17ContentView: UIView {
         self.searchState = searchState
         self.queryChanged = queryChanged
         self.menuStrings = MessagesMenu2k17Strings(languageCode: presentationData.strings.baseLanguageCode)
+        self.menuListSelected = menuListSelected
         self.menuFoldersChanged = menuFoldersChanged
         self.menuChannelsChanged = menuChannelsChanged
         self.editFoldersPressed = editFoldersPressed
@@ -69,10 +73,7 @@ final class MessagesScreen2k17ContentView: UIView {
         searchList.nearEnd = searchNearEnd
         searchList.isHidden = true
         for list in [dialogsList, searchList] {
-            list.rowSelected = rowSelected
-            list.deleteSelected = deleteSelected
-            list.muteSelected = muteSelected
-            list.readSelected = readSelected
+            list.rowAction = rowAction
         }
         self.dialogsList = dialogsList
         self.searchList = searchList
@@ -151,8 +152,22 @@ final class MessagesScreen2k17ContentView: UIView {
         }
     }
 
-    /// OldGram: the title's menu opens under the bar, with the switches as they are, or closes.
-    func setMenu(isOpen: Bool, showsFolders: Bool, showsChannels: Bool) {
+    /// OldGram: the list shown changes (the archive's chats or the dialogs): the title names it, and the list shows
+    /// `feedState` from its top.
+    func update(showsArchive: Bool, feedState: MessagesFeedState2k17) {
+        self.showsArchive = showsArchive
+        self.feedState = feedState
+        self.updateContent()
+        self.showFeedState(fromTop: true)
+        if let currentLayout = self.currentLayout {
+            // The title's width changed.
+            self.update(layout: currentLayout)
+        }
+    }
+
+    /// OldGram: the title's menu opens under the bar, with the list shown checked and the switches as they are, or
+    /// closes.
+    func setMenu(isOpen: Bool, showsArchive: Bool, showsFolders: Bool, showsChannels: Bool) {
         self.titleButton.isOpen = isOpen
         if isOpen {
             let menuView: MessagesMenu2k17View
@@ -162,21 +177,22 @@ final class MessagesScreen2k17ContentView: UIView {
                 isNew = false
             } else {
                 menuView = MessagesMenu2k17View(frame: CGRect())
+                menuView.listSelected = self.menuListSelected
                 menuView.foldersChanged = self.menuFoldersChanged
                 menuView.channelsChanged = self.menuChannelsChanged
                 menuView.editFoldersPressed = self.editFoldersPressed
                 menuView.dismissRequested = self.menuDismissRequested
                 // Over everything: the search band is above the bar (it moves up over it while searching), so a menu
-                // under the bar was under the band too, which hid its first row («Папки»). The menu itself takes no
-                // touches above the bar's bottom edge, where the bar's title closes it, and clips its panel there, so
-                // that the panel still comes out from under the bar.
+                // under the bar was under the band too, which hid its first row. The menu itself takes no touches on
+                // the bar's title, which closes it, and clips its panel at the bar's bottom edge, so that the panel still
+                // comes out from under the bar; a tap on the rest of the bar closes it.
                 self.insertSubview(menuView, aboveSubview: self.bandSeparatorView)
                 self.menuView = menuView
                 isNew = true
                 // The keyboard goes: the menu covers the field.
                 self.searchBand.endSearchEditing()
             }
-            menuView.update(strings: self.menuStrings, colors: moreScreen2k17Colors(theme: self.presentationData.theme), accent: messagesMenu2k17Accent(theme: self.presentationData.theme), isDark: self.presentationData.theme.overallDarkAppearance, showsFolders: showsFolders, showsChannels: showsChannels)
+            menuView.update(strings: self.menuStrings, colors: moreScreen2k17Colors(theme: self.presentationData.theme), accent: messagesMenu2k17Accent(theme: self.presentationData.theme), isDark: self.presentationData.theme.overallDarkAppearance, showsArchive: showsArchive, showsFolders: showsFolders, showsChannels: showsChannels)
             if let currentLayout = self.currentLayout {
                 self.layoutMenu(menuView, layout: currentLayout)
             }
@@ -194,7 +210,9 @@ final class MessagesScreen2k17ContentView: UIView {
     private func layoutMenu(_ menuView: MessagesMenu2k17View, layout: ContainerViewLayout) {
         let barHeight = (layout.navigationBarStatusBarHeight ?? 0.0) + Tokens2k17.More.barHeight
         menuView.frame = CGRect(origin: CGPoint(), size: layout.size)
-        menuView.updateLayout(size: layout.size, top: barHeight, leftInset: layout.safeInsets.left, rightInset: layout.safeInsets.right)
+        // The menu covers the whole view from its origin: the title's frame in the bar is its frame in the menu.
+        let titleFrame = self.barView.convert(self.titleButton.frame, to: self)
+        menuView.updateLayout(size: layout.size, top: barHeight, titleFrame: titleFrame, leftInset: layout.safeInsets.left, rightInset: layout.safeInsets.right)
     }
 
     private func updateFoldersStrip() {
@@ -238,9 +256,11 @@ final class MessagesScreen2k17ContentView: UIView {
         self.searchBand.endSearchEditing()
     }
 
-    private func showFeedState() {
+    /// `fromTop`: another list (the archive's or the dialogs') replaces the one shown, from its top.
+    private func showFeedState(fromTop: Bool = false) {
         let state = self.feedState
-        self.dialogsList.update(sections: [MessagesListSection2k17(title: nil, rows: state.rows)], isLoading: state.isLoading, isLoadingMore: state.isLoadingMore, emptyText: (!state.isLoading && state.rows.isEmpty) ? self.strings.noChats : nil)
+        let emptyText = self.showsArchive ? self.strings.archiveEmpty : self.strings.noChats
+        self.dialogsList.update(sections: [MessagesListSection2k17(title: nil, rows: state.rows)], isLoading: state.isLoading, isLoadingMore: state.isLoadingMore, emptyText: (!state.isLoading && state.rows.isEmpty) ? emptyText : nil, fromTop: fromTop)
     }
 
     private func showSearchState() {
@@ -280,7 +300,7 @@ final class MessagesScreen2k17ContentView: UIView {
         // CLAUDE.md, "iOS 26/27 windows and touch delivery").
         self.backgroundColor = colors.background
         self.barView.backgroundColor = colors.barBackground
-        self.titleButton.update(title: self.strings.title, color: colors.barForeground, hint: self.menuStrings.titleHint)
+        self.titleButton.update(title: self.showsArchive ? self.strings.archive : self.strings.title, color: colors.barForeground, hint: self.menuStrings.titleHint)
         self.updateFoldersStrip()
         self.composeButton.update(image: MessagesIcon2k17.compose.image(color: colors.barForeground), accessibilityLabel: self.strings.compose)
         // The band's texts («Поиск», «Отмена») are Friends'; its colours Friends' with the bar's hairline along its top.
