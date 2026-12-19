@@ -23,11 +23,11 @@ import OldGramDesignSystemCore
 // the page's data; this controller makes the header's models and texts (ChannelScreen2k17Strings) and does what is
 // pressed. What the page does not have opens Telegram's screens: its profile (edit mode, admins, statistics, boosts,
 // subscribers, the gifts) through `openTelegramProfile`, the channel's direct messages and its scheduled posts, the
-// discussion group's chat, the join requests, the photo gallery, the share, QR code and report screens; the «фото»
-// counter opens the reference's «Фотографии» (PhotoAlbums2k17Screen), «видео» and «аудио» its «Видео» and «Музыка»
-// (Screens/MediaLists), the files', links', voice messages', GIFs' and polls' counters the channel's «Вложения» at that
-// kind (ChatAttachments2k17Screen), the stories block the 2к17 story viewer (StoryViewer2k17Screen); a card's buttons open what the
-// News feed's do (NewsPostOpener2k17), its comments the reference's «Запись» (PostScreen2k17).
+// discussion group's chat, the join requests, the story viewer, the photo gallery, the share, QR code and report
+// screens; the «фото» counter opens the reference's «Фотографии» (PhotoAlbums2k17Screen), «видео» and «аудио» its
+// «Видео» and «Музыка» (Screens/MediaLists), the files', links', voice messages', GIFs' and polls' counters the
+// channel's «Вложения» at that kind (ChatAttachments2k17Screen); a card's buttons open what the News feed's do
+// (NewsPostOpener2k17), its comments the reference's «Запись» (PostScreen2k17).
 //
 // The page is the channel's chat too, as the user asked for the wall wherever a channel is opened: the app's hook opens
 // it (the profile route's page) for a plain open of the channel's chat and finds it on the stack as the channel's chat
@@ -641,32 +641,37 @@ final class ChannelScreen2k17: ViewController, OldGramChatScreen {
         }
     }
 
-    /// The stories block: the story viewer at the channel's active stories, growing out of the front thumbnail and going
-    /// back into it while the header is on screen (it fades in and out otherwise).
+    /// The stories block: Telegram's story viewer at the channel's active stories, growing out of the front thumbnail
+    /// and going back into it while the header is on screen (it fades in and out otherwise).
     private func openActiveStories() {
         guard let stories = self.state.stories else {
             return
         }
-        // The 2к17 story viewer (StoryViewer2k17Screen), pushed once its first story has loaded: the signal does that,
-        // so it is started here. The avatar and the name in it lead nowhere: the channel's page is under it.
-        self.storyOpenDisposable.set(StoryViewer2k17Screen.openPeerStories(
+        StoryContainerScreen.openPeerStoriesCustom(
             context: self.context,
             peerId: self.peerId,
             isHidden: stories.isHidden,
+            singlePeer: true,
             parentController: self,
             transitionIn: { [weak self] in
                 guard let thumbnailView = self?.storiesThumbnailView() else {
                     return nil
                 }
-                return StoryViewer2k17Transition(view: thumbnailView, cornerRadius: thumbnailView.layer.cornerRadius)
+                return StoryContainerScreen.TransitionIn(sourceView: thumbnailView, sourceRect: thumbnailView.bounds, sourceCornerRadius: thumbnailView.layer.cornerRadius, sourceIsAvatar: false)
             },
-            transitionOut: { [weak self] _, _ in
+            transitionOut: { [weak self] _ in
                 guard let thumbnailView = self?.storiesThumbnailView() else {
                     return nil
                 }
-                return StoryViewer2k17Transition(view: thumbnailView, cornerRadius: thumbnailView.layer.cornerRadius)
+                return StoryContainerScreen.TransitionOut(destinationView: thumbnailView, transitionView: nil, destinationRect: thumbnailView.bounds, destinationCornerRadius: thumbnailView.layer.cornerRadius, destinationIsAvatar: false, completed: {})
+            },
+            setFocusedItem: { _ in
+            },
+            setProgress: { [weak self] signal in
+                // The viewer is pushed once its first story has loaded: the signal does that, so it is started here.
+                self?.storyOpenDisposable.set(signal.start())
             }
-        ).start())
+        )
     }
 
     /// The stories block's front thumbnail, while the header is on screen.

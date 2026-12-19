@@ -338,10 +338,9 @@ public final class NewsScreen2k17: ViewController {
         self.present(actionSheet, in: .window(.root))
     }
 
-    /// The 2к17 story viewer (StoryViewer2k17Screen) at `peerId`'s stories; it goes on to the next peers of the row
-    /// shown, in its order, and to no other (NewsStoriesViewerContent2k17). It grows out of the column's avatar and goes
-    /// back into it (the row scrolled so that it is on screen), while the stories block is on screen; otherwise it fades
-    /// in and out. The author's avatar and name in it open the author's page, as a post's peer does (openPeer).
+    /// Telegram's story viewer at `peerId`'s stories; it goes on to the next peers of the row shown, in its order, and
+    /// to no other (NewsStoriesViewerContent2k17). It grows out of the column's avatar and goes back into it (the row
+    /// scrolled so that it is on screen), while the stories block is on screen; otherwise it fades in and out.
     private func openStories(peerId: EnginePeer.Id) {
         NewsScreen2k17.openRowStories(
             context: self.context,
@@ -352,16 +351,13 @@ public final class NewsScreen2k17: ViewController {
                 guard let self, let avatarView = self.contentView?.storyAvatarView(peerId: peerId, scrollIntoView: false) else {
                     return nil
                 }
-                return StoryViewer2k17Transition(view: avatarView, cornerRadius: avatarView.bounds.height * 0.5)
+                return StoryContainerScreen.TransitionIn(sourceView: avatarView, sourceRect: avatarView.bounds, sourceCornerRadius: avatarView.bounds.height * 0.5, sourceIsAvatar: true)
             },
             transitionOut: { [weak self] peerId in
                 guard let self, let avatarView = self.contentView?.storyAvatarView(peerId: peerId, scrollIntoView: true) else {
                     return nil
                 }
-                return StoryViewer2k17Transition(view: avatarView, cornerRadius: avatarView.bounds.height * 0.5)
-            },
-            openAuthor: { [weak self] peer in
-                self?.openPeer(peer)
+                return StoryContainerScreen.TransitionOut(destinationView: avatarView, transitionView: nil, destinationRect: avatarView.bounds, destinationCornerRadius: avatarView.bounds.height * 0.5, destinationIsAvatar: true, completed: {})
             },
             setProgress: { signal in
                 // The viewer is pushed once its first story has loaded: the signal does that, so it is started here.

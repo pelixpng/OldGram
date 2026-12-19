@@ -41,6 +41,8 @@ final class PhotoAlbumOpener2k17 {
     private var hiddenMessageIds = Set<EngineMessage.Id>()
     private var hiddenStoryId: Int32?
     private var hiddenMediaDisposable: Disposable?
+    /// The story viewer's content being read, until it is pushed: one story opens at a time.
+    private var pendingStoryContent: PeerStoryListContentContextImpl?
     private let storyOpenDisposable = MetaDisposable()
     private let storyFocusDisposable = MetaDisposable()
 
@@ -126,41 +128,44 @@ final class PhotoAlbumOpener2k17 {
         }))
     }
 
-    /// The 2к17 story viewer (StoryViewer2k17Screen) at `post`, paging through the loader's list, as the person page's
-    /// wall opens a post: it grows out of the post's tile and goes back into the tile of the story it shows when closed.
-    /// Opening another story before this one is pushed replaces it.
+    /// Telegram's story viewer at `post`, paging through the loader's list, as the person page's wall opens a post.
     private func openStory(_ post: ProfilePost2k17, loader: PhotoAlbumStories2k17Loader) {
-        guard let controller = self.controller else {
+        if self.pendingStoryContent != nil {
             return
         }
         let storyId = post.item.id
         let content = PeerStoryListContentContextImpl(context: self.context, listContext: loader.listContext, initialId: EngineStoryId(peerId: self.peer.id, id: storyId), splitIndexIntoDays: true)
-        self.storyOpenDisposable.set(StoryViewer2k17Screen.open(
-            context: self.context,
-            content: content,
-            parentController: controller,
-            transitionIn: { [weak self] in
-                guard let tileView = self?.tileView?(.story(storyId), false), tileView.window != nil else {
-                    return nil
-                }
-                return StoryViewer2k17Transition(view: tileView, cornerRadius: 0.0)
-            },
-            transitionOut: { [weak self] _, itemId in
-                guard let tileView = self?.tileView?(.story(itemId), true), tileView.window != nil else {
-                    return nil
-                }
-                return StoryViewer2k17Transition(view: tileView, cornerRadius: 0.0)
-            },
-            configure: { [weak self, weak loader] screen in
-                self?.storyFocusDisposable.set((screen.focusedItem
-                |> deliverOnMainQueue).start(next: { [weak self, weak loader] storyId in
-                    guard let self, let loader else {
-                        return
-                    }
-                    self.storyFocused(storyId?.id, loader: loader)
-                }))
+        self.pendingStoryContent = content
+        self.storyOpenDisposable.set((content.state
+        |> take(1)
+        |> deliverOnMainQueue).start(next: { [weak self, weak loader] _ in
+            guard let self, self.pendingStoryContent === content else {
+                return
             }
-        ).start())
+            self.pendingStoryContent = nil
+            guard let loader, let controller = self.controller else {
+                return
+            }
+
+            var transitionIn: StoryContainerScreen.TransitionIn?
+            if let tileView = self.tileView?(.story(storyId), false), tileView.window != nil {
+                transitionIn = StoryContainerScreen.TransitionIn(sourceView: tileView, sourceRect: tileView.bounds, sourceCornerRadius: 0.0, sourceIsAvatar: false)
+            }
+            let storyContainerScreen = StoryContainerScreen(context: self.context, content: content, transitionIn: transitionIn, transitionOut: { [weak self] _, itemId in
+                guard let storyId = itemId.base as? Int32, let tileView = self?.tileView?(.story(storyId), true), tileView.window != nil else {
+                    return nil
+                }
+                return StoryContainerScreen.TransitionOut(destinationView: tileView, transitionView: nil, destinationRect: tileView.bounds, destinationCornerRadius: 0.0, destinationIsAvatar: false, completed: {})
+            })
+            self.storyFocusDisposable.set((storyContainerScreen.focusedItem
+            |> deliverOnMainQueue).start(next: { [weak self, weak loader] storyId in
+                guard let self, let loader else {
+                    return
+                }
+                self.storyFocused(storyId?.id, loader: loader)
+            }))
+            controller.push(storyContainerScreen)
+        }))
     }
 
     /// The viewer shows the story `storyId` (nil once it is closed): its tile is hidden and scrolled into view; near the
