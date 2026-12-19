@@ -23,6 +23,8 @@ struct ChannelScreen2k17Strings {
     /// The header's buttons: «Сообщение», then «Подписаться» (not subscribed) or «Вы подписаны».
     let message: String
     let subscribe: String
+    /// A private channel that refused the join: it takes members by invite links.
+    let privateChannelJoinFailed: String
     let subscribed: String
 
     /// The compose row of an account that may post (the reference's «ЗАПИСЬ» with its pencil, as on the account's own
@@ -72,6 +74,7 @@ struct ChannelScreen2k17Strings {
             self.privateChannel = "Закрытый канал"
             self.message = "Сообщение"
             self.subscribe = "Подписаться"
+            self.privateChannelJoinFailed = "Это закрытый канал: подписаться можно только по ссылке-приглашению."
             self.subscribed = "Вы подписаны"
             self.compose = "ЗАПИСЬ"
             self.watchStories = "Смотреть"
@@ -100,6 +103,7 @@ struct ChannelScreen2k17Strings {
             self.privateChannel = "Private channel"
             self.message = "Message"
             self.subscribe = "Subscribe"
+            self.privateChannelJoinFailed = "This is a private channel: you can only join it with an invite link."
             self.subscribed = "Subscribed"
             self.compose = "POST"
             self.watchStories = "Watch"

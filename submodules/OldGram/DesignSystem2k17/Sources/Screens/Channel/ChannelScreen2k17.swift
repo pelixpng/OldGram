@@ -551,7 +551,12 @@ final class ChannelScreen2k17: ViewController, OldGramChatScreen {
         case .tooMuchUsers:
             self.presentAlert(presentationData.strings.Conversation_UsersTooMuchError)
         case .failed:
-            self.presentAlert(presentationData.strings.Channel_ErrorAccessDenied)
+            // A private channel (no public address) refuses a join without an invite link: said plainly.
+            if (self.peer.addressName ?? "").isEmpty {
+                self.presentAlert(self.strings.privateChannelJoinFailed)
+            } else {
+                self.presentAlert(presentationData.strings.Channel_ErrorAccessDenied)
+            }
         }
     }
 

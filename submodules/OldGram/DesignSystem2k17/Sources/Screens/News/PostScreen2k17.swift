@@ -1285,6 +1285,26 @@ private final class PostScreen2k17ContentView: UIView, UITableViewDataSource, UI
         let rightInset: CGFloat
     }
 
+    /// The reader's place before the rows change: the rows then, in order, with their edges in the list, and the row
+    /// at the top of the screen.
+    private struct Anchor {
+        let ids: [ItemId]
+        /// Row i spans edges[i] ..< edges[i + 1] (one more edge than rows).
+        let edges: [CGFloat]
+        /// The row at the top of the screen.
+        let index: Int
+        /// The table's offset then.
+        let offsetY: CGFloat
+    }
+
+    /// The rows deleted, inserted and moved from one list of rows to the next (old indices for deleted rows and moves'
+    /// sources, new ones for inserted rows and moves' destinations, as a batch takes them).
+    private struct RowChanges {
+        var deleted: [IndexPath] = []
+        var inserted: [IndexPath] = []
+        var moved: [(from: IndexPath, to: IndexPath)] = []
+    }
+
     private let context: AccountContext
     private var presentationData: PresentationData
     private var strings: PostScreen2k17Strings
@@ -1897,9 +1917,9 @@ private final class PostScreen2k17ContentView: UIView, UITableViewDataSource, UI
     }
 
     /// Puts `newItems` in the table: the rows still shown keep their cells (updated in place, their heights again if any
-    /// changed), the others are inserted and deleted (fading if `animated`); everything is reloaded when the rows were
-    /// reordered, when `reload`, or while the table is off screen. The row at the top of the screen stays in its place,
-    /// unless the list keeps to its end.
+    /// changed; a row whose place among them changed, as a comment that starts its own thread, moves), the others are
+    /// inserted and deleted (fading if `animated`); everything is reloaded when `reload`, or while the table is off
+    /// screen. What the reader looks at stays where it is on screen (`restore`), unless the list keeps to its end.
     private func apply(items newItems: [Item], reload: Bool, animated: Bool) {
         let anchor = self.keepsToEnd ? nil : self.currentAnchor()
         let oldItems = self.items
@@ -1933,17 +1953,19 @@ private final class PostScreen2k17ContentView: UIView, UITableViewDataSource, UI
             }
             self.reconfigureVisibleCells(force: false)
         } else if let changes = PostScreen2k17ContentView.rowChanges(from: oldIds, to: newIds) {
+            let rowAnimation: UITableView.RowAnimation = animated ? .fade : .none
+            let updates: () -> Void = {
+                self.tableView.deleteRows(at: changes.deleted, with: rowAnimation)
+                self.tableView.insertRows(at: changes.inserted, with: rowAnimation)
+                for move in changes.moved {
+                    self.tableView.moveRow(at: move.from, to: move.to)
+                }
+            }
             if animated {
-                self.tableView.performBatchUpdates({
-                    self.tableView.deleteRows(at: changes.deleted, with: .fade)
-                    self.tableView.insertRows(at: changes.inserted, with: .fade)
-                }, completion: nil)
+                self.tableView.performBatchUpdates(updates, completion: nil)
             } else {
                 UIView.performWithoutAnimation {
-                    self.tableView.performBatchUpdates({
-                        self.tableView.deleteRows(at: changes.deleted, with: .none)
-                        self.tableView.insertRows(at: changes.inserted, with: .none)
-                    }, completion: nil)
+                    self.tableView.performBatchUpdates(updates, completion: nil)
                 }
             }
             self.reconfigureVisibleCells(force: false)
@@ -1975,62 +1997,174 @@ private final class PostScreen2k17ContentView: UIView, UITableViewDataSource, UI
         })
     }
 
-    /// The rows deleted from `oldIds` and inserted into `newIds`, if the rows in both keep their order; nil otherwise.
-    private static func rowChanges(from oldIds: [ItemId], to newIds: [ItemId]) -> (deleted: [IndexPath], inserted: [IndexPath])? {
-        let oldSet = Set(oldIds)
-        let newSet = Set(newIds)
-        if oldSet.count != oldIds.count || newSet.count != newIds.count {
-            return nil
+    /// The rows deleted from `oldIds`, inserted into `newIds`, and moved: of the rows in both, the longest run that keeps
+    /// its order stays, the others move (a comment whose thread changed). Nil only if a list has an id twice.
+    private static func rowChanges(from oldIds: [ItemId], to newIds: [ItemId]) -> RowChanges? {
+        var oldIndexById: [ItemId: Int] = [:]
+        for (index, id) in oldIds.enumerated() {
+            if oldIndexById.updateValue(index, forKey: id) != nil {
+                return nil
+            }
         }
-        let keptOld = oldIds.filter { newSet.contains($0) }
-        let keptNew = newIds.filter { oldSet.contains($0) }
-        if keptOld != keptNew {
-            return nil
+        var newIndexById: [ItemId: Int] = [:]
+        for (index, id) in newIds.enumerated() {
+            if newIndexById.updateValue(index, forKey: id) != nil {
+                return nil
+            }
         }
-        var deleted: [IndexPath] = []
-        for (index, id) in oldIds.enumerated() where !newSet.contains(id) {
-            deleted.append(IndexPath(row: index, section: 0))
+        var changes = RowChanges()
+        // The rows in both, in their old order, and their new indices.
+        var keptOldIndices: [Int] = []
+        var keptNewIndices: [Int] = []
+        for (index, id) in oldIds.enumerated() {
+            if let newIndex = newIndexById[id] {
+                keptOldIndices.append(index)
+                keptNewIndices.append(newIndex)
+            } else {
+                changes.deleted.append(IndexPath(row: index, section: 0))
+            }
         }
-        var inserted: [IndexPath] = []
-        for (index, id) in newIds.enumerated() where !oldSet.contains(id) {
-            inserted.append(IndexPath(row: index, section: 0))
+        for (index, id) in newIds.enumerated() where oldIndexById[id] == nil {
+            changes.inserted.append(IndexPath(row: index, section: 0))
         }
-        return (deleted, inserted)
+        var isInOrder = true
+        for i in 1 ..< max(1, keptNewIndices.count) where keptNewIndices[i - 1] > keptNewIndices[i] {
+            isInOrder = false
+            break
+        }
+        if !isInOrder {
+            let staying = PostScreen2k17ContentView.longestIncreasingPositions(keptNewIndices)
+            for position in 0 ..< keptOldIndices.count where !staying.contains(position) {
+                changes.moved.append((IndexPath(row: keptOldIndices[position], section: 0), IndexPath(row: keptNewIndices[position], section: 0)))
+            }
+        }
+        return changes
     }
 
-    /// The row at the top of the screen and how far below the screen's top its top is, unless the table is at its top
-    /// (older comments loaded there push the rest down, the post staying on top, as the reference did).
-    private func currentAnchor() -> (id: ItemId, offset: CGFloat)? {
+    /// The positions in `values` (distinct) of a longest run of them that increases.
+    private static func longestIncreasingPositions(_ values: [Int]) -> Set<Int> {
+        // tails[k]: the position of the smallest last value of an increasing run of k + 1 values found so far.
+        var tails: [Int] = []
+        var previous = [Int](repeating: -1, count: values.count)
+        for (position, value) in values.enumerated() {
+            var low = 0
+            var high = tails.count
+            while low < high {
+                let middle = (low + high) / 2
+                if values[tails[middle]] < value {
+                    low = middle + 1
+                } else {
+                    high = middle
+                }
+            }
+            if low > 0 {
+                previous[position] = tails[low - 1]
+            }
+            if low == tails.count {
+                tails.append(position)
+            } else {
+                tails[low] = position
+            }
+        }
+        var result = Set<Int>()
+        var position = tails.last ?? -1
+        while position >= 0 {
+            result.insert(position)
+            position = previous[position]
+        }
+        return result
+    }
+
+    /// The reader's place: the row at the top of the screen, unless the table is at its top (older comments loaded there
+    /// push the rest down, the post staying on top, as the reference did). The rows' edges are their heights added up,
+    /// as the table lays them out (its heights are the rows' own, nothing estimated, no headers).
+    private func currentAnchor() -> Anchor? {
         let offsetY = self.tableView.contentOffset.y
-        if offsetY <= -self.tableView.adjustedContentInset.top {
+        let insets = self.tableView.adjustedContentInset
+        if offsetY <= -insets.top || self.items.isEmpty {
             return nil
         }
+        let visibleTop = offsetY + insets.top
+        var ids: [ItemId] = []
+        var edges: [CGFloat] = []
+        ids.reserveCapacity(self.items.count)
+        edges.reserveCapacity(self.items.count + 1)
+        var topIndex: Int?
+        var y: CGFloat = 0.0
+        for (index, item) in self.items.enumerated() {
+            ids.append(item.id)
+            edges.append(y)
+            y += item.height
+            if topIndex == nil && y > visibleTop {
+                topIndex = index
+            }
+        }
+        edges.append(y)
+        guard let topIndex else {
+            return nil
+        }
+        return Anchor(ids: ids, edges: edges, index: topIndex, offsetY: offsetY)
+    }
+
+    /// Scrolls the table so that what the reader saw stays where it was on screen:
+    /// - The row at the top of the screen keeps its top edge as far from the screen's top as it was (on a rotation too,
+    ///   all heights changed). Rows put after it push the ones below down, as a tapped «Показать N ответов» or
+    ///   «Показать ещё» unfolds; rows put before it, off the screen (a new answer in a thread above), move nothing.
+    /// - If that row is gone and rows were put where it was (a tapped «Показать N ответов» cut by the screen's top, the
+    ///   last «Показать ещё» replaced by the older comments), the row above it keeps its bottom edge: they unfold down
+    ///   from there. If it is gone with nothing in its place (deleted), the row below it keeps its top.
+    private func restore(anchor: Anchor) {
+        var newIndexById: [ItemId: Int] = [:]
+        for (index, item) in self.items.enumerated() {
+            newIndexById[item.id] = index
+        }
+        // The rows' edges now.
+        var newEdges: [CGFloat] = []
+        newEdges.reserveCapacity(self.items.count + 1)
         var y: CGFloat = 0.0
         for item in self.items {
-            if y + item.height > offsetY {
-                return (item.id, y - offsetY)
-            }
+            newEdges.append(y)
             y += item.height
         }
-        return nil
-    }
+        newEdges.append(y)
 
-    /// Scrolls the table so that the anchor's row is as far below the screen's top as it was.
-    private func restore(anchor: (id: ItemId, offset: CGFloat)) {
-        var rowMinY: CGFloat = 0.0
-        var found = false
-        for item in self.items {
-            if item.id == anchor.id {
-                found = true
-                break
+        // The point of the list kept in place: where it was, where it is now.
+        let oldY: CGFloat
+        let newY: CGFloat
+        if let newIndex = newIndexById[anchor.ids[anchor.index]] {
+            oldY = anchor.edges[anchor.index]
+            newY = newEdges[newIndex]
+        } else {
+            var above: (oldIndex: Int, newIndex: Int)?
+            var index = anchor.index - 1
+            while index >= 0 {
+                if let newIndex = newIndexById[anchor.ids[index]] {
+                    above = (index, newIndex)
+                    break
+                }
+                index -= 1
             }
-            rowMinY += item.height
-        }
-        if !found {
-            return
+            var below: (oldIndex: Int, newIndex: Int)?
+            index = anchor.index + 1
+            while index < anchor.ids.count {
+                if let newIndex = newIndexById[anchor.ids[index]] {
+                    below = (index, newIndex)
+                    break
+                }
+                index += 1
+            }
+            if let above, below.map({ $0.newIndex > above.newIndex + 1 }) ?? true {
+                oldY = anchor.edges[above.oldIndex + 1]
+                newY = newEdges[above.newIndex + 1]
+            } else if let below {
+                oldY = anchor.edges[below.oldIndex]
+                newY = newEdges[below.newIndex]
+            } else {
+                return
+            }
         }
         let minOffsetY = -self.tableView.adjustedContentInset.top
-        let offsetY = min(self.maxContentOffsetY(), max(minOffsetY, rowMinY - anchor.offset))
+        let offsetY = min(self.maxContentOffsetY(), max(minOffsetY, anchor.offsetY + (newY - oldY)))
         if self.tableView.contentOffset.y != offsetY {
             self.tableView.contentOffset = CGPoint(x: self.tableView.contentOffset.x, y: offsetY)
         }

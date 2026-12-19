@@ -341,10 +341,10 @@ final class ChannelData2k17 {
             case .kicked:
                 state.membership = .cannotSubscribe
             case .left:
-                // Joining without an invite hash works only for a public channel; a News-only subscription (`.left` with
-                // `.isInNews`) counts as none.
-                let hasAddressName = !(peer.addressName ?? "").isEmpty
-                state.membership = hasAddressName && !state.isNotAccessible ? .canSubscribe : .cannotSubscribe
+                // As Telegram's chat, «Подписаться» for any channel the account left that it still sees, a private one
+                // too (the server decides; a private channel usually needs an invite link, and the page says so when the
+                // join fails); a News-only subscription (`.left` with `.isInNews`) counts as none.
+                state.membership = state.isNotAccessible ? .cannotSubscribe : .canSubscribe
             }
             state.isCreator = channel.flags.contains(.isCreator)
             state.isAdmin = state.isCreator || channel.adminRights != nil

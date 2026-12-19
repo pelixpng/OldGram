@@ -16,7 +16,9 @@ import LocalizedPeerData
 //   holder for the screen's life, the `.thread` input Telegram's chat builds), the newest `count` of them, live: new
 //   comments, edits, deletions, reactions and the account's pending ones. Its holes are filled by the thread's hole
 //   tracker, which lives in the holder. «Показать ещё» grows the window; new comments grow it too, so that what was
-//   loaded stays (a view anchored at the newest would drop its oldest).
+//   loaded stays (a view anchored at the newest would drop its oldest). The comments shown never shrink to a part of
+//   them while a window comes in or a hole under the newest is filled (pageUpdated): the screen keeps the reader's
+//   place by its rows.
 // - While the view is subscribed, a discussion group the account is not in is polled (Telegram's polledChannel), as
 //   its thread chat would be: the view lives as long as this object, which the screen drops when it is popped.
 // - A comment is sent as Telegram's chat sends one (enqueueMessages, a reply to the thread's root or to the comment
@@ -701,32 +703,52 @@ final class CommentsThread2k17 {
         }))
     }
 
+    /// Takes the view's page, unless it does not go down to the oldest comment shown while older ones exist: the
+    /// comments shown never shrink to a part of them because of the window (the list's rows would go, and with them
+    /// the reader's place).
+    /// - A full window that new comments slid (its oldest dropped out) grows by the comments that dropped, which stay
+    ///   shown until it is in (the reference kept what was loaded).
+    /// - A window coming in, or one cut short by a hole under its newest comments, shows nothing new: the comments shown
+    ///   and the row over them stay as they are until it reaches them. A comment stored out of order above missing ones
+    ///   gets a hole under it, and the thread's view is made anew with it (ReplyThreadHoleTracker), without the comments
+    ///   shown: anchored at the newest, it then has only the comments above the hole. That comment comes once the hole
+    ///   is filled, as Telegram's open views hold such a message back.
+    /// - At the most comments read, the window slides: its oldest comments drop out.
     private func pageUpdated(_ page: CommentsThread2k17Page) {
         guard page.count == self.count else {
             return
         }
-        let previous = self.page
-        self.page = page
-        if !page.isLoading {
-            self.isLoadingOlderRequested = false
+        let hasOlder = page.hasEarlierEntries || page.holeEarlier
+        let isFull = page.entryCount >= page.count
+        var reachesShown = true
+        if let shownOldest = self.messages.first?.index, hasOlder || page.isLoading {
+            if let oldest = page.messages.first?.index {
+                reachesShown = oldest <= shownOldest
+            } else {
+                reachesShown = false
+            }
         }
-        // A grown window may first come empty and loading: the comments shown stay until it has its own.
-        if page.isLoading && page.messages.isEmpty && !self.messages.isEmpty {
-            self.updateState()
-            return
-        }
-        // New comments slide a full window anchored at the newest: its oldest ones drop out. The reference kept what
-        // was loaded, so the window grows by the comments that came, and the ones that dropped stay shown until it
-        // is in.
-        if let previous, previous.count == page.count, !previous.isLoading, !page.isLoading, page.entryCount >= page.count, self.count < CommentsThread2k17Limits.maxCount, let previousOldest = previous.messages.first?.index, let previousNewest = previous.messages.last?.index, let oldest = page.messages.first?.index, oldest > previousOldest {
-            let arrived = page.messages.filter({ $0.index > previousNewest }).count
-            if arrived > 0 {
-                self.messages = self.messages.filter({ $0.index < oldest }) + page.messages
-                self.count = min(self.count + arrived, CommentsThread2k17Limits.maxCount)
+        if !reachesShown {
+            if !page.isLoading && isFull && self.count < CommentsThread2k17Limits.maxCount {
+                let oldest = page.messages.first?.index
+                let dropped = self.messages.filter { message in
+                    return oldest.map { message.index < $0 } ?? true
+                }
+                self.page = page
+                self.messages = dropped + page.messages
+                self.count = min(self.count + max(1, dropped.count), CommentsThread2k17Limits.maxCount)
                 self.subscribeHistory()
                 self.updateState()
                 return
             }
+            if page.isLoading || !isFull {
+                return
+            }
+        }
+        self.page = page
+        // «Показать ещё» is done once its window is in: full, or with nothing older (not while the hole above is filled).
+        if !page.isLoading && (isFull || !hasOlder) {
+            self.isLoadingOlderRequested = false
         }
         self.messages = page.messages
         self.updateState()

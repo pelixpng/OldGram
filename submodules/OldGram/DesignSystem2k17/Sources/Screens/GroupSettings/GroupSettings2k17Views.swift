@@ -10,9 +10,11 @@ import AvatarNode
 // OldGram: the 2к17 «Беседа» screen's content (GroupSettings2k17Screen), drawn as the reference app's group settings of
 // 2018 (Tokens2k17.GroupSettings): More's blue bar with the back chevron, «Беседа» and «Править» / «Готово»; under it, on
 // the grouped background, the group's round photo beside the «НАЗВАНИЕ БЕСЕДЫ» block (a text field in edit mode),
-// «УВЕДОМЛЕНИЯ» («Звук» with UIKit's switch of the time, «Не беспокоить»), «Показать вложения», «УЧАСТНИКИ N»
-// («Добавить участника», a row per member: avatar, the creator's ★, name, status and the phone), for an admin
-// «Управление беседой» (ours: Telegram's group info and its admin tools) and a red «Покинуть беседу». In edit mode the members the account may remove get UIKit's red delete control and move right, their status
+// «УВЕДОМЛЕНИЯ» («Звук» with UIKit's switch of the time, «Не беспокоить»), «Показать вложения», for an admin
+// «Управление беседой» (ours: Telegram's group info and its admin tools), a red «Покинуть беседу» (above the members, as
+// the user asked; the reference had it after them), then «УЧАСТНИКИ N» («Добавить участника», a row per member: avatar,
+// the creator's ★, name, status and the phone). In edit mode the members the account may remove get UIKit's red delete
+// control and move right, their status
 // line says who invited them or «Создатель беседы», the switch and the chevrons go, as UIKit's table did. Only the
 // member rows on screen exist (a supergroup may have thousands); the rest is laid out by hand in one scroll view.
 
@@ -518,6 +520,31 @@ final class GroupSettings2k17ContentView: UIView, UIScrollViewDelegate, UITextFi
             y += rowHeight
         }
 
+        // «Управление беседой»: for the creator and the admins.
+        let showsManage = state.peer != nil && state.isAdmin
+        self.manageBlock.isHidden = !showsManage
+        if showsManage {
+            y += Tokens2k17.GroupSettings.gap
+            let rowHeight = Tokens2k17.GroupSettings.rowHeight
+            self.manageBlock.frame = CGRect(x: 0.0, y: y, width: size.width, height: rowHeight)
+            self.manageBlock.updateLayout()
+            self.manageRow.frame = CGRect(x: 0.0, y: 0.0, width: size.width, height: rowHeight)
+            self.manageRow.updateLayout(leftInset: leftInset, rightInset: rightInset)
+            y += rowHeight
+        }
+
+        // «Покинуть беседу» (above the members, as the user asked, not after them as the reference had it).
+        self.leaveBlock.isHidden = !state.canLeave
+        if state.canLeave {
+            y += Tokens2k17.GroupSettings.gap
+            let rowHeight = Tokens2k17.GroupSettings.rowHeight
+            self.leaveBlock.frame = CGRect(x: 0.0, y: y, width: size.width, height: rowHeight)
+            self.leaveBlock.updateLayout()
+            self.leaveRow.frame = CGRect(x: 0.0, y: 0.0, width: size.width, height: rowHeight)
+            self.leaveRow.updateLayout(leftInset: leftInset, rightInset: rightInset)
+            y += rowHeight
+        }
+
         // «УЧАСТНИКИ»: «Добавить участника», the members, the spinner while more are read.
         let showsAdd = state.canAddMembers
         let addHeight = showsAdd ? Tokens2k17.GroupSettings.rowHeight : 0.0
@@ -546,30 +573,6 @@ final class GroupSettings2k17ContentView: UIView, UIScrollViewDelegate, UITextFi
             self.membersBlockFrame = CGRect()
         }
 
-        // «Управление беседой»: for the creator and the admins.
-        let showsManage = state.peer != nil && state.isAdmin
-        self.manageBlock.isHidden = !showsManage
-        if showsManage {
-            y += Tokens2k17.GroupSettings.gap
-            let rowHeight = Tokens2k17.GroupSettings.rowHeight
-            self.manageBlock.frame = CGRect(x: 0.0, y: y, width: size.width, height: rowHeight)
-            self.manageBlock.updateLayout()
-            self.manageRow.frame = CGRect(x: 0.0, y: 0.0, width: size.width, height: rowHeight)
-            self.manageRow.updateLayout(leftInset: leftInset, rightInset: rightInset)
-            y += rowHeight
-        }
-
-        // «Покинуть беседу».
-        self.leaveBlock.isHidden = !state.canLeave
-        if state.canLeave {
-            y += Tokens2k17.GroupSettings.gap
-            let rowHeight = Tokens2k17.GroupSettings.rowHeight
-            self.leaveBlock.frame = CGRect(x: 0.0, y: y, width: size.width, height: rowHeight)
-            self.leaveBlock.updateLayout()
-            self.leaveRow.frame = CGRect(x: 0.0, y: 0.0, width: size.width, height: rowHeight)
-            self.leaveRow.updateLayout(leftInset: leftInset, rightInset: rightInset)
-            y += rowHeight
-        }
         y += Tokens2k17.GroupSettings.bottomGap
 
         self.scrollView.updateContentSize(CGSize(width: size.width, height: y))

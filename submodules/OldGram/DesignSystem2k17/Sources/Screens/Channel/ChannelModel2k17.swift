@@ -14,12 +14,12 @@ import TelegramCore
 enum ChannelMembership2k17: Equatable {
     /// A subscriber (Telegram's member): the light «Вы подписаны», which opens the subscription's sheet.
     case subscribed
-    /// Not a subscriber, and the channel can be joined from here (a public channel the account is not banned from; a
-    /// News-only subscription, `.left` with `.isInNews`, counts as not subscribed, as the 2к17 feed does not show it):
+    /// Not a subscriber of a channel the account still sees (public or private, as Telegram's chat offers to join any;
+    /// a News-only subscription, `.left` with `.isInNews`, counts as not subscribed, as the 2к17 feed does not show it):
     /// the filled «Подписаться».
     case canSubscribe
-    /// Neither: banned from the channel, or a private channel the account is not in (joining it needs an invite link),
-    /// or not known yet: no second button.
+    /// Neither: banned from the channel, or a channel the account can no longer see, or not known yet: no second
+    /// button.
     case cannotSubscribe
 }
 
