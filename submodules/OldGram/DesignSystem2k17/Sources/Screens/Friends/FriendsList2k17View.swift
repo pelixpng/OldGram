@@ -14,6 +14,23 @@ import UIKitRuntimeUtils
 // its long press the menu that adds it to the important contacts or takes it off, and its swipe to the left the same
 // action. The list is shown again only when its rows change, not when only who is online changes while every contact is
 // listed. A grey text in the middle of the list says why it is empty.
+/// The list's table: its section index (the letters on the right) stays on top. The section headers are opaque (a
+/// floating header hides the rows under it) and span the row's width, and the table adds them as they scroll in, so
+/// without this a header sometimes covered the letters beside it.
+private final class FriendsTable2k17View: UITableView {
+    override func layoutSubviews() {
+        super.layoutSubviews()
+
+        // UIKit's index view (UITableViewIndex) has no public type: found by its class name; nothing is moved if that
+        // ever changes.
+        for view in self.subviews where NSStringFromClass(type(of: view)).hasSuffix("TableViewIndex") {
+            if self.subviews.last !== view {
+                self.bringSubviewToFront(view)
+            }
+        }
+    }
+}
+
 final class FriendsList2k17View: UIView, UITableViewDataSource, UITableViewDelegate, UIGestureRecognizerDelegate {
     private let context: AccountContext
     private let tableView: UITableView
@@ -47,7 +64,7 @@ final class FriendsList2k17View: UIView, UITableViewDataSource, UITableViewDeleg
         self.colors = colors
         self.strings = strings
 
-        self.tableView = UITableView(frame: CGRect(), style: .plain)
+        self.tableView = FriendsTable2k17View(frame: CGRect(), style: .plain)
         // The rows draw their own hairlines, insets and pressed grey.
         self.tableView.separatorStyle = .none
         self.tableView.contentInsetAdjustmentBehavior = .never

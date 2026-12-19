@@ -33,6 +33,8 @@ import AttachmentUI
 import MinimizedContainer
 import BrowserUI
 import NewsFeedSupport
+// OldGram: the design system's own screens of chats (2к17's dialog).
+import OldGramDesignSystemCore
 
 final class UnauthorizedApplicationContext {
     let sharedContext: SharedAccountContextImpl
@@ -359,6 +361,19 @@ final class AuthorizedApplicationContext {
                     if !chatIsVisible {
                         strongSelf.mainWindow.forEachViewController({ controller in
                             if let controller = controller as? ChatControllerImpl, controller.chatLocation.peerId == chatLocation.peerId, (chatLocation.threadId == nil || chatLocation.threadId == controller.chatLocation.threadId) {
+                                chatIsVisible = true
+                                return false
+                            }
+                            return true
+                        })
+                    }
+                    
+                    // OldGram: as with Telegram's chat, no banner for a message of a chat (or of a forum's topic) whose own
+                    // screen in the design system (2к17's dialog) is open. The list of a forum's topics (thread nil) does
+                    // not hide a topic's banner, as Telegram's list does not.
+                    if !chatIsVisible {
+                        strongSelf.mainWindow.forEachViewController({ controller in
+                            if let controller = controller as? OldGramChatScreen, controller.oldGramChatPeerId == chatLocation.peerId, controller.oldGramChatThreadId == chatLocation.threadId {
                                 chatIsVisible = true
                                 return false
                             }

@@ -10,11 +10,13 @@ import DirectMediaImageCache
 // OldGram: the 2к17 channel page's header block (ChannelScreen2k17), as the reference app drew a public page («Наука и
 // техника», March 2018): the person page's header (ProfileHeader2k17View) mirrored. On white, the name and the category
 // («Открытый канал») on the left, the (i) left of the avatar, the avatar on the right; under them «Сообщение» and
-// «Подписаться» / «Вы подписаны» and the counters row (the person page's own button, counter and row views), then a grey
-// band and the stories block («1 история •», «Смотреть», up to three thumbnails), and under the block, after a grey gap,
-// the blue row the reference had for «N предложенных новости». Its top part (ChannelHeaderTop2k17View) is also the
-// details screen's header (ChannelDetailsScreen2k17). Numbers and colours are Tokens2k17.Profile's where the reference's
-// community page is the person page, Tokens2k17.Channel's where it is not (reference notes §2-§6).
+// «Подписаться» / «Вы подписаны» and the counters row (the person page's own button, counter and row views), for an
+// account that may post the compose row («ЗАПИСЬ» with the reference's pencil, as on the account's own page of a
+// person), then a grey band and the stories block («1 история •», «Смотреть», up to three thumbnails), and under the
+// block, after a grey gap, the blue row the reference had for «N предложенных новости». Its top part
+// (ChannelHeaderTop2k17View) is also the details screen's header (ChannelDetailsScreen2k17). Numbers and colours are
+// Tokens2k17.Profile's where the reference's community page is the person page, Tokens2k17.Channel's where it is not
+// (reference notes §2-§6).
 
 /// The channel page's colours of its own (the rest are Tokens2k17.Profile's, profileScreen2k17Colors(theme:)).
 func channelScreen2k17Colors(theme: PresentationTheme) -> Tokens2k17.Channel.Colors {
@@ -177,11 +179,13 @@ private struct ChannelHeader2k17Layout {
     let buttonsTop: CGFloat?
     /// The counters row's top.
     let countersTop: CGFloat?
+    /// The compose row's top, its hairline along it; nil without the row.
+    let composeTop: CGFloat?
     /// The grey band's top and the stories block's top (under the band); nil without stories.
     let bandTop: CGFloat?
     let storiesTop: CGFloat?
     /// The white block's height, its bottom hairline in its last half point (the reference: 203 without stories;
-    /// 203 + 9 + 84 + 0.5 = 296.5 with them).
+    /// 203 + 9 + 84 + 0.5 = 296.5 with them; the compose row adds its 10 + 28 + 10.5 = 48.5).
     let blockHeight: CGFloat
     /// The blue row's top, Profile.headerBlockGap of grey under the block; nil without a row.
     let suggestionTop: CGFloat?
@@ -205,6 +209,15 @@ private struct ChannelHeader2k17Layout {
         } else {
             self.countersTop = y
             y += Tokens2k17.Profile.Counters.height + spaceUnderCounters
+        }
+        // The compose row where the person page has its action row when it shows no photos: its hairline at the
+        // part's top, the lone button («ЗАПИСЬ», as on the account's own page) giftTop under it, bottomInset under the
+        // button.
+        if model.composeTitle == nil {
+            self.composeTop = nil
+        } else {
+            self.composeTop = y
+            y += Tokens2k17.Profile.Actions.giftTop + Tokens2k17.Profile.Actions.height + Tokens2k17.Profile.Actions.bottomInset
         }
 
         if model.stories == nil {
@@ -237,6 +250,7 @@ final class ChannelHeader2k17View: UIView {
     private var buttonViews: [ProfileHeaderButton2k17View] = []
     private let countersScrollView: ProfileHeaderRow2k17ScrollView
     private var counterViews: [ProfileCounter2k17View] = []
+    private let composeView: ChannelComposeRow2k17View
     private let bandView: ChannelHeaderBand2k17View
     private let storiesBlockView: ChannelStoriesBlock2k17View
     private let bottomSeparatorView: UIView
@@ -253,6 +267,7 @@ final class ChannelHeader2k17View: UIView {
     init(context: AccountContext) {
         self.topView = ChannelHeaderTop2k17View(context: context)
         self.countersScrollView = ProfileHeaderRow2k17ScrollView()
+        self.composeView = ChannelComposeRow2k17View()
         self.bandView = ChannelHeaderBand2k17View()
         self.storiesBlockView = ChannelStoriesBlock2k17View(imageCache: profileHeader2k17ImageCache(context: context))
 
@@ -268,6 +283,7 @@ final class ChannelHeader2k17View: UIView {
 
         self.addSubview(self.topView)
         self.addSubview(self.countersScrollView)
+        self.addSubview(self.composeView)
         self.addSubview(self.bandView)
         self.addSubview(self.storiesBlockView)
         self.addSubview(self.bottomSeparatorView)
@@ -280,6 +296,7 @@ final class ChannelHeader2k17View: UIView {
         self.topView.infoPressed = { [weak self] in
             self?.action?(.info)
         }
+        self.composeView.addTarget(self, action: #selector(self.composeTouchUpInside), for: .touchUpInside)
         self.storiesBlockView.addTarget(self, action: #selector(self.storiesTouchUpInside), for: .touchUpInside)
         self.suggestionRowView.addTarget(self, action: #selector(self.suggestionTouchUpInside), for: .touchUpInside)
     }
@@ -300,6 +317,12 @@ final class ChannelHeader2k17View: UIView {
             return
         }
         self.action?(.counter(model.counters[index].kind))
+    }
+
+    @objc private func composeTouchUpInside() {
+        if self.model?.composeTitle != nil {
+            self.action?(.compose)
+        }
     }
 
     @objc private func storiesTouchUpInside() {
@@ -378,6 +401,10 @@ final class ChannelHeader2k17View: UIView {
         }
         self.countersScrollView.isHidden = model.counters.isEmpty
 
+        // The compose row, only for an account that may post.
+        self.composeView.isHidden = model.composeTitle == nil
+        self.composeView.update(title: model.composeTitle ?? "", colors: colors)
+
         // The band and the stories block, only with stories.
         let hasStories = model.stories != nil
         self.bandView.isHidden = !hasStories
@@ -433,6 +460,13 @@ final class ChannelHeader2k17View: UIView {
             self.countersScrollView.updateContentWidth(x + Tokens2k17.Profile.Counters.contentInset + rightInset)
         }
 
+        // The compose row, from its hairline down to the next part.
+        if let composeTop = layout.composeTop {
+            let height = Tokens2k17.Profile.Actions.giftTop + Tokens2k17.Profile.Actions.height + Tokens2k17.Profile.Actions.bottomInset
+            self.composeView.frame = CGRect(x: 0.0, y: composeTop, width: size.width, height: height)
+            self.composeView.updateLayout(leftInset: leftInset, rightInset: rightInset)
+        }
+
         // The grey band, then the stories block under it.
         if let bandTop = layout.bandTop, let storiesTop = layout.storiesTop {
             self.bandView.frame = CGRect(x: 0.0, y: bandTop, width: size.width, height: Tokens2k17.Channel.Stories.bandHeight)
@@ -449,6 +483,112 @@ final class ChannelHeader2k17View: UIView {
             self.suggestionRowView.frame = CGRect(x: 0.0, y: suggestionTop, width: size.width, height: Tokens2k17.Profile.Wall.postponedHeight)
             self.suggestionRowView.updateLayout(leftInset: leftInset, rightInset: rightInset)
         }
+    }
+}
+
+/// The compose row of an account that may post: the person page's action row with its lone button, «ЗАПИСЬ» and the
+/// reference's pencil over a square (ProfileIcon2k17.post), as the account's own page has it (Tokens2k17.Profile.Actions):
+/// a hairline along its top from hairlineLeft to the right edge, the glyph and the title in the reference's blue,
+/// centred together between giftLeft and giftRightInset, giftTop under the hairline; they dim while pressed. All of the
+/// row (the block's white) takes the tap.
+private final class ChannelComposeRow2k17View: UIControl {
+    private let separatorView: UIView
+    private let glyphView: UIImageView
+    private let titleLabel: UILabel
+
+    private var title: String = ""
+    private var leftInset: CGFloat = 0.0
+    private var rightInset: CGFloat = 0.0
+
+    override init(frame: CGRect) {
+        self.separatorView = UIView()
+        self.separatorView.isUserInteractionEnabled = false
+
+        self.glyphView = UIImageView()
+        self.glyphView.isUserInteractionEnabled = false
+
+        self.titleLabel = UILabel()
+        self.titleLabel.font = Tokens2k17.Profile.Actions.titleFont
+        self.titleLabel.numberOfLines = 1
+        self.titleLabel.lineBreakMode = .byTruncatingTail
+        self.titleLabel.isUserInteractionEnabled = false
+
+        super.init(frame: frame)
+
+        self.addSubview(self.separatorView)
+        self.addSubview(self.glyphView)
+        self.addSubview(self.titleLabel)
+
+        self.isAccessibilityElement = true
+        self.accessibilityTraits = .button
+        self.isExclusiveTouch = true
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override var isHighlighted: Bool {
+        didSet {
+            if self.isHighlighted == oldValue {
+                return
+            }
+            let views: [UIView] = [self.glyphView, self.titleLabel]
+            if self.isHighlighted {
+                for view in views {
+                    view.layer.removeAllAnimations()
+                    view.alpha = Tokens2k17.More.highlightedAlpha
+                }
+            } else {
+                UIView.animate(withDuration: 0.2, delay: 0.0, options: [.beginFromCurrentState, .allowUserInteraction], animations: {
+                    for view in views {
+                        view.alpha = 1.0
+                    }
+                })
+            }
+        }
+    }
+
+    func update(title: String, colors: Tokens2k17.Profile.Colors) {
+        self.title = title
+        // The block's white: all of the row gets touches.
+        self.backgroundColor = colors.blockBackground
+        self.separatorView.backgroundColor = colors.separator
+        self.glyphView.image = ProfileIcon2k17.post.image(color: colors.accent)
+        self.titleLabel.text = title
+        self.titleLabel.textColor = colors.accent
+        self.accessibilityLabel = title
+        self.setNeedsLayout()
+    }
+
+    /// The safe insets: the hairline and the button keep them; the parent sets the frame first.
+    func updateLayout(leftInset: CGFloat, rightInset: CGFloat) {
+        self.leftInset = leftInset
+        self.rightInset = rightInset
+        self.setNeedsLayout()
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+
+        let width = self.bounds.width
+        let actions = Tokens2k17.Profile.Actions.self
+        let hairlineX = self.leftInset + actions.hairlineLeft
+        self.separatorView.frame = CGRect(x: hairlineX, y: 0.0, width: max(0.0, width - hairlineX), height: UIScreenPixel)
+
+        // The glyph's square, glyphSpacing, then the title as wide as its text rounded up to a whole point; the three
+        // centred across the button, the glyph centred on it vertically.
+        let buttonX = self.leftInset + actions.giftLeft
+        let buttonMaxX = max(buttonX, width - self.rightInset - actions.giftRightInset)
+        let buttonWidth = buttonMaxX - buttonX
+        let glyphSize = actions.glyphSize
+        let spacing = actions.glyphSpacing
+        let titleWidth = min(max(0.0, buttonWidth - glyphSize - spacing), profileHeader2k17TextWidth(self.title, font: actions.titleFont))
+        let contentX = moreScreen2k17Round(buttonX + (buttonWidth - glyphSize - spacing - titleWidth) / 2.0)
+        let buttonTop = actions.giftTop
+        self.glyphView.frame = CGRect(x: contentX, y: moreScreen2k17Round(buttonTop + (actions.height - glyphSize) / 2.0), width: glyphSize, height: glyphSize)
+        let titleX = contentX + glyphSize + spacing
+        self.titleLabel.frame = moreScreen2k17TextFrame(font: actions.titleFont, x: titleX, baseline: buttonTop + actions.titleBaseline, maxX: titleX + titleWidth)
     }
 }
 

@@ -18,15 +18,25 @@ import OldGramDesignSystemCore
 // full title, "•••"; it stays when the page scrolls), then on the grey background the channel's wall as the News feed's
 // list (NewsFeed2k17 with the `.channel` source, NewsFeedList2k17View of kind `.wall`): its first row the header block
 // (ChannelHeader2k17View: the person page's header mirrored, «Сообщение» and «Подписаться» / «Вы подписаны», the
-// counters, the active stories, the blue row where the reference had «N предложенных новости»), then the channel's posts
-// as the feed's cards, the pinned one first, and «N записей» at the end. ChannelData2k17 reads the page's data; this
-// controller makes the header's models and texts (ChannelScreen2k17Strings) and does what is pressed. What the page does
-// not have opens Telegram's screens: its profile (edit mode, admins, statistics, boosts, subscribers, the media panes,
-// the gifts) through `openTelegramProfile`, the channel's chat, its direct messages and its scheduled posts, the
-// discussion group's chat, the join requests, the story viewer, the photo gallery, the share, QR code and report screens;
-// the «фото» counter opens the reference's «Фотографии» (PhotoAlbums2k17Screen); a card's buttons open what the News
-// feed's do (NewsPostOpener2k17), its comments the reference's «Запись» (PostScreen2k17).
-final class ChannelScreen2k17: ViewController {
+// counters, an admin's «ЗАПИСЬ», the active stories, the blue row where the reference had «N предложенных новости»),
+// then the channel's posts as the feed's cards, the pinned one first, and «N записей» at the end. ChannelData2k17 reads
+// the page's data; this controller makes the header's models and texts (ChannelScreen2k17Strings) and does what is
+// pressed. What the page does not have opens Telegram's screens: its profile (edit mode, admins, statistics, boosts,
+// subscribers, the gifts) through `openTelegramProfile`, the channel's direct messages and its scheduled posts, the
+// discussion group's chat, the join requests, the photo gallery, the share, QR code and report screens; the «фото»
+// counter opens the reference's «Фотографии» (PhotoAlbums2k17Screen), «видео» and «аудио» its «Видео» and «Музыка»
+// (Screens/MediaLists), the files', links', voice messages', GIFs' and polls' counters the channel's «Вложения» at that
+// kind (ChatAttachments2k17Screen), the stories block the 2к17 story viewer (StoryViewer2k17Screen); a card's buttons open what the
+// News feed's do (NewsPostOpener2k17), its comments the reference's «Запись» (PostScreen2k17).
+//
+// The page is the channel's chat too, as the user asked for the wall wherever a channel is opened: the app's hook opens
+// it (the profile route's page) for a plain open of the channel's chat and finds it on the stack as the channel's chat
+// screen (OldGramChatScreen); a jump to one of its posts (the gallery's «Показать в чате», a link to a post, «Перейти в
+// канал») opens the post's «Запись» over the page (`oldGramShowMessage`). An account that may post has the reference's
+// compose pencil («ЗАПИСЬ») in the header, which pushes the channel's 2к17 dialog (DialogScreen2k17 in its channel mode)
+// with its field focused; the dialog is also «Сообщение» of a channel without direct messages, and shows a post whose
+// content a «Запись» card cannot open itself (a document, music, a voice message, a poll…), at the post.
+final class ChannelScreen2k17: ViewController, OldGramChatScreen {
     /// How often the dates of the cards on screen are shown again while the page is on screen.
     private static let dateUpdateInterval: Double = 30.0
 
@@ -61,6 +71,14 @@ final class ChannelScreen2k17: ViewController {
     private let peerDisposable = MetaDisposable()
     /// Telegram's built-in reactions being read for the reactions popup.
     private let reactionsDisposable = MetaDisposable()
+    /// A jump to a post (`oldGramShowMessage`) whose post is being read or waits for the page to be on screen; nil for
+    /// none.
+    private var shownPostRequest: ChannelShownPost2k17Request?
+    /// The post of `shownPostRequest` being read.
+    private let shownPostDisposable = MetaDisposable()
+    /// The «Запись» screens this page pushed, with their posts' messages: a jump to its post from one of them («Перейти
+    /// в канал») comes back to the page rather than opening the post again.
+    private var pushedPostScreens: [ChannelPushedPostScreen2k17] = []
     /// «Подписаться» was pressed and the join has not ended yet.
     private var isJoining = false
     /// Between viewDidAppear and viewDidDisappear: the posts on screen are kept current only then.
@@ -160,6 +178,29 @@ final class ChannelScreen2k17: ViewController {
         self.storyOpenDisposable.dispose()
         self.peerDisposable.dispose()
         self.reactionsDisposable.dispose()
+        self.shownPostDisposable.dispose()
+    }
+
+    // MARK: - OldGramChatScreen
+
+    var oldGramChatPeerId: EnginePeer.Id {
+        return self.peerId
+    }
+
+    /// The whole channel: a broadcast channel has no topics.
+    var oldGramChatThreadId: Int64? {
+        return nil
+    }
+
+    /// A jump to one of the channel's posts, which the app asks of this page (new, or on the stack, which it then comes
+    /// back to): the post opens over the page once it is read and the page is on screen (`showRequestedPostIfReady`).
+    /// Scheduled messages and others outside the history stay Telegram's, as in the dialog.
+    func oldGramShowMessage(_ id: EngineMessage.Id) -> Bool {
+        guard id.peerId == self.peerId, !Namespaces.Message.allNonRegular.contains(id.namespace) else {
+            return false
+        }
+        self.requestPost(id)
+        return true
     }
 
     override func displayNodeDidLoad() {
@@ -226,6 +267,14 @@ final class ChannelScreen2k17: ViewController {
         }
         // New posts that came while another screen was over the page.
         self.scheduleNewPostsCheck()
+        // A post asked for while the page was not on screen (pushed for it, or come back to): over it now, on the next
+        // turn, out of the navigation's transition.
+        if self.shownPostRequest != nil {
+            self.shownPostRequest?.hasAppeared = true
+            DispatchQueue.main.async { [weak self] in
+                self?.showRequestedPostIfReady()
+            }
+        }
     }
 
     override func viewDidDisappear(_ animated: Bool) {
@@ -242,6 +291,12 @@ final class ChannelScreen2k17: ViewController {
         // The reactions popup does not wait for the page to come back.
         self.reactionsDisposable.set(nil)
         self.contentView?.dismissReactionPicker(animated: false)
+        // A post asked for is given up once the page has been on screen since and is left before the post is read: it
+        // would come over another screen, or long after.
+        if self.shownPostRequest?.hasAppeared == true {
+            self.shownPostRequest = nil
+            self.shownPostDisposable.set(nil)
+        }
     }
 
     private func presentationDataUpdated() {
@@ -310,7 +365,9 @@ final class ChannelScreen2k17: ViewController {
             }
         }
 
-        // The counters known and above zero, in the decided order.
+        // The counters known and above zero, in the decided order: the reference's (subscribers, photos, videos, audio),
+        // the discussion after the subscribers, Telegram's other kinds of attachment after the audio, the gifts last. The
+        // header's row scrolls sideways when they do not fit.
         let counts = state.counts
         let counterValues: [(ChannelCounter2k17Kind, Int?)] = [
             (.subscribers, counts.subscribers),
@@ -318,6 +375,11 @@ final class ChannelScreen2k17: ViewController {
             (.photos, counts.photos),
             (.videos, counts.videos),
             (.audios, counts.audios),
+            (.files, counts.files),
+            (.links, counts.links),
+            (.voice, counts.voice),
+            (.gifs, counts.gifs),
+            (.polls, counts.polls),
             (.gifts, counts.gifts)
         ]
         let counters = counterValues.compactMap { kind, count -> ChannelCounter2k17? in
@@ -342,7 +404,10 @@ final class ChannelScreen2k17: ViewController {
             return ChannelSuggestionRow2k17Model(kind: kind, title: title)
         }
 
-        return ChannelHeader2k17Model(top: top, buttons: buttons, counters: counters, stories: stories, suggestion: suggestion)
+        // The reference's compose pencil («ЗАПИСЬ»), as on the account's own page, for an account that may post.
+        let composeTitle = state.canPost && !state.isNotAccessible ? strings.compose : nil
+
+        return ChannelHeader2k17Model(top: top, buttons: buttons, counters: counters, composeTitle: composeTitle, stories: stories, suggestion: suggestion)
     }
 
     // MARK: - The header
@@ -364,6 +429,8 @@ final class ChannelScreen2k17: ViewController {
             }
         case let .counter(kind):
             self.counterPressed(kind)
+        case .compose:
+            self.compose()
         case .stories:
             self.openActiveStories()
         case let .suggestion(kind):
@@ -385,17 +452,51 @@ final class ChannelScreen2k17: ViewController {
     }
 
     /// «Сообщение»: the channel's direct messages when it has them (Telegram's way to write to a channel), else the
-    /// channel's chat.
+    /// channel's chat as the 2к17 dialog: the app's own open of the channel's chat would come back to this page.
     private func openMessages() {
         if let directMessagesPeerId = self.state.directMessagesPeerId {
             self.openChat(peerId: directMessagesPeerId)
         } else {
-            self.openChat(peer: self.peer)
+            self.pushDialog(messageId: nil, focusesInput: false)
         }
     }
 
-    /// `peer`'s chat on the page's stack; back from it comes back here. The channel's chat the page was opened from is
-    /// popped back to rather than pushed again (`useExisting`).
+    /// «ЗАПИСЬ», the compose pencil: the channel's 2к17 dialog with its field focused, to post as the channel. A frozen
+    /// account gets Telegram's explanation instead.
+    private func compose() {
+        if self.presentAccountFrozenInfoIfNeeded() {
+            return
+        }
+        self.pushDialog(messageId: nil, focusesInput: true)
+    }
+
+    /// The channel's 2к17 dialog (DialogScreen2k17 in its channel mode) pushed over the page: at the post `messageId`
+    /// (shown and marked, as the dialog shows a message it is opened at) when given, its field focused once it is on
+    /// screen when `focusesInput`. Its way to Telegram's chat goes around the app's hook
+    /// (`channelScreen2k17OpenTelegramChat`), which would bring it back to this page.
+    private func pushDialog(messageId: EngineMessage.Id?, focusesInput: Bool) {
+        guard let navigationController = self.navigationController as? NavigationController else {
+            return
+        }
+        let dialog = DialogScreen2k17(context: self.context, peer: self.peer, openTelegramChat: channelScreen2k17OpenTelegramChat(context: self.context, peer: self.peer))
+        if let messageId {
+            let _ = dialog.oldGramShowMessage(messageId)
+        }
+        dialog.focusesInputOnAppear = focusesInput
+        navigationController.pushViewController(dialog)
+    }
+
+    /// Telegram's own chat with the channel at the message `id`, pushed over the page (a post the page could not read):
+    /// around the app's hook (`forceOpenChat`), which would bring the open back to this page.
+    private func openTelegramChat(at id: EngineMessage.Id) {
+        guard let navigationController = self.navigationController as? NavigationController else {
+            return
+        }
+        self.context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: navigationController, context: self.context, chatLocation: .peer(self.peer), subject: .message(id: .id(id), highlight: ChatControllerSubject.MessageHighlight(quote: nil), timecode: nil, setupReply: false, cachedAnchor: false), keepStack: .always, useExisting: false, forceOpenChat: true))
+    }
+
+    /// `peer`'s chat on the page's stack (the direct messages, the discussion group, the channel's scheduled posts); back
+    /// from it comes back here.
     private func openChat(peer: EnginePeer, subject: ChatControllerSubject? = nil) {
         guard let navigationController = self.navigationController as? NavigationController else {
             return
@@ -505,18 +606,29 @@ final class ChannelScreen2k17: ViewController {
             // The reference's «Фотографии» of a community: the channel's profile photos and its posts' photos.
             self.push(PhotoAlbums2k17Screen.channel(context: self.context, peer: self.peer))
         case .videos:
-            // Telegram's profile on its media pane, from the newest post; the profile itself while no post is listed.
-            if let key = self.feed.currentState.posts.first(where: { !$0.isPinned })?.key {
-                self.openTelegramProfile(mode: .media(kind: .photoVideo, messageIndex: key), source: self)
-            } else {
-                self.openTelegramProfile(mode: .generic, source: self)
-            }
+            // The reference's «Видео» of a community: the channel's posts' videos, newest first.
+            self.push(VideoList2k17Screen(context: self.context, peer: self.peer))
         case .audios:
-            // The music pane has no mode of its own.
-            self.openTelegramProfile(mode: .generic, source: self)
+            // The reference's «Музыка»: the channel's posts' music, newest first, played through Telegram's player.
+            self.push(MusicList2k17Screen(context: self.context, peer: self.peer))
+        case .files:
+            self.openAttachments(.documents)
+        case .links:
+            self.openAttachments(.links)
+        case .voice:
+            self.openAttachments(.voice)
+        case .gifs:
+            self.openAttachments(.gifs)
+        case .polls:
+            self.openAttachments(.polls)
         case .gifts:
             self.openGifts()
         }
+    }
+
+    /// The channel's «Вложения» (the 2к17 attachments screen of a chat) at `kind`, its title menu offering the others.
+    private func openAttachments(_ kind: ChatAttachments2k17Kind) {
+        self.push(ChatAttachments2k17Screen(context: self.context, peer: self.peer, initialKind: kind))
     }
 
     /// The blue row: the scheduled posts (the channel's chat on them), the join requests (Telegram's list).
@@ -529,37 +641,32 @@ final class ChannelScreen2k17: ViewController {
         }
     }
 
-    /// The stories block: Telegram's story viewer at the channel's active stories, growing out of the front thumbnail
-    /// and going back into it while the header is on screen (it fades in and out otherwise).
+    /// The stories block: the story viewer at the channel's active stories, growing out of the front thumbnail and going
+    /// back into it while the header is on screen (it fades in and out otherwise).
     private func openActiveStories() {
         guard let stories = self.state.stories else {
             return
         }
-        StoryContainerScreen.openPeerStoriesCustom(
+        // The 2к17 story viewer (StoryViewer2k17Screen), pushed once its first story has loaded: the signal does that,
+        // so it is started here. The avatar and the name in it lead nowhere: the channel's page is under it.
+        self.storyOpenDisposable.set(StoryViewer2k17Screen.openPeerStories(
             context: self.context,
             peerId: self.peerId,
             isHidden: stories.isHidden,
-            singlePeer: true,
             parentController: self,
             transitionIn: { [weak self] in
                 guard let thumbnailView = self?.storiesThumbnailView() else {
                     return nil
                 }
-                return StoryContainerScreen.TransitionIn(sourceView: thumbnailView, sourceRect: thumbnailView.bounds, sourceCornerRadius: thumbnailView.layer.cornerRadius, sourceIsAvatar: false)
+                return StoryViewer2k17Transition(view: thumbnailView, cornerRadius: thumbnailView.layer.cornerRadius)
             },
-            transitionOut: { [weak self] _ in
+            transitionOut: { [weak self] _, _ in
                 guard let thumbnailView = self?.storiesThumbnailView() else {
                     return nil
                 }
-                return StoryContainerScreen.TransitionOut(destinationView: thumbnailView, transitionView: nil, destinationRect: thumbnailView.bounds, destinationCornerRadius: thumbnailView.layer.cornerRadius, destinationIsAvatar: false, completed: {})
-            },
-            setFocusedItem: { _ in
-            },
-            setProgress: { [weak self] signal in
-                // The viewer is pushed once its first story has loaded: the signal does that, so it is started here.
-                self?.storyOpenDisposable.set(signal.start())
+                return StoryViewer2k17Transition(view: thumbnailView, cornerRadius: thumbnailView.layer.cornerRadius)
             }
-        )
+        ).start())
     }
 
     /// The stories block's front thumbnail, while the header is on screen.
@@ -793,11 +900,14 @@ final class ChannelScreen2k17: ViewController {
         case .webpage:
             self.opener.openWebpage(post)
         case .openInChannel:
-            self.opener.openInChannel(post)
+            // A document, music, a voice message, a poll or what the card does not draw: the post in the channel's 2к17
+            // dialog, which opens and plays them (the app's open of the channel at the post would come back here).
+            self.pushDialog(messageId: post.messages.first?.id ?? post.id, focusesInput: false)
         case .like:
             self.openReactionPicker(post)
         case .comments:
-            self.opener.openComments(post)
+            // As the News feed opens it (NewsPostOpener2k17.openComments), kept track of here.
+            self.pushPostScreen(post: post, focusComments: true)
         case .share:
             self.opener.sharePost(post)
         }
@@ -837,6 +947,71 @@ final class ChannelScreen2k17: ViewController {
             }
             contentView.presentReactionPicker(picker, postId: postId)
         }))
+    }
+
+    // MARK: - A jump to a post
+
+    /// Reads the post with the message `id` for the jump (`oldGramShowMessage`), noting whether it comes from the post's
+    /// own «Запись» screen on top of the page. A newer jump replaces one still pending.
+    private func requestPost(_ id: EngineMessage.Id) {
+        self.shownPostRequest = ChannelShownPost2k17Request(id: id, comesFromPostScreen: self.isPostScreenOnTop(showing: id), hasAppeared: self.isAppeared, messages: nil)
+        self.shownPostDisposable.set((channelScreen2k17PostMessages(context: self.context, id: id)
+        |> deliverOnMainQueue).start(next: { [weak self] messages in
+            guard let self, var request = self.shownPostRequest, request.id == id else {
+                return
+            }
+            request.messages = messages
+            self.shownPostRequest = request
+            // On the next turn: never inside the app's open that asked for the post, which then goes back to the page.
+            DispatchQueue.main.async { [weak self] in
+                self?.showRequestedPostIfReady()
+            }
+        }))
+    }
+
+    /// The post asked for, once it is read and the page is on screen on top of its stack: its «Запись» screen
+    /// (PostScreen2k17) over the page; nothing more when the jump came from that very screen (its «Перейти в канал»: the
+    /// app has come back to the page); a post whose content the «Запись» card hands to the channel
+    /// (`channelScreen2k17HandsOffPost`) in the channel's 2к17 dialog, at the post, since its «Запись» screen would show
+    /// the same card; a post the page could not read in Telegram's chat at it.
+    private func showRequestedPostIfReady() {
+        guard let request = self.shownPostRequest, let messages = request.messages, self.isAppeared, let navigationController = self.navigationController as? NavigationController, navigationController.viewControllers.last === self else {
+            return
+        }
+        self.shownPostRequest = nil
+        if messages.isEmpty {
+            self.openTelegramChat(at: request.id)
+        } else if channelScreen2k17HandsOffPost(messages) {
+            self.pushDialog(messageId: request.id, focusesInput: false)
+        } else if !request.comesFromPostScreen, let newest = messages.last {
+            // The post screen reads the channel's reactions itself (its thread watches the post).
+            let post = NewsFeedPost2k17(key: newest.index, messages: messages, channel: self.peer, allowedReactions: nil, maxReactionCount: nil)
+            self.pushPostScreen(post: post, focusComments: false)
+        }
+    }
+
+    /// The post's «Запись» screen pushed over the page, kept track of for `isPostScreenOnTop`; `focusComments` when
+    /// opened from the post's comments button (scrolled to the newest comments, the field focused).
+    private func pushPostScreen(post: NewsFeedPost2k17, focusComments: Bool) {
+        let screen = PostScreen2k17(context: self.context, post: post, focusComments: focusComments)
+        self.pushedPostScreens.removeAll(where: { $0.screen == nil })
+        self.pushedPostScreens.append(ChannelPushedPostScreen2k17(screen: screen, messageIds: Set(post.messages.map { $0.id })))
+        self.push(screen)
+    }
+
+    /// Whether the top of the page's stack, right over the page, is a «Запись» screen it pushed for the post with the
+    /// message `id`.
+    private func isPostScreenOnTop(showing id: EngineMessage.Id) -> Bool {
+        self.pushedPostScreens.removeAll(where: { $0.screen == nil })
+        guard let navigationController = self.navigationController as? NavigationController else {
+            return false
+        }
+        let viewControllers = navigationController.viewControllers
+        guard let index = viewControllers.firstIndex(where: { $0 === self }), index + 2 == viewControllers.count else {
+            return false
+        }
+        let top = viewControllers[index + 1]
+        return self.pushedPostScreens.contains(where: { $0.screen === top && $0.messageIds.contains(id) })
     }
 
     // MARK: - Sheets and toasts
@@ -885,6 +1060,113 @@ final class ChannelScreen2k17: ViewController {
         self.present(UndoOverlayController(presentationData: self.presentationData, content: content, elevatedLayout: false, animateInAsReplacement: false, action: { _ in
             return false
         }), in: .current)
+    }
+}
+
+// MARK: - Jumps to posts and the dialog
+
+/// A jump to a post the page was asked for (ChannelScreen2k17.oldGramShowMessage).
+private struct ChannelShownPost2k17Request {
+    let id: EngineMessage.Id
+    /// The jump came from the post's own «Запись» screen, on top of the page (its «Перейти в канал»).
+    let comesFromPostScreen: Bool
+    /// The page has been on screen since the jump was asked for: leaving it gives the jump up.
+    var hasAppeared: Bool
+    /// The post's messages once read (oldest first; empty: it could not be read); nil while being read.
+    var messages: [EngineMessage]?
+}
+
+/// A «Запись» screen the page pushed, held weakly, with its post's messages.
+private struct ChannelPushedPostScreen2k17 {
+    weak var screen: PostScreen2k17?
+    let messageIds: Set<EngineMessage.Id>
+}
+
+/// The post with the message `id`, as the «Запись» screen takes it: its every message (an album's) from the store,
+/// oldest first, as the music list's «Перейти к записи» reads it; read from the server first when the device does not
+/// have it (then its album is what the store has of it). Empty when it cannot be read (deleted, a private channel).
+/// One value.
+private func channelScreen2k17PostMessages(context: AccountContext, id: EngineMessage.Id) -> Signal<[EngineMessage], NoError> {
+    let stored: Signal<[EngineMessage], NoError> = context.engine.data.get(TelegramEngine.EngineData.Item.Messages.MessageGroup(id: id))
+    |> map { group -> [EngineMessage] in
+        guard group.contains(where: { $0.id == id }) else {
+            return []
+        }
+        return group.sorted(by: { $0.index < $1.index })
+    }
+    return stored
+    |> mapToSignal { messages -> Signal<[EngineMessage], NoError> in
+        if !messages.isEmpty {
+            return .single(messages)
+        }
+        return context.engine.messages.getMessagesLoadIfNecessary([id])
+        |> `catch` { _ -> Signal<GetMessagesResult, NoError> in
+            return .single(.result([]))
+        }
+        |> mapToSignal { result -> Signal<[EngineMessage], NoError> in
+            guard case let .result(loaded) = result else {
+                // Still loading: the result follows.
+                return .complete()
+            }
+            let found = loaded.filter({ $0.id == id }).map({ EngineMessage($0) })
+            if found.isEmpty {
+                return .single([])
+            }
+            return stored
+            |> map { group -> [EngineMessage] in
+                return group.isEmpty ? found : group
+            }
+        }
+        |> take(1)
+    }
+}
+
+/// Whether the «Запись» card hands the post's content to the channel's chat (its `.openInChannel`: a document, music, a
+/// voice message, a poll, a sticker or another medium it does not draw, a rich text it shows as a line), or the post is
+/// a service message, which the card does not draw: such a post is shown in the channel's 2к17 dialog, which opens,
+/// plays or draws it, rather than on a «Запись» screen of the same card. Photos, videos, GIFs, round videos and link
+/// previews the card shows itself. Follows NewsPostCard2k17View's reading of a post (NewsPostContent2k17).
+private func channelScreen2k17HandsOffPost(_ messages: [EngineMessage]) -> Bool {
+    for message in messages {
+        var hasDrawnMedia = false
+        for media in message.engineMedia {
+            switch media {
+            case .image, .webpage, .custom:
+                hasDrawnMedia = true
+            case let .file(file):
+                if file.isSticker || file.isAnimatedSticker || file.isVideoSticker {
+                    return true
+                }
+                if file.isAnimated || file.isVideo {
+                    hasDrawnMedia = true
+                } else {
+                    // Music, a voice message, a document: rows that open the channel.
+                    return true
+                }
+            case .poll, .action:
+                return true
+            default:
+                return true
+            }
+        }
+        if !hasDrawnMedia && message.richText != nil && message.text.isEmpty {
+            return true
+        }
+    }
+    return false
+}
+
+/// Telegram's own chat with the channel `peer`: the way to it (OldGramOpenTelegramChat) of the 2к17 dialog the page
+/// pushes, a new chat pushed over `navigationController` with `inputText` in its field and the keyboard up, as the app's
+/// own way for its dialogs does. `forceOpenChat` (which only Saved Messages reads otherwise) makes the app's hook leave
+/// the open to Telegram's chat, as an open it treats as special: a plain one would come back to the channel's page.
+private func channelScreen2k17OpenTelegramChat(context: AccountContext, peer: EnginePeer) -> OldGramOpenTelegramChat {
+    return { navigationController, inputText in
+        var inputState: ChatTextInputState?
+        if let inputText, !inputText.isEmpty {
+            inputState = ChatTextInputState(inputText: NSAttributedString(string: inputText))
+        }
+        context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: navigationController, context: context, chatLocation: .peer(peer), updateTextInputState: inputState, activateInput: .text, keepStack: .always, useExisting: false, forceOpenChat: true, showsUnreadChatsBackBadge: false))
     }
 }
 

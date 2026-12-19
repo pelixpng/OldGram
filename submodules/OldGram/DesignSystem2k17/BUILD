@@ -75,6 +75,12 @@ swift_library(
         # OldGram: the page of a channel (Screens/Channel): Telegram's list of the channel's join requests, which its
         # admins' blue row opens.
         "//submodules/InviteLinksUI:InviteLinksUI",
+        # OldGram: the 2к17 dialog (Screens/Dialog): stickers, voice waveforms and their playback status, map snapshots.
+        "//submodules/StickerResources:StickerResources",
+        "//submodules/AudioWaveform:AudioWaveform",
+        "//submodules/FileMediaResourceStatus:FileMediaResourceStatus",
+        "//submodules/MediaPlayer:UniversalMediaPlayer",
+        "//submodules/LocationResources:LocationResources",
     ],
     visibility = [
         # Only TelegramUI may depend on a design system (and the system's own modules, if it is split

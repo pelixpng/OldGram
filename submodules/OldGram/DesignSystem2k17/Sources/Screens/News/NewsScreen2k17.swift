@@ -338,9 +338,10 @@ public final class NewsScreen2k17: ViewController {
         self.present(actionSheet, in: .window(.root))
     }
 
-    /// Telegram's story viewer at `peerId`'s stories; it goes on to the next peers of the row shown, in its order, and
-    /// to no other (NewsStoriesViewerContent2k17). It grows out of the column's avatar and goes back into it (the row
-    /// scrolled so that it is on screen), while the stories block is on screen; otherwise it fades in and out.
+    /// The 2к17 story viewer (StoryViewer2k17Screen) at `peerId`'s stories; it goes on to the next peers of the row
+    /// shown, in its order, and to no other (NewsStoriesViewerContent2k17). It grows out of the column's avatar and goes
+    /// back into it (the row scrolled so that it is on screen), while the stories block is on screen; otherwise it fades
+    /// in and out. The author's avatar and name in it open the author's page, as a post's peer does (openPeer).
     private func openStories(peerId: EnginePeer.Id) {
         NewsScreen2k17.openRowStories(
             context: self.context,
@@ -351,13 +352,16 @@ public final class NewsScreen2k17: ViewController {
                 guard let self, let avatarView = self.contentView?.storyAvatarView(peerId: peerId, scrollIntoView: false) else {
                     return nil
                 }
-                return StoryContainerScreen.TransitionIn(sourceView: avatarView, sourceRect: avatarView.bounds, sourceCornerRadius: avatarView.bounds.height * 0.5, sourceIsAvatar: true)
+                return StoryViewer2k17Transition(view: avatarView, cornerRadius: avatarView.bounds.height * 0.5)
             },
             transitionOut: { [weak self] peerId in
                 guard let self, let avatarView = self.contentView?.storyAvatarView(peerId: peerId, scrollIntoView: true) else {
                     return nil
                 }
-                return StoryContainerScreen.TransitionOut(destinationView: avatarView, transitionView: nil, destinationRect: avatarView.bounds, destinationCornerRadius: avatarView.bounds.height * 0.5, destinationIsAvatar: true, completed: {})
+                return StoryViewer2k17Transition(view: avatarView, cornerRadius: avatarView.bounds.height * 0.5)
+            },
+            openAuthor: { [weak self] peer in
+                self?.openPeer(peer)
             },
             setProgress: { signal in
                 // The viewer is pushed once its first story has loaded: the signal does that, so it is started here.
@@ -552,13 +556,15 @@ public final class NewsScreen2k17: ViewController {
         }
     }
 
-    /// The post in its channel («Перейти в канал», a document, a poll): the chat at the post, highlighted, showing the
-    /// stored post at once while its surroundings load (`cachedAnchor`), as Telegram's News opens a post.
+    /// The post in its channel («Перейти в канал», a document, a poll): the channel's 2к17 dialog at the post, which the
+    /// app opens for such an open (its hook), else Telegram's chat at it, showing the stored post at once while its
+    /// surroundings load (`cachedAnchor`), as Telegram's News opens a post.
     private func openInChannel(_ post: NewsFeedPost2k17) {
         self.openMessage(peer: post.channel, messageId: post.messages.first?.id ?? post.id)
     }
 
-    /// `peer`'s chat at `messageId`, highlighted.
+    /// `peer`'s chat at `messageId`, highlighted: the 2к17 dialog where the app shows it there, else Telegram's chat
+    /// (`cachedAnchor` is its way to show the stored message first; the app's hook does not mind it).
     private func openMessage(peer: EnginePeer, messageId: EngineMessage.Id) {
         guard let navigationController = self.navigationController as? NavigationController else {
             return
@@ -566,8 +572,9 @@ public final class NewsScreen2k17: ViewController {
         self.context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: navigationController, context: self.context, chatLocation: .peer(peer), subject: .message(id: .id(messageId), highlight: ChatControllerSubject.MessageHighlight(quote: nil), timecode: nil, setupReply: false, cachedAnchor: true), keepStack: .always, showsUnreadChatsBackBadge: false))
     }
 
-    /// A repost's header: the original post in its chat when the forward names it (a channel's or a group's message),
-    /// else the original's author (a person's page, a chat's chat); nothing for a hidden author.
+    /// A repost's header: the original's author, as the reference's repost header opens its community: a broadcast
+    /// channel's or a person's 2к17 page, a group's chat (the 2к17 dialog); the author is read by the original message's
+    /// chat when the forward names only that. Nothing for a hidden author.
     private func openForwardSource(_ post: NewsFeedPost2k17) {
         guard let message = post.messages.first, let forwardInfo = message.forwardInfo else {
             return
@@ -575,7 +582,7 @@ public final class NewsScreen2k17: ViewController {
         let source = (forwardInfo.source ?? forwardInfo.author).map { EnginePeer($0) }
         if let sourceMessageId = forwardInfo.sourceMessageId, sourceMessageId.namespace == Namespaces.Message.Cloud {
             if let source, source.id == sourceMessageId.peerId {
-                self.openMessage(peer: source, messageId: sourceMessageId)
+                self.openPeer(source)
                 return
             }
             self.peerDisposable.set((self.context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: sourceMessageId.peerId))
@@ -583,7 +590,7 @@ public final class NewsScreen2k17: ViewController {
                 guard let self, let peer else {
                     return
                 }
-                self.openMessage(peer: peer, messageId: sourceMessageId)
+                self.openPeer(peer)
             }))
             return
         }

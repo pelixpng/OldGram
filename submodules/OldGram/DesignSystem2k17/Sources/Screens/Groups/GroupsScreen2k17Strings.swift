@@ -4,8 +4,13 @@ import Foundation
 // nothing about these, so they live here, in Russian and English, as FriendsScreen2k17Strings do. The communities'
 // names are Telegram's.
 struct GroupsScreen2k17Strings {
-    /// The screen's title: the More tab's row that opens it.
-    let title: String
+    /// The first list's name, in the title while it is shown and in the title's menu: the More tab's row that opens the
+    /// screen («Группы»).
+    let subscriptions: String
+    /// The second list's name (the channels the account manages), in the title while it is shown and in the menu.
+    let managed: String
+    /// What VoiceOver says the title does.
+    let titleHint: String
     /// What VoiceOver says for the back button.
     let back: String
     /// The search band's texts («Поиск», «Отмена»): Friends', whose band (FriendsSearchBand2k17View) this screen
@@ -27,10 +32,12 @@ struct GroupsScreen2k17Strings {
 
     /// `languageCode` is PresentationStrings.baseLanguageCode.
     init(languageCode: String) {
-        self.title = MoreScreen2k17Strings(languageCode: languageCode).groups
+        self.subscriptions = MoreScreen2k17Strings(languageCode: languageCode).groups
         self.searchBand = FriendsScreen2k17Strings(languageCode: languageCode)
         if languageCode.lowercased().hasPrefix("ru") {
             self.isRussian = true
+            self.managed = "Управление"
+            self.titleHint = "Переключает группы и управление"
             self.back = "Назад"
             self.globalSearch = "Глобальный поиск"
             self.publicChannel = "Открытый канал"
@@ -42,6 +49,8 @@ struct GroupsScreen2k17Strings {
             self.nothingFound = "Ничего не найдено"
         } else {
             self.isRussian = false
+            self.managed = "Managed"
+            self.titleHint = "Switches between your groups and those you manage"
             self.back = "Back"
             self.globalSearch = "Global search"
             self.publicChannel = "Public channel"
@@ -51,25 +60,6 @@ struct GroupsScreen2k17Strings {
             self.noSubscriptions = "You aren't subscribed to any channels yet"
             self.noManaged = "You aren't an admin of any group or channel yet"
             self.nothingFound = "Nothing found"
-        }
-    }
-
-    /// The first segment's title: "1 подписка", "3 подписки", "12 подписок", "21 подписка"; "1 subscription",
-    /// "12 subscriptions".
-    func subscriptionsCount(_ count: Int) -> String {
-        if self.isRussian {
-            return "\(count) " + groupsScreen2k17RussianWord(count, one: "подписка", few: "подписки", many: "подписок")
-        } else {
-            return count == 1 ? "1 subscription" : "\(count) subscriptions"
-        }
-    }
-
-    /// The second segment's title: "4 в управлении", "4 managed" (the same for every number, as Friends' "онлайн").
-    func managedCount(_ count: Int) -> String {
-        if self.isRussian {
-            return "\(count) в управлении"
-        } else {
-            return "\(count) managed"
         }
     }
 

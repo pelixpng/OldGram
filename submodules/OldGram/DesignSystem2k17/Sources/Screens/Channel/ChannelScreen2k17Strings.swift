@@ -3,9 +3,10 @@ import Foundation
 // OldGram: the 2к17 channel page's own texts (ChannelScreen2k17, its header and its details screen ChannelDetailsScreen2k17),
 // in Russian and English, as the other 2к17 screens' are (Telegram's language packs know nothing about them): the
 // reference app's words for a public page («Сообщение», «Подписаться», «Вы подписаны», «подписчиков», «Смотреть»,
-// «Описание»), its abbreviated counters («814,5K»), and the words for what Telegram has in place of the reference's:
-// the category line («Открытый канал»), the blue row («Отложенные записи», «Предложить новость») and the subscription's
-// sheet.
+// «Описание»), its abbreviated counters («814,5K»), the captions of Telegram's kinds of attachment the reference did
+// not count («файлов», «ссылок», «голосовых», «GIF», «опросов»), and the words for what Telegram has in place of the
+// reference's: the category line («Открытый канал»), the blue row («Отложенные записи», «Предложить новость») and the
+// subscription's sheet.
 struct ChannelScreen2k17Strings {
     let isRussian: Bool
 
@@ -23,6 +24,10 @@ struct ChannelScreen2k17Strings {
     let message: String
     let subscribe: String
     let subscribed: String
+
+    /// The compose row of an account that may post (the reference's «ЗАПИСЬ» with its pencil, as on the account's own
+    /// page of a person; its word there too).
+    let compose: String
 
     /// The stories block's second line, and what VoiceOver says for its blue dot.
     let watchStories: String
@@ -68,6 +73,7 @@ struct ChannelScreen2k17Strings {
             self.message = "Сообщение"
             self.subscribe = "Подписаться"
             self.subscribed = "Вы подписаны"
+            self.compose = "ЗАПИСЬ"
             self.watchStories = "Смотреть"
             self.newStories = "есть новые"
             self.scheduledPosts = "Отложенные записи"
@@ -95,6 +101,7 @@ struct ChannelScreen2k17Strings {
             self.message = "Message"
             self.subscribe = "Subscribe"
             self.subscribed = "Subscribed"
+            self.compose = "POST"
             self.watchStories = "Watch"
             self.newStories = "new"
             self.scheduledPosts = "Scheduled posts"
@@ -174,6 +181,17 @@ struct ChannelScreen2k17Strings {
             return self.isRussian ? "видео" : (formCount == 1 ? "video" : "videos")
         case .audios:
             return self.isRussian ? "аудио" : "audio"
+        case .files:
+            return self.plural(formCount, one: "файл", few: "файла", many: "файлов", englishOne: "file", englishMany: "files")
+        case .links:
+            return self.plural(formCount, one: "ссылка", few: "ссылки", many: "ссылок", englishOne: "link", englishMany: "links")
+        case .voice:
+            // Voice and round video messages: «1 голосовое», «2 голосовых», «5 голосовых».
+            return self.plural(formCount, one: "голосовое", few: "голосовых", many: "голосовых", englishOne: "voice", englishMany: "voice")
+        case .gifs:
+            return self.isRussian ? "GIF" : (formCount == 1 ? "GIF" : "GIFs")
+        case .polls:
+            return self.plural(formCount, one: "опрос", few: "опроса", many: "опросов", englishOne: "poll", englishMany: "polls")
         case .gifts:
             return self.plural(formCount, one: "подарок", few: "подарка", many: "подарков", englishOne: "gift", englishMany: "gifts")
         }

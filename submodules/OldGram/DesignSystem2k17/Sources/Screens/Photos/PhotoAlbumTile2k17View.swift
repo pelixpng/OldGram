@@ -14,7 +14,7 @@ import PhotoResources
 // tile shows any of the three kinds of photo the same way: the picture aspect-filled and cropped to the tile, on the
 // placeholder until it is in. A profile photo and a story are drawn from DirectMediaImageCache's pictures (the person
 // page's strip and wall do the same); a channel post's photo from Telegram's media grid signal in a TransformImageNode,
-// which Telegram's media viewer flies out of and back into.
+// which Telegram's media viewer flies out of and back into; a chat's GIF (its «Вложения») likewise, its first frame.
 
 /// The screens' colours for `theme`: night for a dark theme, day otherwise.
 func photoAlbums2k17Colors(theme: PresentationTheme) -> Tokens2k17.PhotoAlbums.Colors {
@@ -151,7 +151,11 @@ final class PhotoAlbumTile2k17View: UIControl {
         self.placeholderColor = colors.placeholder
         // The placeholder's colour shows until the picture is in; it also makes all of the tile take touches.
         self.backgroundColor = colors.placeholder
-        self.accessibilityLabel = strings.photo
+        if case let .message(_, media, _) = item.content, case let .file(file) = media, file.isAnimated {
+            self.accessibilityLabel = "GIF"
+        } else {
+            self.accessibilityLabel = strings.photo
+        }
 
         let pictureKey: PhotoAlbumPictureKey2k17
         switch item.content {
@@ -260,6 +264,9 @@ final class PhotoAlbumTile2k17View: UIControl {
             let representationSide = CGFloat(pixels(max(size.width, size.height)))
             if case let .image(image) = media {
                 imageNode.setSignal(mediaGridMessagePhoto(account: context.account, userLocation: .peer(message.id.peerId), photoReference: .message(message: reference, media: image), fullRepresentationSize: CGSize(width: representationSide, height: representationSide), blurred: hasSpoiler), attemptSynchronously: false)
+            } else if case let .file(file) = media {
+                // A GIF or a video of a chat's «Вложения» (ChatAttachments2k17Screen): its first frame, still.
+                imageNode.setSignal(chatMessageVideoThumbnail(account: context.account, userLocation: .peer(message.id.peerId), fileReference: .message(message: reference, media: file), blurred: hasSpoiler), attemptSynchronously: false)
             } else {
                 imageNode.reset()
             }

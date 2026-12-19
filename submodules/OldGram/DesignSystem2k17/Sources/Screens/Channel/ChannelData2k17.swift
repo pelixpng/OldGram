@@ -13,8 +13,11 @@ import PeerAvatarGalleryUI
 //   follows), its subscribers, description, discussion group, invite link, gifts, the chat list it is in (the main one
 //   or the archive) and the rest of its full info (scheduled posts, join requests, whether the account may see it): one
 //   engine data subscription;
-// - the photos, videos and music of its posts: Telegram's message tag summaries, which the server's counts fill
-//   (refreshMessageTagStats, one search each, as Telegram's profile counts its media tabs);
+// - the photos, videos, music, files, links, voice messages, GIFs and polls of its posts: Telegram's message tag
+//   summaries, which the server's counts fill (refreshMessageTagStats, one search each, as Telegram's profile counts its
+//   media tabs; every one of these tags has its server filter, the polls' inputMessagesFilterPoll). The store keeps the
+//   summaries of all but the polls' up to date as posts come and go; the polls' is the server's count as of the last
+//   refresh (the page's opening, a pull to refresh);
 // - the number of its profile photos: Telegram's cached profile photo list (peerInfoProfilePhotosWithCache, the one its
 //   profile header, its avatar gallery and the «Фотографии» screen read), which first gives the current photo alone and
 //   then the whole list (a search of the channel's photo changes). The «фото» counter counts both albums of
@@ -48,8 +51,9 @@ final class ChannelData2k17 {
     /// The longest the timer for the next time-bound change (a story's expiry, a mute's end) waits: a mute "for a year"
     /// is checked again a day later instead of being timed a year ahead.
     private static let maximumRecheckInterval: Double = 24.0 * 60.0 * 60.0
-    /// The media counters' message tags, in the counters' order: фото, видео, аудио.
-    private static let mediaTags: [EngineMessage.Tags] = [.photo, .video, .music]
+    /// The media counters' message tags, in the counters' order: фото, видео, аудио, файлы, ссылки, голосовые, GIF,
+    /// опросы. `mediaCount(of:)` finds a tag's count by its place here.
+    private static let mediaTags: [EngineMessage.Tags] = [.photo, .video, .music, .file, .webPage, .voiceOrInstantVideo, .gif, .polls]
     /// The stories block's thumbnails: the reference's GroupProfileStoriesButton drew up to three.
     private static let maxStoryPreviews: Int = 3
 
@@ -70,7 +74,7 @@ final class ChannelData2k17 {
 
     /// The engine data subscription's latest values; nil before they first come.
     private var peerValues: ChannelData2k17PeerValues?
-    /// The posts' photos, videos and music (ChannelData2k17.mediaTags' order), nil while not counted.
+    /// The posts' media counts (ChannelData2k17.mediaTags' order), nil while not counted.
     private var mediaCounts: [Int?] = []
     /// The latest profile photo list, and whether it is the whole list (not the current photo alone).
     private var avatarEntries: [AvatarGalleryEntry] = []
@@ -344,6 +348,8 @@ final class ChannelData2k17 {
             }
             state.isCreator = channel.flags.contains(.isCreator)
             state.isAdmin = state.isCreator || channel.adminRights != nil
+            // The 2к17 dialog's rule for its input bar in a channel (`.allowed`): a member who may send text.
+            state.canPost = channel.participationStatus == .member && channel.hasPermission(.sendText) && !state.isNotAccessible
 
             // Telegram's rule (peerInfoIsChatMuted): the channel's own setting, or the global one of channels.
             switch values.muteState {
@@ -380,9 +386,14 @@ final class ChannelData2k17 {
             counts.subscribers = values.subscriberCount
             // The profile photos (their whole number, else those read) and the posts' photos, what is known of them.
             let avatarCount = profileData2k17PhotosTotalCount(entries: self.avatarEntries, isComplete: self.isAvatarListComplete, peer: peer) ?? (self.avatarEntries.isEmpty ? nil : self.avatarEntries.count)
-            counts.photos = photoAlbums2k17PhotoCount(avatars: avatarCount, wall: self.mediaCount(at: 0))
-            counts.videos = self.mediaCount(at: 1)
-            counts.audios = self.mediaCount(at: 2)
+            counts.photos = photoAlbums2k17PhotoCount(avatars: avatarCount, wall: self.mediaCount(of: .photo))
+            counts.videos = self.mediaCount(of: .video)
+            counts.audios = self.mediaCount(of: .music)
+            counts.files = self.mediaCount(of: .file)
+            counts.links = self.mediaCount(of: .webPage)
+            counts.voice = self.mediaCount(of: .voiceOrInstantVideo)
+            counts.gifs = self.mediaCount(of: .gif)
+            counts.polls = self.mediaCount(of: .polls)
             counts.gifts = values.giftsCount.map { Int($0) }
             state.counts = counts
 
@@ -431,9 +442,9 @@ final class ChannelData2k17 {
         self.updateRecheckTimer(nextChange: nextChange, now: now)
     }
 
-    /// The media count of `ChannelData2k17.mediaTags[index]`, nil while not counted.
-    private func mediaCount(at index: Int) -> Int? {
-        guard index < self.mediaCounts.count else {
+    /// The posts' count of `tag` (one of ChannelData2k17.mediaTags), nil while not counted.
+    private func mediaCount(of tag: EngineMessage.Tags) -> Int? {
+        guard let index = ChannelData2k17.mediaTags.firstIndex(of: tag), index < self.mediaCounts.count else {
             return nil
         }
         return self.mediaCounts[index]

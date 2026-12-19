@@ -812,12 +812,14 @@ final class PostScreen2k17: ViewController {
         }
     }
 
-    /// The post in its channel («Перейти в канал», a document, a poll): the chat at the post, highlighted.
+    /// The post in its channel («Перейти в канал», a document, a poll): the channel's 2к17 dialog at the post, which the
+    /// app opens for such an open (its hook), else Telegram's chat at it, highlighted.
     private func openInChannel(_ post: NewsFeedPost2k17) {
         self.openMessage(peer: post.channel, messageId: post.messages.first?.id ?? post.id)
     }
 
-    /// `peer`'s chat at `messageId`, highlighted, the stored message shown at once (`cachedAnchor`).
+    /// `peer`'s chat at `messageId`, highlighted: the 2к17 dialog where the app shows it there, else Telegram's chat with
+    /// the stored message shown at once (`cachedAnchor`; the app's hook does not mind it).
     private func openMessage(peer: EnginePeer, messageId: EngineMessage.Id) {
         guard let navigationController = self.navigationController as? NavigationController else {
             return
@@ -825,7 +827,9 @@ final class PostScreen2k17: ViewController {
         self.context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: navigationController, context: self.context, chatLocation: .peer(peer), subject: .message(id: .id(messageId), highlight: ChatControllerSubject.MessageHighlight(quote: nil), timecode: nil, setupReply: false, cachedAnchor: true), keepStack: .always, showsUnreadChatsBackBadge: false))
     }
 
-    /// A repost's header: the original post in its chat when the forward names it, else the original's author.
+    /// A repost's header: the original's author, as the reference's repost header opens its community: a broadcast
+    /// channel's or a person's 2к17 page, a group's chat (the 2к17 dialog); the author is read by the original message's
+    /// chat when the forward names only that. Nothing for a hidden author.
     private func openForwardSource(_ post: NewsFeedPost2k17) {
         guard let message = post.messages.first, let forwardInfo = message.forwardInfo else {
             return
@@ -833,7 +837,7 @@ final class PostScreen2k17: ViewController {
         let source = (forwardInfo.source ?? forwardInfo.author).map { EnginePeer($0) }
         if let sourceMessageId = forwardInfo.sourceMessageId, sourceMessageId.namespace == Namespaces.Message.Cloud {
             if let source, source.id == sourceMessageId.peerId {
-                self.openMessage(peer: source, messageId: sourceMessageId)
+                self.openPeer(source)
                 return
             }
             self.peerDisposable.set((self.context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: sourceMessageId.peerId))
@@ -841,7 +845,7 @@ final class PostScreen2k17: ViewController {
                 guard let self, let peer else {
                     return
                 }
-                self.openMessage(peer: peer, messageId: sourceMessageId)
+                self.openPeer(peer)
             }))
             return
         }

@@ -341,6 +341,23 @@ public class ComposeControllerImpl: ViewController, ComposeController {
     }
     
     private func openPeer(peerId: EnginePeer.Id) {
+        // OldGram: once a design system is chosen, the chat may be its own screen (2к17's dialog, `oldGramChatScreen`,
+        // for a person, a group or a channel; a forum's list of topics), in place of this screen as Telegram's chat would
+        // be: the peer is read first.
+        if (self.context.sharedContext as? SharedAccountContextImpl)?.oldGramDesignSystem != nil {
+            let _ = (self.context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: peerId))
+            |> deliverOnMainQueue).startStandalone(next: { [weak self] peer in
+                guard let self, let navigationController = self.navigationController as? NavigationController, navigationController.viewControllers.last === self else {
+                    return
+                }
+                if let peer, let controller = oldGramChatScreen(context: self.context, peer: peer) {
+                    navigationController.replaceTopController(controller, animated: true)
+                } else {
+                    navigationController.replaceTopController(ChatControllerImpl(context: self.context, chatLocation: .peer(id: peerId)), animated: true)
+                }
+            })
+            return
+        }
         (self.navigationController as? NavigationController)?.replaceTopController(ChatControllerImpl(context: self.context, chatLocation: .peer(id: peerId)), animated: true)
     }
     

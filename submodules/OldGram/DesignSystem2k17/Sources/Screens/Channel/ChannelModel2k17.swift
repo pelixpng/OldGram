@@ -6,8 +6,9 @@ import TelegramCore
 // header block shows (ChannelHeader2k17Model and its parts, their texts already made by the screen), and what the
 // header reports when pressed (ChannelHeaderAction2k17). The page is the person's page (ProfileScreen2k17) mirrored:
 // the avatar on the right, the name and the category («Открытый канал») on the left, then «Сообщение» and
-// «Подписаться» / «Вы подписаны», the counters, the active stories block and the reference's «N предложенных новости»
-// row; under it the channel's posts as the News feed's cards (NewsFeed2k17 with the `.channel` source).
+// «Подписаться» / «Вы подписаны», the counters, an admin's «ЗАПИСЬ» (the compose pencil), the active stories block and
+// the reference's «N предложенных новости» row; under it the channel's posts as the News feed's cards (NewsFeed2k17
+// with the `.channel` source).
 
 /// The account's relation to the channel: which button stands beside «Сообщение».
 enum ChannelMembership2k17: Equatable {
@@ -30,10 +31,18 @@ struct ChannelCounts2k17: Equatable {
     /// The photos of «Фотографии» (the «фото» counter): the channel's profile photos and its posts' photos (the `.photo`
     /// tag), what is known of them.
     var photos: Int? = nil
-    /// The posts' videos and music, by Telegram's message tags (`.video`, `.music`), counted by the server
-    /// (refreshMessageTagStats) and stored as the tags' summaries, as the posts' photos are.
+    /// The posts' videos, music, files (documents), links, voice and round video messages, GIFs and polls, by Telegram's
+    /// message tags (`.video`, `.music`, `.file`, `.webPage`, `.voiceOrInstantVideo`, `.gif`, `.polls`), counted by the
+    /// server (refreshMessageTagStats) and stored as the tags' summaries, as the posts' photos are. The polls' summary
+    /// is not one Telegram keeps up to date as posts come (`.polls` is not among the store's summary tags): it is the
+    /// server's count as of the page's opening or its last pull to refresh.
     var videos: Int? = nil
     var audios: Int? = nil
+    var files: Int? = nil
+    var links: Int? = nil
+    var voice: Int? = nil
+    var gifs: Int? = nil
+    var polls: Int? = nil
     /// The gifts the channel received (its full info's star gifts count).
     var gifts: Int? = nil
 }
@@ -84,6 +93,9 @@ struct ChannelPage2k17State: Equatable {
     /// The account created the channel or is its admin: the scheduled posts' and join requests' row, the invite link on
     /// the details screen, no «Пожаловаться».
     var isAdmin: Bool = false
+    /// The account may post in the channel (a member with Telegram's right to send text: its creator, an admin who may
+    /// post), as the 2к17 dialog gives it its input bar: the header's «ЗАПИСЬ», the reference's compose pencil.
+    var canPost: Bool = false
     /// The channel's notifications are off: its own setting muted until a time to come, or the default with the global
     /// setting of channels off (Telegram's rule).
     var isMuted: Bool = false
@@ -141,7 +153,8 @@ struct ChannelHeaderTop2k17Model: Equatable {
 
 /// A button under the header.
 enum ChannelHeaderButton2k17Kind: Equatable {
-    /// «Сообщение»: the channel's direct messages when it has them, else the channel's chat.
+    /// «Сообщение»: the channel's direct messages when it has them, else the channel's 2к17 dialog (the page itself is
+    /// what the app opens for the channel's chat).
     case message
     /// «Подписаться» (ChannelMembership2k17.canSubscribe).
     case subscribe
@@ -156,7 +169,8 @@ struct ChannelHeaderButton2k17: Equatable {
     let isPrimary: Bool
 }
 
-/// A counter under the buttons, in the reference's order.
+/// A counter under the buttons, in the reference's order (subscribers, then the media), Telegram's other kinds of
+/// attachment after the reference's audio, the gifts last.
 enum ChannelCounter2k17Kind: Equatable {
     case subscribers
     /// The discussion group's members («в обсуждении»): its chat.
@@ -164,7 +178,14 @@ enum ChannelCounter2k17Kind: Equatable {
     case photos
     case videos
     case audios
-    /// The gifts: Telegram's profile of the channel on its gifts.
+    /// The posts' files (documents), links, voice and round video messages, GIFs and polls: the channel's «Вложения»
+    /// (ChatAttachments2k17Screen) at that kind.
+    case files
+    case links
+    case voice
+    case gifs
+    case polls
+    /// The gifts: the reference's list of the channel's gifts (ProfileGiftsScreen2k17).
     case gifts
 }
 
@@ -192,14 +213,17 @@ struct ChannelSuggestionRow2k17Model: Equatable {
     let title: String
 }
 
-/// The header block of the page: the white block (the top, the buttons, the counters, the grey band and the stories
-/// block) and, under it after the grey gap, the blue row. A part the model leaves out takes no room.
+/// The header block of the page: the white block (the top, the buttons, the counters, the compose row, the grey band
+/// and the stories block) and, under it after the grey gap, the blue row. A part the model leaves out takes no room.
 struct ChannelHeader2k17Model: Equatable {
     let top: ChannelHeaderTop2k17Model
     /// «Сообщение» alone or with «Подписаться» / «Вы подписаны»; empty for a channel the account cannot see.
     let buttons: [ChannelHeaderButton2k17]
     /// Only the known ones above 0.
     let counters: [ChannelCounter2k17]
+    /// The compose row's title («ЗАПИСЬ», with the reference's pencil), as on the account's own page of a person: for
+    /// an account that may post (ChannelPage2k17State.canPost); nil for anyone else (no row).
+    let composeTitle: String?
     /// Nil when the channel has no active story.
     let stories: ChannelStoriesBlock2k17Model?
     /// Nil when no row applies.
@@ -214,6 +238,8 @@ enum ChannelHeaderAction2k17: Equatable {
     case info
     case button(ChannelHeaderButton2k17Kind)
     case counter(ChannelCounter2k17Kind)
+    /// «ЗАПИСЬ» (the compose row): the channel's 2к17 dialog with its field focused, to post.
+    case compose
     /// The stories block (any part of it): Telegram's story viewer at the channel's active stories.
     case stories
     case suggestion(ChannelSuggestion2k17)

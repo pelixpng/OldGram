@@ -1532,6 +1532,11 @@ private final class PostCommentInputBarLabel2k17Button: PostCommentsDimming2k17C
 /// answers («ответ Александру ×») and as whom it is written («от своего имени»). In place of the field: «Вступить» for
 /// a discussion only its members may write in, the reason when the account may not write. The bar's background is its
 /// `backgroundColor`; it draws nothing under its bounds.
+// OldGram: the 2к17 dialog (DialogScreen2k17) uses this bar too, with the reference dialog's differences, which only it
+// sets: its own placeholder («Написать сообщение»), a microphone in place of the disabled send button while the field is
+// empty, a panel over the field's row (the message answered), a callback on every change of the text (its typing), slow
+// mode's countdown in the send button's place (the field stays editable) and its own titles for the «Вступить» button
+// («Вступить в беседу», «Подписаться», a channel's notifications).
 final class PostCommentInputBar2k17View: UIView, UITextViewDelegate {
     private let context: AccountContext
 
@@ -1551,6 +1556,8 @@ final class PostCommentInputBar2k17View: UIView, UITextViewDelegate {
     private let emojiIconView: UIImageView
     private let sendButton: PostCommentsDimming2k17Control
     private let sendIconView: UIImageView
+    /// The send button's slow mode countdown (`countdown`), in place of its glyph.
+    private let countdownLabel: UILabel
     private let joinButton: PostCommentInputBarLabel2k17Button
     private let restrictedLabel: UILabel
 
@@ -1562,6 +1569,11 @@ final class PostCommentInputBar2k17View: UIView, UITextViewDelegate {
     private var slowmodeTimer: SwiftSignalKit.Timer?
     /// The height last reported through heightChanged (or laid out), to tell when the text changes it.
     private var reportedHeight: CGFloat?
+    /// The send button's glyph for the current colours.
+    private var sendImage: UIImage?
+    /// The panel over the field's row (setAccessory) and its height; 0 without one.
+    private var accessoryView: UIView?
+    private var accessoryHeight: CGFloat = 0.0
 
     var sendPressed: ((String) -> Void)?
     var attachPressed: (() -> Void)?
@@ -1569,6 +1581,48 @@ final class PostCommentInputBar2k17View: UIView, UITextViewDelegate {
     var cancelReplyPressed: (() -> Void)?
     var joinPressed: (() -> Void)?
     var heightChanged: (() -> Void)?
+
+    /// The field's placeholder in place of PostScreen2k17Strings.placeholder (outside slow mode): the dialog's «Написать
+    /// сообщение». Nil keeps the comments' one.
+    var placeholderOverride: String? {
+        didSet {
+            if self.placeholderOverride != oldValue {
+                self.textView.accessibilityLabel = self.placeholderOverride ?? self.strings?.placeholder
+                self.updateFieldState()
+            }
+        }
+    }
+    /// While the field is empty (or only spaces), this glyph (the dialog's microphone, Tokens2k17.PostComments.InputBar
+    /// .sendSize square) is in the send button's place, enabled, and a tap on it calls `microphonePressed`. Nil leaves the
+    /// comments' disabled send button there.
+    var microphone: (image: UIImage, accessibilityLabel: String)? {
+        didSet {
+            self.updateFieldState()
+        }
+    }
+    var microphonePressed: (() -> Void)?
+    /// While set (the dialog's slow mode), this text («0:45»: grey, the field's font) is in the send button's place, in
+    /// place of the send glyph and the microphone alike, the field still editable; a tap on it calls `countdownPressed`
+    /// and sends nothing. Nil: the send button (or the microphone).
+    var countdown: (text: String, accessibilityLabel: String)? {
+        didSet {
+            if self.countdown?.text != oldValue?.text || self.countdown?.accessibilityLabel != oldValue?.accessibilityLabel {
+                self.updateFieldState()
+            }
+        }
+    }
+    var countdownPressed: (() -> Void)?
+    /// The «Вступить» button's title (`.join`) in place of PostScreen2k17Strings.join / joinRequest: the dialog's
+    /// «Вступить в беседу», «Подписаться», a channel's «Выключить уведомления». Nil keeps the comments' one.
+    var joinTitleOverride: String? {
+        didSet {
+            if self.joinTitleOverride != oldValue {
+                self.updateJoinTitle()
+            }
+        }
+    }
+    /// The field's text changed: typed, pasted, or set through `text`.
+    var textUpdated: ((String) -> Void)?
 
     /// The field's text; setting it (the screen clears it after sending) updates the placeholder, the send button and
     /// the bar's height.
@@ -1627,6 +1681,15 @@ final class PostCommentInputBar2k17View: UIView, UITextViewDelegate {
         self.sendButton = PostCommentsDimming2k17Control()
         self.sendIconView = UIImageView()
         self.sendIconView.isUserInteractionEnabled = false
+        self.countdownLabel = UILabel()
+        self.countdownLabel.font = bar.textFont
+        self.countdownLabel.textAlignment = .center
+        self.countdownLabel.numberOfLines = 1
+        // An hour's slow mode («1:00:00») is a little wider than the slot.
+        self.countdownLabel.adjustsFontSizeToFitWidth = true
+        self.countdownLabel.minimumScaleFactor = Tokens2k17.DialogBar.SlowMode.countdownMinimumScaleFactor
+        self.countdownLabel.isUserInteractionEnabled = false
+        self.countdownLabel.isHidden = true
         self.joinButton = PostCommentInputBarLabel2k17Button()
         self.joinButton.label.font = bar.joinFont
         self.joinButton.label.textAlignment = .center
@@ -1654,6 +1717,7 @@ final class PostCommentInputBar2k17View: UIView, UITextViewDelegate {
         self.emojiButton.addSubview(self.emojiIconView)
         self.addSubview(self.emojiButton)
         self.sendButton.addSubview(self.sendIconView)
+        self.sendButton.addSubview(self.countdownLabel)
         self.addSubview(self.sendButton)
         self.addSubview(self.joinButton)
         self.addSubview(self.restrictedLabel)
@@ -1678,9 +1742,16 @@ final class PostCommentInputBar2k17View: UIView, UITextViewDelegate {
             guard let self else {
                 return
             }
+            if self.countdown != nil && self.isFieldEditable {
+                // Slow mode: nothing is sent; the screen says when it can be.
+                self.countdownPressed?()
+                return
+            }
             let text = self.text
             if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 self.sendPressed?(text)
+            } else if self.microphone != nil {
+                self.microphonePressed?()
             }
         }
         self.joinButton.pressed = { [weak self] in
@@ -1734,18 +1805,18 @@ final class PostCommentInputBar2k17View: UIView, UITextViewDelegate {
         self.textView.keyboardAppearance = presentationData.theme.overallDarkAppearance ? .dark : .default
         self.textView.typingAttributes = [.font: Tokens2k17.PostComments.InputBar.textFont, .foregroundColor: colors.fieldText]
         self.placeholderLabel.textColor = colors.placeholder
-        self.textView.accessibilityLabel = strings.placeholder
+        self.textView.accessibilityLabel = self.placeholderOverride ?? strings.placeholder
         self.emojiIconView.image = PostCommentsIcon2k17.smile.image(color: colors.smileGlyph)
         self.emojiButton.accessibilityLabel = strings.emoji
-        self.sendIconView.image = PostCommentsIcon2k17.send.image(color: colors.sendBackground, secondaryColor: colors.sendArrow)
-        self.sendButton.accessibilityLabel = strings.send
+        // The glyph and its VoiceOver name are set by updateFieldState: the send button's, or the microphone's.
+        self.sendImage = PostCommentsIcon2k17.send.image(color: colors.sendBackground, secondaryColor: colors.sendArrow)
+        self.countdownLabel.textColor = colors.barSecondaryText
         self.joinButton.label.textColor = colors.barAccent
         self.restrictedLabel.textColor = colors.barSecondaryText
 
         switch composer {
-        case let .join(isRequest):
-            self.joinButton.label.text = isRequest ? strings.joinRequest : strings.join
-            self.joinButton.accessibilityLabel = self.joinButton.label.text
+        case .join:
+            self.updateJoinTitle()
         case let .restricted(reason):
             self.restrictedLabel.text = reason.isEmpty ? strings.restricted : reason
         default:
@@ -1768,8 +1839,24 @@ final class PostCommentInputBar2k17View: UIView, UITextViewDelegate {
         case .join, .restricted:
             return bar.rowHeight
         case .slowmode, .available:
-            return (self.hasTopRow ? bar.topRowHeight : 0.0) + self.fieldHeight(width: width) + bar.fieldVerticalInset * 2.0
+            return (self.hasTopRow ? bar.topRowHeight : 0.0) + self.accessoryHeight + self.fieldHeight(width: width) + bar.fieldVerticalInset * 2.0
         }
+    }
+
+    /// Puts `view` over the field's row, the bar's full width and `height` tall, under the row above the field if there
+    /// is one (the dialog's panel of the message answered); nil takes it away. It is shown with the field only. The bar's
+    /// height counts it: heightChanged is called when it changes the height.
+    func setAccessory(_ view: UIView?, height: CGFloat) {
+        if self.accessoryView !== view {
+            self.accessoryView?.removeFromSuperview()
+            self.accessoryView = view
+            if let view {
+                self.insertSubview(view, belowSubview: self.separatorView)
+            }
+        }
+        self.accessoryHeight = view == nil ? 0.0 : height
+        self.setNeedsLayout()
+        self.reportHeightIfChanged()
     }
 
     func focus() {
@@ -1835,6 +1922,15 @@ final class PostCommentInputBar2k17View: UIView, UITextViewDelegate {
         }
     }
 
+    /// The «Вступить» button's title: the override, else the comments' «Вступить» (or «Подать заявку»).
+    private func updateJoinTitle() {
+        guard case let .join(isRequest) = self.composer, let strings = self.strings else {
+            return
+        }
+        self.joinButton.label.text = self.joinTitleOverride ?? (isRequest ? strings.joinRequest : strings.join)
+        self.joinButton.accessibilityLabel = self.joinButton.label.text
+    }
+
     /// The placeholder, whether the field may be written in, the send button.
     private func updateFieldState() {
         guard let strings = self.strings else {
@@ -1844,7 +1940,7 @@ final class PostCommentInputBar2k17View: UIView, UITextViewDelegate {
             let remaining = until - Int32(Date().timeIntervalSince1970)
             self.placeholderLabel.text = strings.slowmode(strings.slowmodeTime(remaining))
         } else {
-            self.placeholderLabel.text = strings.placeholder
+            self.placeholderLabel.text = self.placeholderOverride ?? strings.placeholder
         }
         let isEditable = self.isFieldEditable
         self.textView.isEditable = isEditable
@@ -1852,9 +1948,28 @@ final class PostCommentInputBar2k17View: UIView, UITextViewDelegate {
             self.textView.resignFirstResponder()
         }
         self.placeholderLabel.isHidden = !self.textView.text.isEmpty
-        let canSend = isEditable && !self.textView.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        self.sendButton.isEnabled = canSend
-        self.sendIconView.alpha = canSend ? 1.0 : Tokens2k17.PostComments.InputBar.sendDisabledAlpha
+        let isEmpty = self.textView.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let canSend = isEditable && !isEmpty
+        let countdown = isEditable ? self.countdown : nil
+        self.countdownLabel.isHidden = countdown == nil
+        self.sendIconView.isHidden = countdown != nil
+        if let countdown {
+            // Slow mode's countdown in the send button's place, a tap on it saying why nothing goes.
+            self.countdownLabel.text = countdown.text
+            self.sendButton.isEnabled = true
+            self.sendButton.accessibilityLabel = countdown.accessibilityLabel
+        } else if let microphone = self.microphone, isEditable, isEmpty {
+            // The dialog's microphone in the send button's place.
+            self.sendIconView.image = microphone.image
+            self.sendButton.isEnabled = true
+            self.sendIconView.alpha = 1.0
+            self.sendButton.accessibilityLabel = microphone.accessibilityLabel
+        } else {
+            self.sendIconView.image = self.sendImage
+            self.sendButton.isEnabled = canSend
+            self.sendIconView.alpha = canSend ? 1.0 : Tokens2k17.PostComments.InputBar.sendDisabledAlpha
+            self.sendButton.accessibilityLabel = strings.send
+        }
         self.attachButton.isEnabled = isEditable
         self.attachIconView.alpha = isEditable ? 1.0 : Tokens2k17.PostComments.InputBar.sendDisabledAlpha
         self.emojiButton.isEnabled = isEditable
@@ -1883,12 +1998,18 @@ final class PostCommentInputBar2k17View: UIView, UITextViewDelegate {
 
     private func textChanged() {
         self.updateFieldState()
+        self.reportHeightIfChanged()
+        self.setNeedsLayout()
+        self.textUpdated?(self.text)
+    }
+
+    /// Calls heightChanged when the bar's height is no longer the one last reported.
+    private func reportHeightIfChanged() {
         let height = self.height(width: self.bounds.width)
         if self.reportedHeight != height {
             self.reportedHeight = height
             self.heightChanged?()
         }
-        self.setNeedsLayout()
     }
 
     private func toggleEmojiKeyboard() {
@@ -2003,9 +2124,15 @@ final class PostCommentInputBar2k17View: UIView, UITextViewDelegate {
             }
         }
 
+        // The panel over the field's row (the dialog's), under the row above it.
+        if let accessoryView = self.accessoryView {
+            accessoryView.isHidden = !showsField
+            accessoryView.frame = CGRect(x: 0.0, y: hasTopRow ? bar.topRowHeight : 0.0, width: size.width, height: self.accessoryHeight)
+        }
+
         // The row: kept at the bar's bottom, the field growing upwards.
         if showsField {
-            let rowTop = hasTopRow ? bar.topRowHeight : 0.0
+            let rowTop = (hasTopRow ? bar.topRowHeight : 0.0) + self.accessoryHeight
             let fieldHeight = max(bar.fieldMinHeight, size.height - rowTop - bar.fieldVerticalInset * 2.0)
             let rowBottom = rowTop + fieldHeight + bar.fieldVerticalInset * 2.0
             let buttonTop = rowBottom - bar.rowHeight
@@ -2030,6 +2157,9 @@ final class PostCommentInputBar2k17View: UIView, UITextViewDelegate {
 
             self.sendButton.frame = CGRect(x: size.width - bar.sendSize, y: buttonTop, width: bar.sendSize, height: bar.sendSize)
             self.sendIconView.frame = CGRect(x: 0.0, y: 0.0, width: bar.sendSize, height: bar.sendSize)
+            // The countdown centred where the glyph's centre is, a little clear of the slot's sides.
+            let countdownInset = Tokens2k17.DialogBar.SlowMode.countdownSideInset
+            self.countdownLabel.frame = CGRect(x: countdownInset, y: 0.0, width: max(0.0, bar.sendSize - countdownInset * 2.0), height: bar.sendSize)
         }
 
         if self.reportedHeight == nil {

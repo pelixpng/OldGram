@@ -8,16 +8,19 @@ import AccountContext
 import TelegramPresentationData
 
 // OldGram: the 2к17 Groups screen (Группы), which the More tab's Groups row pushes (MoreScreen2k17): the account's
-// Telegram channels and groups as the reference's 2017 list of communities showed them. The More tab's blue bar with
-// the back chevron and the centred title (the reference's dropdown chevron and globe are left out); under it Friends'
-// grey band with the search field (FriendsSearchBand2k17View); then the list (GroupsList2k17View); at the bottom
-// Friends' toolbar with "N подписок | M в управлении" (FriendsSegmentedControl2k17): the broadcast channels the account
-// is in, and the channels and groups it created or administers (GroupsCommunities2k17). The search filters the selected
-// segment's list as it is typed, and while it holds text a second section, «Глобальный поиск», lists the public
-// channels and groups Telegram's server finds (GroupsGlobalSearch2k17). A row opens the channel or group over this
-// screen, which stays on the stack under it. The reference had the toolbar above its tab bar; this screen is pushed
-// over the tabs, so the toolbar is at the bottom of the screen, as Friends'. Metrics and colours are in
-// Tokens2k17.Groups (the chrome's in Tokens2k17.Friends), the texts in GroupsScreen2k17Strings.
+// Telegram channels as the reference's list of communities showed them. The More tab's blue bar with the back chevron
+// and, as the reference's, the title with its dropdown chevron, «Группы ⌄» (MessagesTitleButton2k17, as the News and
+// Messages titles): a tap on it opens the reference's title menu under the bar (TitleMenu2k17View) with «Группы» (two
+// people) and «Управление» (a gear), the list shown checked, and the title names the list shown. «Группы» are the
+// broadcast channels the account is in, «Управление» the broadcast channels it created or administers
+// (GroupsCommunities2k17; its groups are in neither). The reference's globe right of the title (its community search) is
+// left out: the search band searches globally too. Under the bar Friends' grey band with the search field
+// (FriendsSearchBand2k17View), then the list (GroupsList2k17View) down to the screen's bottom: the reference has no
+// toolbar. The search filters the shown list as it is typed, and while it holds text a second section, «Глобальный
+// поиск», lists the public channels and groups Telegram's server finds (GroupsGlobalSearch2k17). A row opens the channel
+// or group over this screen, which stays on the stack under it. Metrics and colours are in Tokens2k17.Groups (the
+// chrome's in Tokens2k17.Friends, the title's in Tokens2k17.More and Tokens2k17.Messages.Menu, the menu's in
+// Tokens2k17.TitleMenu), the texts in GroupsScreen2k17Strings.
 final class GroupsScreen2k17: ViewController {
     private let context: AccountContext
     private let communities: GroupsCommunities2k17
@@ -137,8 +140,16 @@ func groupsScreen2k17Colors(theme: PresentationTheme) -> Tokens2k17.Groups.Color
     return theme.overallDarkAppearance ? Tokens2k17.Groups.night : Tokens2k17.Groups.day
 }
 
-/// The screen's content: the bar, the search band under it, the list, and the toolbar at the bottom. Laid out across
-/// the full width; the content keeps within the safe insets.
+/// The lists the title's menu switches between: the broadcast channels the account is in («Группы», shown first) and
+/// those it manages («Управление»). The raw value is the menu row's id.
+private enum GroupsScreen2k17List: String {
+    case subscriptions
+    case managed
+}
+
+/// The screen's content: the bar with the title, the search band under it, the list down to the screen's bottom, and
+/// the title's menu over the band and the list. Laid out across the full width; the content keeps within the safe
+/// insets.
 private final class GroupsScreen2k17ContentView: UIView {
     private let communities: GroupsCommunities2k17
     private let globalSearch: GroupsGlobalSearch2k17
@@ -149,19 +160,18 @@ private final class GroupsScreen2k17ContentView: UIView {
 
     /// The search's words; none while nothing (or only spaces) is typed.
     private var queryWords: [String] = []
-    /// Whether the second segment is selected: the communities the account manages, rather than its subscriptions.
-    private var showsManaged = false
+    /// The list shown, which the title names: the account's subscriptions at first, as the reference opened.
+    private var shownList: GroupsScreen2k17List = .subscriptions
     /// The sections listed.
     private var sections: [GroupsSection2k17] = []
 
     private let barView: UIView
-    private let titleLabel: UILabel
     private let backButton: MoreScreen2k17BarButton
+    private let titleButton: MessagesTitleButton2k17
     private let searchBandView: FriendsSearchBand2k17View
     private let listView: GroupsList2k17View
-    private let toolbarView: UIView
-    private let toolbarSeparatorView: UIView
-    private let segmentedControl: FriendsSegmentedControl2k17
+    /// The title's menu, hidden while closed.
+    private let menuView: TitleMenu2k17View
 
     init(context: AccountContext, presentationData: PresentationData, communities: GroupsCommunities2k17, globalSearch: GroupsGlobalSearch2k17, backPressed: @escaping () -> Void, rowSelected: @escaping (GroupsCommunity2k17, Bool) -> Void) {
         self.communities = communities
@@ -172,46 +182,44 @@ private final class GroupsScreen2k17ContentView: UIView {
 
         self.barView = UIView()
 
-        self.titleLabel = UILabel()
-        self.titleLabel.font = Tokens2k17.More.titleFont
-        self.titleLabel.numberOfLines = 1
-        self.titleLabel.lineBreakMode = .byTruncatingTail
-        self.titleLabel.accessibilityTraits = .header
-
         self.backButton = MoreScreen2k17BarButton()
         self.backButton.pressed = backPressed
+
+        self.titleButton = MessagesTitleButton2k17(frame: CGRect())
 
         self.searchBandView = FriendsSearchBand2k17View(frame: CGRect())
 
         self.listView = GroupsList2k17View(context: context, theme: presentationData.theme, colors: self.colors, strings: self.strings)
         self.listView.rowSelected = rowSelected
 
-        self.toolbarView = UIView()
-        self.toolbarSeparatorView = UIView()
-        self.toolbarSeparatorView.isUserInteractionEnabled = false
-        self.segmentedControl = FriendsSegmentedControl2k17(selectedIndex: 0)
+        self.menuView = TitleMenu2k17View(frame: CGRect())
 
         super.init(frame: CGRect())
 
-        // VoiceOver reads the bar (the back button, the title), the search field, the list, then the toolbar.
-        self.addSubview(self.barView)
-        self.barView.addSubview(self.backButton)
-        self.barView.addSubview(self.titleLabel)
+        // The search band and the list; over them the title's menu, under the bar it slides out from under (it takes
+        // no touches above the bar's bottom edge, so the title closes it again and the back button works).
         self.addSubview(self.searchBandView)
         self.addSubview(self.listView)
-        self.addSubview(self.toolbarView)
-        self.toolbarView.addSubview(self.toolbarSeparatorView)
-        self.toolbarView.addSubview(self.segmentedControl)
+        self.addSubview(self.menuView)
+        self.addSubview(self.barView)
+        // VoiceOver reads the back button, then the title.
+        self.barView.addSubview(self.backButton)
+        self.barView.addSubview(self.titleButton)
 
-        self.searchBandView.queryChanged = { [weak self] query in
-            self?.queryChanged(query)
-        }
-        self.segmentedControl.selectionChanged = { [weak self] index in
+        self.titleButton.pressed = { [weak self] in
             guard let self else {
                 return
             }
-            self.showsManaged = index == 1
-            self.updateSections(scrollToTop: true)
+            self.setMenuOpen(!self.menuView.isOpen)
+        }
+        self.menuView.itemSelected = { [weak self] id in
+            self?.menuItemSelected(id)
+        }
+        self.menuView.dimTapped = { [weak self] in
+            self?.setMenuOpen(false)
+        }
+        self.searchBandView.queryChanged = { [weak self] query in
+            self?.queryChanged(query)
         }
 
         self.updateContent()
@@ -228,7 +236,7 @@ private final class GroupsScreen2k17ContentView: UIView {
         self.colors = groupsScreen2k17Colors(theme: presentationData.theme)
         self.updateContent()
         self.listView.update(theme: presentationData.theme, colors: self.colors, strings: self.strings)
-        // The counts' and the empty text's language.
+        // The empty text's language.
         self.updateStatus()
         if let currentLayout = self.currentLayout {
             self.update(layout: currentLayout)
@@ -255,11 +263,57 @@ private final class GroupsScreen2k17ContentView: UIView {
         }
     }
 
-    /// The sections for the lists, the segment and the search, shown in the list; `scrollToTop` as what is searched or
-    /// listed changes.
+    // MARK: The title's menu
+
+    /// The title's menu opens under the bar (its rows are kept current by updateContent), or closes. The search's
+    /// keyboard goes first: the menu dims the field.
+    private func setMenuOpen(_ isOpen: Bool) {
+        if isOpen {
+            self.endSearchEditing()
+        }
+        self.titleButton.isOpen = isOpen
+        self.menuView.setOpen(isOpen, animated: true, completion: nil)
+    }
+
+    /// «Группы» and «Управление», the list shown checked.
+    private func menuItems() -> [TitleMenu2k17Item] {
+        return [
+            TitleMenu2k17Item(id: GroupsScreen2k17List.subscriptions.rawValue, title: self.strings.subscriptions, icon: .people, isChecked: self.shownList == .subscriptions),
+            TitleMenu2k17Item(id: GroupsScreen2k17List.managed.rawValue, title: self.strings.managed, icon: .gear, isChecked: self.shownList == .managed)
+        ]
+    }
+
+    /// A row of the menu: its list is shown (from its top, the search kept) and named by the title, the checkmark
+    /// moving to it as the menu closes.
+    private func menuItemSelected(_ id: String) {
+        guard let list = GroupsScreen2k17List(rawValue: id) else {
+            return
+        }
+        if list != self.shownList {
+            self.shownList = list
+            // The title and the menu's checkmark.
+            self.updateContent()
+            if let currentLayout = self.currentLayout {
+                self.update(layout: currentLayout)
+            }
+            self.updateSections(scrollToTop: true)
+        }
+        self.setMenuOpen(false)
+    }
+
+    // MARK: Content
+
+    /// The sections for the lists, the list shown and the search, shown in the list; `scrollToTop` as what is searched
+    /// or listed changes.
     func updateSections(scrollToTop: Bool) {
         let lists = self.communities.lists
-        let communities = (self.showsManaged ? lists?.managed : lists?.subscriptions) ?? []
+        let communities: [GroupsCommunity2k17]
+        switch self.shownList {
+        case .subscriptions:
+            communities = lists?.subscriptions ?? []
+        case .managed:
+            communities = lists?.managed ?? []
+        }
         var sections: [GroupsSection2k17] = []
         let matching = communities.filter { community in
             return groupsScreen2k17Matches(community, queryWords: self.queryWords)
@@ -269,7 +323,7 @@ private final class GroupsScreen2k17ContentView: UIView {
         }
         if !self.queryWords.isEmpty {
             // The server's finds, but those in either of the account's lists, which the first section shows for their
-            // segment.
+            // list.
             var listedIds = Set<EnginePeer.Id>()
             for community in (lists?.subscriptions ?? []) + (lists?.managed ?? []) {
                 listedIds.insert(community.peer.id)
@@ -289,38 +343,46 @@ private final class GroupsScreen2k17ContentView: UIView {
         self.updateStatus()
     }
 
-    /// The segments' counts, and the text of an empty list: no subscriptions, nothing managed, nothing found. None
-    /// until both lists are known in full, nor while the server has yet to answer a search.
+    /// The text of an empty list: no subscriptions, nothing managed, nothing found. None until both lists are known in
+    /// full, nor while the server has yet to answer a search.
     private func updateStatus() {
-        let lists = self.communities.lists
-        self.segmentedControl.update(titles: [self.strings.subscriptionsCount(lists?.subscriptions.count ?? 0), self.strings.managedCount(lists?.managed.count ?? 0)], colors: self.colors.friends)
-
         var emptyText: String?
         if self.sections.isEmpty && self.communities.isLoaded {
             if !self.queryWords.isEmpty {
                 if !self.globalSearch.isSearching {
                     emptyText = self.strings.nothingFound
                 }
-            } else if self.showsManaged {
-                emptyText = self.strings.noManaged
             } else {
-                emptyText = self.strings.noSubscriptions
+                switch self.shownList {
+                case .subscriptions:
+                    emptyText = self.strings.noSubscriptions
+                case .managed:
+                    emptyText = self.strings.noManaged
+                }
             }
         }
         self.listView.update(emptyText: emptyText)
     }
 
-    /// Colours, texts and images for the current presentation data.
+    /// Colours, texts and images for the current presentation data and the list shown.
     private func updateContent() {
         let colors = self.colors.friends
         self.barView.backgroundColor = colors.barBackground
-        self.titleLabel.textColor = colors.barForeground
-        self.titleLabel.text = self.strings.title
+        let title: String
+        switch self.shownList {
+        case .subscriptions:
+            title = self.strings.subscriptions
+        case .managed:
+            title = self.strings.managed
+        }
+        self.titleButton.update(title: title, color: colors.barForeground, hint: self.strings.titleHint)
         self.backButton.update(image: MoreIcon2k17.back.image(color: colors.barForeground), accessibilityLabel: self.strings.back)
         self.searchBandView.update(strings: self.strings.searchBand, colors: colors, isDark: self.presentationData.theme.overallDarkAppearance)
-        self.toolbarView.backgroundColor = colors.toolbarBackground
-        self.toolbarSeparatorView.backgroundColor = colors.separator
+        // The menu's rows in the new language and colours, open or not.
+        self.menuView.update(items: self.menuItems(), presentationData: self.presentationData)
     }
+
+    // MARK: Layout
 
     func update(layout: ContainerViewLayout) {
         self.currentLayout = layout
@@ -342,14 +404,17 @@ private final class GroupsScreen2k17ContentView: UIView {
         let backFrame = CGRect(x: moreScreen2k17Round(backCenterX - backTapSize / 2.0), y: moreScreen2k17Round(backCenterY - backTapSize / 2.0), width: backTapSize, height: backTapSize)
         self.backButton.frame = backFrame
 
-        // The title, centred on the screen; it keeps as far from the right safe edge (and a status island beside the
-        // bar, iPhone Duo) as the back button's right edge is from the left one, as on the birthdays list.
+        // The title with its chevron; it keeps as far from the right safe edge (and a status island beside the bar,
+        // iPhone Duo) as the back button's right edge is from the left one, as on the birthdays list. As the
+        // reference's (and News'), the title alone is centred on the screen, the chevron after it; its button is the
+        // bar's height under the status bar.
         let titleMinX = backFrame.maxX
         let titleMaxX = size.width - rightInset - layout.navigationBarTrailingButtonsInset - (backFrame.maxX - leftInset)
-        let titleFittingWidth = ceil(self.titleLabel.sizeThatFits(CGSize(width: size.width, height: barHeight)).width)
-        let titleWidth = min(titleFittingWidth, max(0.0, titleMaxX - titleMinX))
-        let titleX = horizontallyCenteredOrigin(width: titleWidth, containerWidth: size.width, minX: titleMinX, maxX: titleMaxX)
-        self.titleLabel.frame = moreScreen2k17TextFrame(font: Tokens2k17.More.titleFont, x: titleX, baseline: statusBarHeight + Tokens2k17.More.titleBaseline, maxX: titleX + titleWidth)
+        let chevronWidth = Tokens2k17.Messages.Menu.titleChevronSpacing + Tokens2k17.Messages.Menu.titleChevronSize.width
+        let titleButtonWidth = min(self.titleButton.contentWidth, max(0.0, titleMaxX - titleMinX))
+        let titleWidth = max(0.0, titleButtonWidth - chevronWidth)
+        let titleX = horizontallyCenteredOrigin(width: titleWidth, containerWidth: size.width, minX: titleMinX, maxX: titleMaxX - chevronWidth)
+        self.titleButton.frame = CGRect(x: titleX, y: statusBarHeight, width: titleButtonWidth, height: Tokens2k17.More.barHeight)
 
         // The search band under the bar; its resting field reaches further right than Friends', there being no section
         // index.
@@ -357,23 +422,17 @@ private final class GroupsScreen2k17ContentView: UIView {
         self.searchBandView.frame = bandFrame
         self.searchBandView.updateLayout(leftInset: leftInset, rightInset: rightInset, fieldRightInset: Tokens2k17.Groups.searchFieldRightInset)
 
-        // The toolbar at the bottom, the home indicator's area under it in its colour; the control within the bottom
-        // edge's side insets.
-        let bottomInset = max(layout.intrinsicInsets.bottom, layout.safeInsets.bottom)
-        let toolbarHeight = Tokens2k17.Friends.toolbarHeight
-        let toolbarY = max(bandFrame.maxY, size.height - bottomInset - toolbarHeight)
-        self.toolbarView.frame = CGRect(x: 0.0, y: toolbarY, width: size.width, height: max(0.0, size.height - toolbarY))
-        self.toolbarSeparatorView.frame = CGRect(x: 0.0, y: 0.0, width: size.width, height: UIScreenPixel)
-        let sideInsets = layout.bottomEdgeSideInsets()
-        let controlX = sideInsets.left + Tokens2k17.Friends.segmentedSideInset
-        let controlHeight = Tokens2k17.Friends.segmentedHeight
-        self.segmentedControl.frame = CGRect(x: controlX, y: floorToScreenPixels((toolbarHeight - controlHeight) / 2.0), width: max(0.0, size.width - sideInsets.right - Tokens2k17.Friends.segmentedSideInset - controlX), height: controlHeight)
-
-        // The list between the band and the toolbar; its end scrolls clear of the keyboard, which covers the toolbar.
-        let listFrame = CGRect(x: 0.0, y: bandFrame.maxY, width: size.width, height: max(0.0, toolbarY - bandFrame.maxY))
+        // The list from the band to the screen's bottom; its end scrolls clear of the home indicator's area, or of the
+        // keyboard while it is up.
+        let listFrame = CGRect(x: 0.0, y: bandFrame.maxY, width: size.width, height: max(0.0, size.height - bandFrame.maxY))
         self.listView.frame = listFrame
+        let safeBottom = max(layout.intrinsicInsets.bottom, layout.safeInsets.bottom)
         let keyboardTop = size.height - (layout.inputHeight ?? 0.0)
         let keyboardInset = max(0.0, listFrame.maxY - keyboardTop)
-        self.listView.update(size: listFrame.size, leftInset: leftInset, rightInset: rightInset, bottomInset: keyboardInset)
+        self.listView.update(size: listFrame.size, leftInset: leftInset, rightInset: rightInset, bottomInset: max(safeBottom, keyboardInset))
+
+        // The title's menu over the whole screen, its panel from the bar's bottom edge.
+        self.menuView.frame = CGRect(origin: CGPoint(), size: size)
+        self.menuView.updateLayout(size: size, top: barHeight, leftInset: leftInset, rightInset: rightInset)
     }
 }

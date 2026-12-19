@@ -103,7 +103,8 @@ func groupsScreen2k17Matches(_ community: GroupsCommunity2k17, queryWords: [Stri
 }
 
 /// Which of the lists `peer` belongs in: the subscriptions (a broadcast channel the account is in), the managed ones (a
-/// channel or group it created or administers); neither for anything else.
+/// broadcast channel it created or administers: channels only, as the user asked, its groups are in neither); neither
+/// for anything else.
 private func groupsScreen2k17Membership(_ peer: EnginePeer) -> (isSubscription: Bool, isManaged: Bool) {
     switch peer {
     case let .channel(channel):
@@ -115,19 +116,14 @@ private func groupsScreen2k17Membership(_ peer: EnginePeer) -> (isSubscription: 
         if case .broadcast = channel.info {
             return (true, isAdmin)
         } else {
-            return (false, isAdmin)
+            return (false, false)
         }
     case let .legacyGroup(group):
         // A basic group left, or migrated to a supergroup (deactivated), is not one of the account's.
         if group.membership != .Member || group.flags.contains(.deactivated) {
             return (false, false)
         }
-        switch group.role {
-        case .creator, .admin:
-            return (false, true)
-        case .member:
-            return (false, false)
-        }
+        return (false, false)
     case .user, .community, .secretChat:
         return (false, false)
     }

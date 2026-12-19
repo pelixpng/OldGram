@@ -663,29 +663,48 @@ public func createGroupControllerImpl(context: AccountContext, peerIds: [PeerId]
                                     dismissImpl?()
                                 })
                             } else {
-                                let controller = ChatControllerImpl(context: context, chatLocation: .peer(id: result.peerId))
-                                replaceControllerImpl?(controller)
-                                
-                                if !result.result.forbiddenPeers.isEmpty {
-                                    context.account.viewTracker.forceUpdateCachedPeerData(peerId: result.peerId)
-                                    let _ = (context.engine.data.subscribe(
-                                        TelegramEngine.EngineData.Item.Peer.ExportedInvitation(id: result.peerId)
-                                    )
-                                    |> filter { $0 != nil }
-                                    |> take(1)
-                                    |> timeout(1.0, queue: .mainQueue(), alternate: .single(nil))
-                                    |> deliverOnMainQueue).start(next: { [weak controller] exportedInvitation in
-                                        let _ = (context.engine.data.get(
-                                            TelegramEngine.EngineData.Item.Peer.Peer(id: result.peerId)
+                                // OldGram: the chat put in this screen's place may be the design system's own (2к17's
+                                // dialog of a group, or its list of a new forum's topics, `oldGramChatScreen`), as an
+                                // ordinary open of the group would be; the invite link's screen then goes over it as over
+                                // Telegram's chat.
+                                let showChat: (ViewController) -> Void = { controller in
+                                    replaceControllerImpl?(controller)
+                                    
+                                    if !result.result.forbiddenPeers.isEmpty {
+                                        context.account.viewTracker.forceUpdateCachedPeerData(peerId: result.peerId)
+                                        let _ = (context.engine.data.subscribe(
+                                            TelegramEngine.EngineData.Item.Peer.ExportedInvitation(id: result.peerId)
                                         )
-                                        |> deliverOnMainQueue).start(next: { peer in
-                                            if let peer, let exportedInvitation, let link = exportedInvitation.link {
-                                                
-                                                let inviteScreen = SendInviteLinkScreen(context: context, subject: .chat(peer: peer, link: link), peers: result.result.forbiddenPeers)
-                                                controller?.push(inviteScreen)
-                                            }
+                                        |> filter { $0 != nil }
+                                        |> take(1)
+                                        |> timeout(1.0, queue: .mainQueue(), alternate: .single(nil))
+                                        |> deliverOnMainQueue).start(next: { [weak controller] exportedInvitation in
+                                            let _ = (context.engine.data.get(
+                                                TelegramEngine.EngineData.Item.Peer.Peer(id: result.peerId)
+                                            )
+                                            |> deliverOnMainQueue).start(next: { peer in
+                                                if let peer, let exportedInvitation, let link = exportedInvitation.link {
+                                                    
+                                                    let inviteScreen = SendInviteLinkScreen(context: context, subject: .chat(peer: peer, link: link), peers: result.result.forbiddenPeers)
+                                                    controller?.push(inviteScreen)
+                                                }
+                                            })
                                         })
+                                    }
+                                }
+                                // OldGram: once a design system is chosen, the new group is read first, to ask the system
+                                // for its screen.
+                                if (context.sharedContext as? SharedAccountContextImpl)?.oldGramDesignSystem != nil {
+                                    let _ = (context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: result.peerId))
+                                    |> deliverOnMainQueue).start(next: { peer in
+                                        if let peer, let controller = oldGramChatScreen(context: context, peer: peer) {
+                                            showChat(controller)
+                                        } else {
+                                            showChat(ChatControllerImpl(context: context, chatLocation: .peer(id: result.peerId)))
+                                        }
                                     })
+                                } else {
+                                    showChat(ChatControllerImpl(context: context, chatLocation: .peer(id: result.peerId)))
                                 }
                             }
                         }

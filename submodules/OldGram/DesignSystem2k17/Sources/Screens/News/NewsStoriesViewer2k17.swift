@@ -6,13 +6,14 @@ import TelegramCore
 import AccountContext
 import StoryContainerScreen
 
-// OldGram: Telegram's story viewer for a column of the News tab's stories row (NewsScreen2k17), paging through that row
-// only, in its order. Telegram's content of the viewer (StoryContentContextImpl) reads one of its two lists of story
-// subscriptions, the hidden ones or the others, puts the order it is given first and then goes on to the rest of that
-// list. Neither fits a row of the News tab: the news' row leaves out the peers whose chats are archived, which are in
-// the list it reads, and the archive's row mixes both lists. So the row is cut into runs of peers from one list, each
-// run read by Telegram's content in the run's order with the rest of its list cut off, and the viewer goes from the end
-// of one run to the start of the next (and back) as from one peer to the next.
+// OldGram: the story viewer for a column of the News tab's stories row (NewsScreen2k17), paging through that row only,
+// in its order: the 2к17 viewer (StoryViewer2k17Screen) on Telegram's content of its story viewer. Telegram's content
+// (StoryContentContextImpl) reads one of its two lists of story subscriptions, the hidden ones or the others, puts the
+// order it is given first and then goes on to the rest of that list. Neither fits a row of the News tab: the news' row
+// leaves out the peers whose chats are archived, which are in the list it reads, and the archive's row mixes both lists.
+// So the row is cut into runs of peers from one list, each run read by Telegram's content in the run's order with the
+// rest of its list cut off, and the viewer goes from the end of one run to the start of the next (and back) as from one
+// peer to the next.
 
 /// The viewer's content for a stories row: Telegram's for each run of the row (the one on screen and the ones next to
 /// it), joined. Main thread only.
@@ -195,44 +196,16 @@ final class NewsStoriesViewerContent2k17: StoryContentContext {
 }
 
 extension NewsScreen2k17 {
-    /// Telegram's story viewer at `peerId`'s stories, paging through `stories` (the row on screen), as
-    /// StoryContainerScreen.openPeerStoriesCustom opens it for Telegram's chat list: pushed once the first story's media
-    /// is in (or after 4 seconds), growing out of `transitionIn` and going back into `transitionOut`'s view. `setProgress`
-    /// takes the signal that does it, which is started there.
-    static func openRowStories(context: AccountContext, stories: [NewsStory2k17], peerId: EnginePeer.Id, parentController: ViewController, transitionIn: @escaping () -> StoryContainerScreen.TransitionIn?, transitionOut: @escaping (EnginePeer.Id) -> StoryContainerScreen.TransitionOut?, setProgress: (Signal<Never, NoError>) -> Void) {
+    /// The 2к17 story viewer at `peerId`'s stories, paging through `stories` (the row on screen): pushed once the first
+    /// story's media is in (or after 4 seconds), growing out of `transitionIn` and going back into `transitionOut`'s view
+    /// (the peer of the story it closes on); the author's avatar and name open `openAuthor`. `setProgress` takes the
+    /// signal that does it, which is started there.
+    static func openRowStories(context: AccountContext, stories: [NewsStory2k17], peerId: EnginePeer.Id, parentController: ViewController, transitionIn: @escaping () -> StoryViewer2k17Transition?, transitionOut: @escaping (EnginePeer.Id) -> StoryViewer2k17Transition?, openAuthor: ((EnginePeer) -> Void)?, setProgress: (Signal<Never, NoError>) -> Void) {
         let storyContent = NewsStoriesViewerContent2k17(context: context, stories: stories, focusedPeerId: peerId)
-        let signal = storyContent.state
-        |> take(1)
-        |> mapToSignal { state -> Signal<StoryContentContextState, NoError> in
-            guard let slice = state.slice else {
-                return .single(state)
-            }
-            let preload = waitUntilStoryMediaPreloaded(context: context, peerId: slice.item.itemPeer?.id ?? slice.peer.id, storyItem: slice.item.storyItem)
-            |> timeout(4.0, queue: .mainQueue(), alternate: .complete())
-            // The state once the media is in.
-            return Signal<StoryContentContextState, NoError> { subscriber in
-                return preload.start(completed: {
-                    subscriber.putNext(state)
-                    subscriber.putCompletion()
-                })
-            }
-        }
-        |> deliverOnMainQueue
-        |> map { [weak parentController] state -> Void in
-            if state.slice == nil {
-                return
-            }
-            let storyContainerScreen = StoryContainerScreen(
-                context: context,
-                content: storyContent,
-                transitionIn: transitionIn(),
-                transitionOut: { peerId, _ in
-                    return transitionOut(peerId)
-                }
-            )
-            parentController?.push(storyContainerScreen)
-        }
-        |> ignoreValues
-        setProgress(signal)
+        setProgress(StoryViewer2k17Screen.open(context: context, content: storyContent, parentController: parentController, transitionIn: transitionIn, transitionOut: { peerId, _ in
+            return transitionOut(peerId)
+        }, configure: { screen in
+            screen.openAuthor = openAuthor
+        }))
     }
 }

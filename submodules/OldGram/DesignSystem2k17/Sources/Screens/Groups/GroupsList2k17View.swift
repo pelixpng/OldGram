@@ -6,9 +6,10 @@ import TelegramPresentationData
 
 // OldGram: the list of the 2к17 Groups screen (GroupsScreen2k17) in a plain UITableView, which makes views only for the
 // rows on screen and reuses them as the list scrolls (every row is Tokens2k17.Groups.rowHeight tall: the table needs no
-// row's height to place the others). It shows the account's communities of the selected segment, filtered by the
-// search; while something is searched, a second section with Friends' header style, «Глобальный поиск», lists the
-// server's public channels and groups. A row's tap opens the community. A grey text in the middle of the list says why
+// row's height to place the others). It shows the account's communities of the list chosen in the title's menu, filtered
+// by the search; while something is searched, a second section with Friends' header style, «Глобальный поиск», lists the
+// server's public channels and groups. The list reaches the screen's bottom, its end scrolling clear of the home
+// indicator's area and the keyboard. A row's tap opens the community. A grey text in the middle of the list says why
 // it is empty. Copied from Friends' list (FriendsList2k17View) without its section index, its letters' sections, its
 // long press and its swipe.
 
@@ -36,7 +37,7 @@ final class GroupsList2k17View: UIView, UITableViewDataSource, UITableViewDelega
     private var headerViews: [Int: FriendsSectionHeader2k17View] = [:]
     private var leftInset: CGFloat = 0.0
     private var rightInset: CGFloat = 0.0
-    /// What the keyboard covers of the list's bottom.
+    /// What the home indicator's area or the keyboard covers of the list's bottom.
     private var bottomInset: CGFloat = 0.0
 
     /// A tap on a row: the community, and whether it is one of the global search's.
@@ -125,7 +126,7 @@ final class GroupsList2k17View: UIView, UITableViewDataSource, UITableViewDelega
     }
 
     /// Lays the list out in `size`, the rows' content keeping `leftInset` and `rightInset` from the sides, and the end
-    /// of the list scrolling clear of `bottomInset` (the keyboard).
+    /// of the list scrolling clear of `bottomInset` (the home indicator's area, or the keyboard while it is up).
     func update(size: CGSize, leftInset: CGFloat, rightInset: CGFloat, bottomInset: CGFloat) {
         let insetsChanged = self.leftInset != leftInset || self.rightInset != rightInset
         self.leftInset = leftInset
@@ -152,7 +153,7 @@ final class GroupsList2k17View: UIView, UITableViewDataSource, UITableViewDelega
     override func layoutSubviews() {
         super.layoutSubviews()
 
-        // The empty text in the middle of the list's visible part, above the keyboard.
+        // The empty text in the middle of the list's visible part, above the home indicator's area or the keyboard.
         let size = self.bounds.size
         let visibleHeight = max(0.0, size.height - self.bottomInset)
         let textInset = Tokens2k17.Friends.emptyTextInset

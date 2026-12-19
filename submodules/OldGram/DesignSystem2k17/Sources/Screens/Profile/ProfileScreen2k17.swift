@@ -49,8 +49,6 @@ final class ProfileScreen2k17: ViewController {
     private let storyFocusDisposable = MetaDisposable()
     /// A post's link being made.
     private let linkDisposable = MetaDisposable()
-    /// The viewer's content being read for a post: one post opens at a time.
-    private var pendingStoryContent: PeerStoryListContentContextImpl?
 
     private var contentView: ProfileScreen2k17ContentView?
 
@@ -278,7 +276,8 @@ final class ProfileScreen2k17: ViewController {
 
         let actions: [ProfileAction2k17]
         if isMyProfile {
-            actions = [ProfileAction2k17(kind: .post, title: strings.actionPost), ProfileAction2k17(kind: .photo, title: strings.actionPhoto)]
+            // «ФОТО» is left out on the account's own page, as the user asked: «ЗАПИСЬ» alone.
+            actions = [ProfileAction2k17(kind: .post, title: strings.actionPost)]
         } else {
             actions = [ProfileAction2k17(kind: .gift, title: strings.actionGift)]
         }
@@ -494,37 +493,31 @@ final class ProfileScreen2k17: ViewController {
         }))
     }
 
-    /// The stories tile: Telegram's story viewer at the person's active stories, growing out of the tile and going back
-    /// into it.
+    /// The stories tile: the 2к17 story viewer (StoryViewer2k17Screen) at the person's active stories, growing out of
+    /// the tile and going back into it. The avatar and the name in it lead nowhere: the person's page is under it.
     private func openActiveStories() {
         guard self.state.stories != nil else {
             return
         }
-        StoryContainerScreen.openPeerStoriesCustom(
+        // The viewer is pushed once its first story has loaded: the signal does that, so it is started here.
+        self.storyOpenDisposable.set(StoryViewer2k17Screen.openPeerStories(
             context: self.context,
             peerId: self.peer.id,
             isHidden: false,
-            singlePeer: true,
             parentController: self,
             transitionIn: { [weak self] in
                 guard let tileView = self?.contentView?.headerView.storiesTileView, tileView.window != nil else {
                     return nil
                 }
-                return StoryContainerScreen.TransitionIn(sourceView: tileView, sourceRect: tileView.bounds, sourceCornerRadius: 0.0, sourceIsAvatar: false)
+                return StoryViewer2k17Transition(view: tileView, cornerRadius: 0.0)
             },
-            transitionOut: { [weak self] _ in
+            transitionOut: { [weak self] _, _ in
                 guard let tileView = self?.contentView?.headerView.storiesTileView, tileView.window != nil else {
                     return nil
                 }
-                return StoryContainerScreen.TransitionOut(destinationView: tileView, transitionView: nil, destinationRect: tileView.bounds, destinationCornerRadius: 0.0, destinationIsAvatar: false, completed: {})
-            },
-            setFocusedItem: { _ in
-            },
-            setProgress: { [weak self] signal in
-                // The viewer is pushed once its first story has loaded: the signal does that, so it is started here.
-                self?.storyOpenDisposable.set(signal.start())
+                return StoryViewer2k17Transition(view: tileView, cornerRadius: 0.0)
             }
-        )
+        ).start())
     }
 
     /// The (i): the details screen.
@@ -610,38 +603,35 @@ final class ProfileScreen2k17: ViewController {
         }
     }
 
-    /// Telegram's story viewer at `post`, paging through the wall's list (all the posts, or the album's) and growing out
-    /// of the post's picture; the wall scrolls under it to the post it shows, whose picture is hidden meanwhile.
+    /// The 2к17 story viewer (StoryViewer2k17Screen) at `post`, paging through the wall's list (all the posts, or the
+    /// album's, a day's stories to a run of the progress segments) and growing out of the post's picture; the wall
+    /// scrolls under it to the post it shows, whose picture is hidden meanwhile, and it goes back into that picture.
+    /// Opening another post before this one is pushed replaces it.
     private func openPost(_ post: ProfilePost2k17) {
-        if self.pendingStoryContent != nil {
-            return
-        }
         let content = PeerStoryListContentContextImpl(context: self.context, listContext: self.data.wallListContext, initialId: EngineStoryId(peerId: self.peer.id, id: post.item.id), splitIndexIntoDays: true)
-        self.pendingStoryContent = content
-        self.storyOpenDisposable.set((content.state
-        |> take(1)
-        |> deliverOnMainQueue).start(next: { [weak self] _ in
-            guard let self, self.pendingStoryContent === content else {
-                return
-            }
-            self.pendingStoryContent = nil
-
-            var transitionIn: StoryContainerScreen.TransitionIn?
-            if let mediaView = self.contentView?.postMediaView(storyId: post.item.id, scrollIntoView: false), mediaView.window != nil {
-                transitionIn = StoryContainerScreen.TransitionIn(sourceView: mediaView, sourceRect: mediaView.bounds, sourceCornerRadius: 0.0, sourceIsAvatar: false)
-            }
-            let storyContainerScreen = StoryContainerScreen(context: self.context, content: content, transitionIn: transitionIn, transitionOut: { [weak self] _, itemId in
-                guard let storyId = itemId.base as? Int32, let mediaView = self?.contentView?.postMediaView(storyId: storyId, scrollIntoView: true), mediaView.window != nil else {
+        self.storyOpenDisposable.set(StoryViewer2k17Screen.open(
+            context: self.context,
+            content: content,
+            parentController: self,
+            transitionIn: { [weak self] in
+                guard let mediaView = self?.contentView?.postMediaView(storyId: post.item.id, scrollIntoView: false), mediaView.window != nil else {
                     return nil
                 }
-                return StoryContainerScreen.TransitionOut(destinationView: mediaView, transitionView: nil, destinationRect: mediaView.bounds, destinationCornerRadius: 0.0, destinationIsAvatar: false, completed: {})
-            })
-            self.storyFocusDisposable.set((storyContainerScreen.focusedItem
-            |> deliverOnMainQueue).start(next: { [weak self] storyId in
-                self?.storyFocused(storyId?.id)
-            }))
-            self.push(storyContainerScreen)
-        }))
+                return StoryViewer2k17Transition(view: mediaView, cornerRadius: 0.0)
+            },
+            transitionOut: { [weak self] _, storyId in
+                guard let mediaView = self?.contentView?.postMediaView(storyId: storyId, scrollIntoView: true), mediaView.window != nil else {
+                    return nil
+                }
+                return StoryViewer2k17Transition(view: mediaView, cornerRadius: 0.0)
+            },
+            configure: { [weak self] screen in
+                self?.storyFocusDisposable.set((screen.focusedItem
+                |> deliverOnMainQueue).start(next: { [weak self] storyId in
+                    self?.storyFocused(storyId?.id)
+                }))
+            }
+        ).start())
     }
 
     /// The viewer shows the post `storyId` (nil once it is closed): its picture is hidden on the wall, which is scrolled

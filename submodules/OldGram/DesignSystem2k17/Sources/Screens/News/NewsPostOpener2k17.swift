@@ -104,13 +104,15 @@ final class NewsPostOpener2k17 {
         }
     }
 
-    /// The post in its channel («Перейти в канал», a document, a poll): the chat at the post, highlighted, showing the
-    /// stored post at once while its surroundings load (`cachedAnchor`), as Telegram's News opens a post.
+    /// The post in its channel («Перейти в канал», a document, a poll): the channel's 2к17 dialog at the post, which the
+    /// app opens for such an open (its hook), else Telegram's chat at it, showing the stored post at once while its
+    /// surroundings load (`cachedAnchor`), as Telegram's News opens a post.
     func openInChannel(_ post: NewsFeedPost2k17) {
         self.openMessage(peer: post.channel, messageId: post.messages.first?.id ?? post.id)
     }
 
-    /// `peer`'s chat at `messageId`, highlighted.
+    /// `peer`'s chat at `messageId`, highlighted: the 2к17 dialog where the app shows it there, else Telegram's chat
+    /// (`cachedAnchor` is its way to show the stored message first; the app's hook does not mind it).
     private func openMessage(peer: EnginePeer, messageId: EngineMessage.Id) {
         guard let navigationController = self.navigationController else {
             return
@@ -118,8 +120,9 @@ final class NewsPostOpener2k17 {
         self.context.sharedContext.navigateToChatController(NavigateToChatControllerParams(navigationController: navigationController, context: self.context, chatLocation: .peer(peer), subject: .message(id: .id(messageId), highlight: ChatControllerSubject.MessageHighlight(quote: nil), timecode: nil, setupReply: false, cachedAnchor: true), keepStack: .always, showsUnreadChatsBackBadge: false))
     }
 
-    /// A repost's header: the original post in its chat when the forward names it (a channel's or a group's message),
-    /// else the original's author (their page, a chat's chat); nothing for a hidden author.
+    /// A repost's header: the original's author, as the reference's repost header opens its community: a broadcast
+    /// channel's or a person's 2к17 page, a group's chat (the 2к17 dialog); the author is read by the original message's
+    /// chat when the forward names only that. Nothing for a hidden author.
     func openForwardSource(_ post: NewsFeedPost2k17) {
         guard let message = post.messages.first, let forwardInfo = message.forwardInfo else {
             return
@@ -127,7 +130,7 @@ final class NewsPostOpener2k17 {
         let source = (forwardInfo.source ?? forwardInfo.author).map { EnginePeer($0) }
         if let sourceMessageId = forwardInfo.sourceMessageId, sourceMessageId.namespace == Namespaces.Message.Cloud {
             if let source, source.id == sourceMessageId.peerId {
-                self.openMessage(peer: source, messageId: sourceMessageId)
+                self.openPeer(source)
                 return
             }
             self.peerDisposable.set((self.context.engine.data.get(TelegramEngine.EngineData.Item.Peer.Peer(id: sourceMessageId.peerId))
@@ -135,7 +138,7 @@ final class NewsPostOpener2k17 {
                 guard let self, let peer else {
                     return
                 }
-                self.openMessage(peer: peer, messageId: sourceMessageId)
+                self.openPeer(peer)
             }))
             return
         }

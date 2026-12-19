@@ -2366,8 +2366,10 @@ public final class SharedAccountContextImpl: SharedAccountContext {
     /// monoforum), a basic group, a community or a secret chat. Every other mode opens a tab or a part of Telegram's
     /// profile (gifts, media, similar channels, story albums, groups in common, the calls, a topic), which stays. None
     /// before a system is chosen (`oldGramDesignSystem`), and none from 2к14, which has no such page yet.
+    // OldGram: not private: the chat hook opens a broadcast channel's page for its chat too (NavigateToChatController's
+    // `oldGramChannelPageScreen`).
     @MainActor
-    private func oldGramPeerProfile(context: AccountContext, peer: EnginePeer, mode: PeerInfoControllerMode) -> ViewController? {
+    func oldGramPeerProfile(context: AccountContext, peer: EnginePeer, mode: PeerInfoControllerMode) -> ViewController? {
         // OldGram: a person's page or, since the channel page, a broadcast channel's: the guard became a switch.
         guard let designSystem = self.oldGramDesignSystem else {
             return nil

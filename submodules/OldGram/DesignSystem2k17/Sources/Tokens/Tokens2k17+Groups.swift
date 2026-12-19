@@ -7,11 +7,11 @@ import Display
 extension Tokens2k17 {
     /// The Groups screen (GroupsScreen2k17), which the More tab's "Группы" pushes: the channels and groups of the
     /// account, one per row (the round avatar, the name, a grey second line saying what it is), under Friends' chrome:
-    /// More's blue bar with the back chevron and the centred title, Friends' grey band with the round search field, and
-    /// Friends' toolbar at the bottom, whose two-segment control switches between the account's subscriptions and the
-    /// communities it manages. The chrome is Tokens2k17.Friends' (searchBand*, searchField*, search*, cancel*,
-    /// sectionHeader*, toolbarHeight, segmented*, empty*, and Friends' colours); this enum holds the rows, the field's
-    /// right inset and the rows' colours.
+    /// More's blue bar with the back chevron and the centred title with its dropdown chevron (the News and Messages
+    /// titles', Tokens2k17.Messages.Menu.titleChevron*), whose menu (Tokens2k17.TitleMenu) switches between the account's
+    /// subscriptions and the communities it manages, then Friends' grey band with the round search field. The chrome is
+    /// Tokens2k17.Friends' (searchBand*, searchField*, search*, cancel*, sectionHeader*, empty*, and Friends' colours);
+    /// this enum holds the rows, the field's right inset and the rows' colours.
     ///
     /// The rows are measured from a hand-held photo of the 2017 reference on a 320 x 568 pt iPhone (the 64 pt bar ends
     /// 11.33 % down the screen: 64/568 is 11.27 %, 64/667 would be 9.60 %), rectified by a homography fitted to the
@@ -19,12 +19,12 @@ extension Tokens2k17 {
     /// about 1.5 pt. Circles were fitted to the avatars' edges, and Inter renderings standing in for SF (SF's width
     /// factor and tracking) to the texts: the pitch and the avatar's size are good to about 0.3 pt, edges and baselines
     /// to about 0.6 pt, text sizes to about half a point, weights and colours only roughly. The photo's build draws its
-    /// band (44 pt, a 28 pt field) and its toolbar control (29.5 pt, radius about 4, 10 pt side insets, 13 pt titles, a
-    /// dark grey fill) in UIKit's style of the time, unlike the Friends screenshot's later build: Friends' are kept, so
-    /// that the two screens pushed from More match. The bar matches More's within 0.8 pt (title baseline 27.5, the back
-    /// chevron's apex 21.75 below the bar's top). The reference's dropdown chevron after the title and its globe right
-    /// of it (a wireframe globe in More's gear square, its community search) are not drawn: the toolbar switches the
-    /// lists, and the search band searches globally too.
+    /// band (44 pt, a 28 pt field) in UIKit's style of the time, unlike the Friends screenshot's later build: Friends'
+    /// is kept, so that the two screens pushed from More match. The bar matches More's within 0.8 pt (title baseline
+    /// 27.5, the back chevron's apex 21.75 below the bar's top). The later reference (the user's screenshot of its
+    /// title menu) has no toolbar: its title «Группы ⌄» opens «Группы» / «Управление», the title alone centred on the
+    /// screen (measured 187.5), the chevron after it. Its globe right of the title (a wireframe globe in More's gear
+    /// square, its community search) is not drawn: the search band searches globally too.
     public enum Groups {
         /// The search field's right edge from the band's, inside the right safe inset, while it is resting: there is no
         /// section index to keep clear of, so the field ends as far from the right as it starts from the left (Friends'
@@ -67,8 +67,7 @@ extension Tokens2k17 {
         public static let highlightFadeDuration: Double = More.Birthdays.highlightFadeDuration
 
         public struct Colors {
-            /// The bar, the band, the global search's header, the toolbar and its control, and the empty text:
-            /// Friends'.
+            /// The bar, the band, the global search's header and the empty text: Friends'.
             public let friends: Friends.Colors
             /// The list and its rows.
             public let background: UIColor
